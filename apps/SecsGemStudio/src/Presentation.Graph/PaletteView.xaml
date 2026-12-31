@@ -25,7 +25,7 @@
     <TextBlock DockPanel.Dock="Bottom" Margin="2,6,0,0" Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='palette.help'}" />
     <ListBox Margin="0,6,0,0" Style="{StaticResource Look.List}" ItemsSource="{Binding Source={StaticResource Grouped}}" SelectedItem="{Binding Selected}"
              VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.ScrollUnit="Pixel"
-             MouseDoubleClick="OnDoubleClick" PreviewMouseLeftButtonDown="OnMouseDown" PreviewMouseMove="OnMouseMove" KeyDown="OnKeyDown">
+             graph:DragSource.IsOn="True" MouseDoubleClick="OnDoubleClick" KeyDown="OnKeyDown">
       <ListBox.GroupStyle>
         <GroupStyle>
           <GroupStyle.HeaderTemplate>

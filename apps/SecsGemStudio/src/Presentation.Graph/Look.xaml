@@ -151,6 +151,56 @@
     <Setter Property="MinHeight" Value="24" />
   </Style>
 
+  <!-- What there is to choose from, under the pointer. -->
+  <Style x:Key="Look.Menu" TargetType="ContextMenu">
+    <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+    <Setter Property="HasDropShadow" Value="False" />
+    <Setter Property="OverridesDefaultStyle" Value="True" />
+    <Setter Property="Grid.IsSharedSizeScope" Value="True" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ContextMenu">
+          <Border Padding="4" CornerRadius="6" Background="{StaticResource Look.Raised}" BorderBrush="{StaticResource Look.Line}" BorderThickness="1">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
+            </ScrollViewer>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="Look.MenuItem" TargetType="MenuItem">
+    <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+    <Setter Property="OverridesDefaultStyle" Value="True" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="MenuItem">
+          <Border x:Name="Back" MinHeight="28" MinWidth="200" Padding="8,4,12,4" CornerRadius="4" Background="Transparent">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" MinWidth="14" SharedSizeGroup="Icon" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" SharedSizeGroup="Detail" />
+              </Grid.ColumnDefinitions>
+              <ContentPresenter Margin="0,0,8,0" VerticalAlignment="Center" HorizontalAlignment="Left" ContentSource="Icon" />
+              <TextBlock Grid.Column="1" MaxWidth="420" VerticalAlignment="Center" Text="{TemplateBinding Header}" TextWrapping="Wrap" />
+              <TextBlock Grid.Column="2" Margin="22,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource Look.Dim}" Text="{TemplateBinding InputGestureText}" />
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsHighlighted" Value="True">
+              <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Chosen}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.4" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style x:Key="Look.Field" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
     <Setter Property="Padding" Value="7,3" />
     <Setter Property="MinHeight" Value="28" />

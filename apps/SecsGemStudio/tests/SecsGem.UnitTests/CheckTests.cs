@@ -67,6 +67,8 @@ public sealed class CheckTests
         Assert.Contains("'ETCH-3000'", _floor.Reader.ToSml(answer), StringComparison.Ordinal);
 
         Assert.Null(_floor.Reader.NameOf(frames[0]));
+        Assert.Null(_floor.Reader.SubjectOf(frames[0]));
+        Assert.Null(_floor.Reader.SubjectOf(answer));
         Assert.Empty(_floor.Reader.ToSml(frames[0]));
 
         // Cut in the middle of a text: it says so, and shows the bytes.

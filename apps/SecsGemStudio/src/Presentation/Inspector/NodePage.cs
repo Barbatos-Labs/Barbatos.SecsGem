@@ -156,12 +156,7 @@ public sealed partial class NodePage(Id<Scenario> scenario, Id<Node> id, Project
 
     private string? Lines(IEnumerable<Issue> issues) => string.Join('\n', issues.Select(texts.Of)) is { Length: > 0 } lines ? lines : null;
 
-    private void Put(string name, ParameterValue? value) => Change("edit.parameter", node => node with
-    {
-        Parameters = value is null ? node.Parameters.RemoveAll(field => field.Name == name)
-            : node.Parameters.Find(field => field.Name == name) is null ? node.Parameters.Add(new Field(name, value))
-            : node.Parameters.Map(field => field.Name == name ? new Field(name, value) : field),
-    });
+    private void Put(string name, ParameterValue? value) => Change("edit.parameter", node => node.With(name, value));
 
     private void Change(string label, Func<Node, Node> change)
     {

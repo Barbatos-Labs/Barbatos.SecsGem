@@ -8,7 +8,7 @@
              xmlns:domain="clr-namespace:Barbatos.SecsGemStudio.Domain.Graph;assembly=Barbatos.SecsGemStudio.Domain"
              xmlns:model="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation"
              aq:Setup.ViewModel="{x:Type model:ScenarioGraphViewModel}"
-             AllowDrop="True" Drop="OnDrop" DragOver="OnDragOver" PreviewKeyDown="OnPreviewKeyDown">
+             AllowDrop="True" PreviewDrop="OnDrop" PreviewDragOver="OnDragOver" PreviewDragLeave="OnDragLeave" PreviewKeyDown="OnPreviewKeyDown">
   <UserControl.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
@@ -21,18 +21,30 @@
       </DataTemplate>
 
       <DataTemplate x:Key="InputPort" DataType="{x:Type model:PortViewModel}">
-        <nodify:NodeInput Header="{Binding}" Cursor="Cross"
+        <nodify:NodeInput x:Name="Port" Header="{Binding}" Cursor="Cross"
                           HeaderTemplate="{StaticResource PortName}" Background="Transparent"
                           BorderBrush="{Binding Kind, Converter={x:Static graph:PortBrushConverter.Instance}, Mode=OneTime}"
                           IsConnected="{Binding IsConnected}"
                           Anchor="{Binding Anchor, Mode=OneWayToSource, Converter={x:Static graph:CanvasPointConverter.Instance}}" />
+        <DataTemplate.Triggers>
+          <DataTrigger Binding="{Binding IsAimedAt}" Value="True">
+            <Setter TargetName="Port" Property="Background" Value="{StaticResource Look.Accent}" />
+            <Setter TargetName="Port" Property="BorderBrush" Value="White" />
+          </DataTrigger>
+        </DataTemplate.Triggers>
       </DataTemplate>
       <DataTemplate x:Key="OutputPort" DataType="{x:Type model:PortViewModel}">
-        <nodify:NodeOutput Header="{Binding}" Cursor="Cross"
+        <nodify:NodeOutput x:Name="Port" Header="{Binding}" Cursor="Cross"
                            HeaderTemplate="{StaticResource PortName}" Background="Transparent"
                            BorderBrush="{Binding Kind, Converter={x:Static graph:PortBrushConverter.Instance}, Mode=OneTime}"
                            IsConnected="{Binding IsConnected}"
                            Anchor="{Binding Anchor, Mode=OneWayToSource, Converter={x:Static graph:CanvasPointConverter.Instance}}" />
+        <DataTemplate.Triggers>
+          <DataTrigger Binding="{Binding IsAimedAt}" Value="True">
+            <Setter TargetName="Port" Property="Background" Value="{StaticResource Look.Accent}" />
+            <Setter TargetName="Port" Property="BorderBrush" Value="White" />
+          </DataTrigger>
+        </DataTemplate.Triggers>
       </DataTemplate>
 
       <DataTemplate x:Key="NodeHeader" DataType="{x:Type model:NodeViewModel}">
@@ -156,6 +168,13 @@
           </DataTrigger>
           <DataTrigger Binding="{Binding IsDisabled}" Value="True">
             <Setter TargetName="Card" Property="Opacity" Value="0.5" />
+          </DataTrigger>
+          <!-- It would take what somebody holds over it. -->
+          <DataTrigger Binding="{Binding IsAimedAt}" Value="True">
+            <Setter TargetName="Halo" Property="Visibility" Value="Visible" />
+            <Setter TargetName="Halo" Property="BorderBrush" Value="#A04C9AFF" />
+            <Setter TargetName="Halo" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=8}" />
+            <Setter TargetName="Ring" Property="BorderBrush" Value="White" />
           </DataTrigger>
         </DataTemplate.Triggers>
       </DataTemplate>
@@ -356,6 +375,10 @@
           <Trigger SourceName="Edge" Property="IsMouseOver" Value="True">
             <Setter TargetName="Fill" Property="Opacity" Value="0.22" />
           </Trigger>
+          <DataTrigger Binding="{Binding IsAimedAt}" Value="True">
+            <Setter TargetName="Fill" Property="Opacity" Value="0.3" />
+            <Setter TargetName="Line" Property="BorderBrush" Value="White" />
+          </DataTrigger>
           <DataTrigger Binding="{Binding HasError}" Value="True">
             <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource Look.Bad}" />
           </DataTrigger>
@@ -389,6 +412,9 @@
 
       <Style x:Key="PendingLine" TargetType="{x:Type nodify:PendingConnection}" BasedOn="{StaticResource {x:Type nodify:PendingConnection}}">
         <Setter Property="Stroke" Value="{StaticResource Look.Bad}" />
+        <!-- It has room for words beside its end. They are at the bottom of the canvas here. -->
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
         <Style.Triggers>
           <DataTrigger Binding="{Binding Refusal}" Value="{x:Null}">
             <Setter Property="Stroke" Value="{StaticResource Look.Accent}" />
@@ -433,6 +459,12 @@
             <Setter Property="StrokeThickness" Value="4" />
             <Setter Property="Opacity" Value="1" />
             <Setter Property="OutlineBrush" Value="#904C9AFF" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsAimedAt}" Value="True">
+            <Setter Property="Stroke" Value="{StaticResource Look.Accent}" />
+            <Setter Property="StrokeThickness" Value="6" />
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="OutlineBrush" Value="#604C9AFF" />
           </DataTrigger>
           <DataTrigger Binding="{Binding IsFlowing}" Value="True">
             <Setter Property="Stroke" Value="{StaticResource Look.Live}" />
@@ -491,7 +523,7 @@
                          ConnectionCompletedCommand="{Binding EndLineCommand}"
                          DisconnectConnectorCommand="{Binding ReleaseCommand}"
                          RemoveConnectionCommand="{Binding RemoveEdgeCommand}"
-                         ItemsDragCompletedCommand="{Binding EndMoveCommand}">
+                         PreviewMouseMove="OnEditorMouseMove">
       <nodify:NodifyEditor.Style>
         <Style TargetType="{x:Type nodify:NodifyEditor}" BasedOn="{StaticResource {x:Type nodify:NodifyEditor}}">
           <Style.Triggers>
@@ -544,7 +576,7 @@
                                     Source="{Binding Source, Mode=OneWayToSource}"
                                     PreviewTarget="{Binding Over, Mode=OneWayToSource}"
                                     EnablePreview="True"
-                                    AllowOnlyConnectors="True" />
+                                    AllowOnlyConnectors="False" />
         </DataTemplate>
       </nodify:NodifyEditor.PendingConnectionTemplate>
 
@@ -599,7 +631,7 @@
         </nodify:Minimap>
       </Border>
       <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
-        <Button Margin="0,0,6,0" Style="{StaticResource Look.SmallButton}" Click="OnNoteClick" Content="{i18n:StringLocalizer Text='graph.note'}" ToolTip="{i18n:StringLocalizer Text='graph.note-tip'}"
+        <Button Margin="0,0,6,0" Style="{StaticResource Look.SmallButton}" graph:DragSource.What="{Binding NewNote}" Click="OnNoteClick" Content="{i18n:StringLocalizer Text='graph.note'}" ToolTip="{i18n:StringLocalizer Text='graph.note-tip'}"
                 aq:Directives.Show="{Binding HasScenario}" />
         <Button Style="{StaticResource Look.SmallButton}" Command="{Binding ShowAllCommand}" Content="{i18n:StringLocalizer Text='graph.show-all'}" />
       </StackPanel>
@@ -609,6 +641,12 @@
     <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12" Padding="12,6" CornerRadius="4" Background="#A8372F"
             DataContext="{Binding Pending}" aq:Directives.Show="{aq:Expr 'Refusal != null'}">
       <TextBlock Foreground="White" Text="{Binding Refusal}" />
+    </Border>
+
+    <!-- What happens to what somebody moves, and that there is a key to leave it where it was. -->
+    <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12" Padding="12,6" CornerRadius="4" Background="{StaticResource Look.Raised}" BorderBrush="{StaticResource Look.Line}" BorderThickness="1"
+            IsHitTestVisible="False" aq:Directives.Show="{aq:Expr 'Hint != null'}">
+      <TextBlock Text="{Binding Hint}" />
     </Border>
 
     <Popup x:Name="Search" Placement="MousePoint" StaysOpen="False" AllowsTransparency="True" DataContext="{Binding QuickSearch}">

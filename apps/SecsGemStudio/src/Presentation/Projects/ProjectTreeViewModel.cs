@@ -7,6 +7,7 @@ using System.Collections.ObjectModel;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Editing;
+using Barbatos.SecsGemStudio.Presentation.Dragging;
 using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Graph;
@@ -18,8 +19,16 @@ using CommunityToolkit.Mvvm.Input;
 namespace Barbatos.SecsGemStudio.Presentation.Projects;
 
 /// <summary>A machine, a host, a link or a scenario in the list on the left.</summary>
-public sealed partial class TreeRow(Selected target) : ObservableObject
+public sealed partial class TreeRow(Selected target) : ObservableObject, IDraggable
 {
+    /// <inheritdoc/>
+    public Dragged? Dragged => target switch
+    {
+        SelectedScenario scenario => new DraggedScenario(Name, scenario.Scenario),
+        SelectedEndpoint endpoint => new DraggedMachine(Name, endpoint.Endpoint),
+        _ => null,
+    };
+
     /// <summary>Gets what selecting it selects.</summary>
     public Selected Target => target;
 

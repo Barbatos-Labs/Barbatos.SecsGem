@@ -6,14 +6,25 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Presentation.Dragging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace Barbatos.SecsGemStudio.Presentation.Machines;
 
 /// <summary>A row of what a machine has.</summary>
-public abstract partial class DefinitionRow : ObservableObject
+public abstract partial class DefinitionRow : ObservableObject, IDraggable
 {
+    /// <summary>Gets or sets a value indicating whether somebody holds something over it that it would take.</summary>
+    [ObservableProperty]
+    public partial bool IsAimedAt { get; set; }
+
+    /// <inheritdoc/>
+    public Dragged? Dragged => Source?.Invoke(this);
+
+    /// <summary>Gets or sets what says whose it is, and with that what somebody has in the hand who drags it.</summary>
+    internal Func<DefinitionRow, Dragged?>? Source { get; set; }
+
     /// <summary>Gets a value indicating whether the row does not say what it has to yet.</summary>
     [ObservableProperty]
     public partial bool IsWrong { get; internal set; }
@@ -65,6 +76,11 @@ public abstract partial class DefinitionTable : ObservableObject
 
     private bool CanRemove => Selected is not null;
 
+    /// <summary>Says what happens if somebody lets go of something over a row, or beside all of them.</summary>
+    /// <param name="what">What is dragged.</param>
+    /// <param name="row">The row, or null.</param>
+    public abstract DropAim Aim(Dragged what, DefinitionRow? row);
+
     private protected abstract void OnAdd();
 
     private protected abstract void OnRemove(DefinitionRow row);
@@ -86,7 +102,13 @@ public abstract partial class DefinitionTable : ObservableObject
 /// <typeparam name="TModel">What that is.</typeparam>
 /// <param name="make">Makes a row of it, or a new one that comes after the others.</param>
 /// <param name="put">Puts all of them into the project.</param>
-internal sealed class DefinitionTable<TModel>(Func<TModel?, IReadOnlyList<TModel>, DefinitionRow<TModel>> make, Action<ValueList<TModel>> put) : DefinitionTable
+/// <param name="drag">Gives what somebody has in the hand who drags one of them.</param>
+/// <param name="aim">Says what happens if something is let go over one of them, or beside all.</param>
+internal sealed class DefinitionTable<TModel>(
+    Func<TModel?, IReadOnlyList<TModel>, DefinitionRow<TModel>> make,
+    Action<ValueList<TModel>> put,
+    Func<TModel, Dragged?> drag,
+    Func<Dragged, DefinitionRow?, DropAim> aim) : DefinitionTable
     where TModel : class
 {
     private bool _isShowing;
@@ -116,14 +138,27 @@ internal sealed class DefinitionTable<TModel>(Func<TModel?, IReadOnlyList<TModel
         _isShowing = false;
     }
 
-    private protected override void OnAdd()
+    /// <inheritdoc/>
+    public override DropAim Aim(Dragged what, DefinitionRow? row) => aim(what, row);
+
+    /// <summary>Puts one more behind the others.</summary>
+    /// <param name="change">Says what is different from an empty one, or null for nothing.</param>
+    public void Add(Func<TModel, TModel>? change)
     {
         Read(out var read);
         var row = make(null, read);
+
+        if (change is not null && row.Read() is { } empty)
+        {
+            row = make(change(empty), read);
+        }
+
         Append(row);
         Selected = row;
         Put();
     }
+
+    private protected override void OnAdd() => Add(null);
 
     private protected override void OnRemove(DefinitionRow row)
     {
@@ -135,12 +170,13 @@ internal sealed class DefinitionTable<TModel>(Func<TModel?, IReadOnlyList<TModel
     private void Append(DefinitionRow row)
     {
         row.PropertyChanged += OnRowChanged;
+        row.Source = own => (own as DefinitionRow<TModel>)?.Read() is { } model ? drag(model) : null;
         Rows.Add(row);
     }
 
     private void OnRowChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(DefinitionRow.IsWrong))
+        if (e.PropertyName is not (nameof(DefinitionRow.IsWrong) or nameof(DefinitionRow.IsAimedAt)))
         {
             Put();
         }

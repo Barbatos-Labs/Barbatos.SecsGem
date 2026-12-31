@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     private readonly ScenarioGraphViewModel _graph;
     private readonly HelpViewModel _help;
     private bool _mayClose;
+    private (string? Path, bool IsProject) _dropped;
 
     /// <summary>Makes it.</summary>
     public MainWindow(ShellViewModel shell, RunViewModel run, ScenarioGraphViewModel graph, GuideViewModel guide, HelpViewModel help)
@@ -143,6 +144,46 @@ public partial class MainWindow : Window
     {
         ShowScenario();
         _graph.AddNext(e.Item.Type);
+    }
+
+    /// <summary>A project that somebody drags here out of a folder is opened, wherever it is let go.</summary>
+    private void OnPreviewDragOver(object sender, DragEventArgs e)
+    {
+        if (ProjectIn(e) is not null)
+        {
+            e.Effects = DragDropEffects.Copy;
+            e.Handled = true;
+        }
+    }
+
+    private void OnPreviewDrop(object sender, DragEventArgs e)
+    {
+        if (ProjectIn(e) is { } path)
+        {
+            // The folder that it came out of waits until this is over, and there may be something to ask first.
+            e.Handled = true;
+            Activate();
+            Dispatcher.InvokeAsync(() => _shell.OpenAtAsync(path));
+        }
+    }
+
+    /// <summary>What nobody under the pointer has taken nobody takes.</summary>
+    private void OnDragOver(object sender, DragEventArgs e) => (e.Effects, e.Handled) = (DragDropEffects.None, true);
+
+    private string? ProjectIn(DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: 1 } files)
+        {
+            return null;
+        }
+
+        // With each move of the mouse this is asked again, and the folder may be on another computer.
+        if (_dropped.Path != files[0])
+        {
+            _dropped = (files[0], ShellViewModel.IsProject(files[0]));
+        }
+
+        return _dropped.IsProject ? files[0] : null;
     }
 
     private void OnNoticeRead(object sender, RoutedEventArgs e) => _shell.Notice.Clear();

@@ -6,7 +6,10 @@
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Editing;
+using Barbatos.SecsGemStudio.Presentation.Dragging;
 using Barbatos.SecsGemStudio.Presentation.Editing;
+using Barbatos.SecsGemStudio.Presentation.Menus;
+using Barbatos.SecsGemStudio.Presentation.Texts;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Barbatos.SecsGemStudio.Presentation.Machines;
@@ -16,6 +19,7 @@ public sealed partial class MachineViewModel : ObservableObject, IDisposable
 {
     private readonly ProjectDesk _desk;
     private readonly ISelection _selection;
+    private readonly IStudioTexts _texts;
     private readonly DefinitionTable<VariableDefinition> _variables;
     private readonly DefinitionTable<ConstantDefinition> _constants;
     private readonly DefinitionTable<EventDefinition> _events;
@@ -25,16 +29,40 @@ public sealed partial class MachineViewModel : ObservableObject, IDisposable
     private Id<Endpoint>? _machine;
 
     /// <summary>Makes it.</summary>
-    public MachineViewModel(ProjectDesk desk, ISelection selection)
+    public MachineViewModel(ProjectDesk desk, ISelection selection, IStudioTexts texts)
     {
-        (_desk, _selection) = (desk, selection);
+        (_desk, _selection, _texts) = (desk, selection, texts);
 
-        _variables = new((item, all) => new VariableRow(item ?? new() { Id = Next(all.Select(other => other.Id), 1000), Name = "Variable", Format = ItemFormat.Ascii }), items => Put(definition => definition with { Variables = items }));
-        _constants = new((item, all) => new ConstantRow(item ?? new() { Id = Next(all.Select(other => other.Id), 3000), Name = "Constant", Format = ItemFormat.U4, Value = 0 }), items => Put(definition => definition with { Constants = items }));
-        _events = new((item, all) => new EventRow(item ?? new() { Id = Next(all.Select(other => other.Id), 100), Name = "Event" }), items => Put(definition => definition with { Events = items }));
-        _reports = new((item, all) => new ReportRow(item ?? new() { Id = Next(all.Select(other => other.Id), 0) }), items => Put(definition => definition with { Reports = items }));
-        _alarms = new((item, all) => new AlarmRow(item ?? new() { Id = Next(all.Select(other => (uint)other.Id), 0), Text = "Alarm" }), items => Put(definition => definition with { Alarms = items }));
-        _commands = new((item, all) => new CommandRow(item ?? new() { Name = $"COMMAND{all.Count + 1}" }), items => Put(definition => definition with { Commands = items }));
+        _variables = new(
+            (item, all) => new VariableRow(item ?? new() { Id = Next(all.Select(other => other.Id), 1000), Name = "Variable", Format = ItemFormat.Ascii }),
+            items => Put(definition => definition with { Variables = items }),
+            item => Part($"VID {item.Id} {item.Name}", MachinePart.Variable, item.Id),
+            Nothing);
+        _constants = new(
+            (item, all) => new ConstantRow(item ?? new() { Id = Next(all.Select(other => other.Id), 3000), Name = "Constant", Format = ItemFormat.U4, Value = 0 }),
+            items => Put(definition => definition with { Constants = items }),
+            item => Part($"ECID {item.Id} {item.Name}", MachinePart.Constant, item.Id),
+            Nothing);
+        _events = new(
+            (item, all) => new EventRow(item ?? new() { Id = Next(all.Select(other => other.Id), 100), Name = "Event" }),
+            items => Put(definition => definition with { Events = items }),
+            item => Part($"CEID {item.Id} {item.Name}", MachinePart.Event, item.Id),
+            OnEvents);
+        _reports = new(
+            (item, all) => new ReportRow(item ?? new() { Id = Next(all.Select(other => other.Id), 0) }),
+            items => Put(definition => definition with { Reports = items }),
+            item => Part($"RPTID {item.Id}", MachinePart.Report, item.Id),
+            OnReports);
+        _alarms = new(
+            (item, all) => new AlarmRow(item ?? new() { Id = Next(all.Select(other => (uint)other.Id), 0), Text = "Alarm" }),
+            items => Put(definition => definition with { Alarms = items }),
+            item => Part($"ALID {item.Id} {item.Text}", MachinePart.Alarm, (decimal)item.Id),
+            OnAlarms);
+        _commands = new(
+            (item, all) => new CommandRow(item ?? new() { Name = $"COMMAND{all.Count + 1}" }),
+            items => Put(definition => definition with { Commands = items }),
+            item => Part($"RCMD {item.Name}", MachinePart.Command, item.Name),
+            Nothing);
 
         _desk.Changed += OnChanged;
         _selection.Changed += OnChanged;
@@ -103,6 +131,63 @@ public sealed partial class MachineViewModel : ObservableObject, IDisposable
         _alarms.Show(definition.Alarms);
         _commands.Show(definition.Commands);
         Name = machine?.Name;
+    }
+
+    private DraggedPart? Part(string title, MachinePart part, ParameterValue id) => _machine is { } machine ? new DraggedPart(title, machine, part, id) : null;
+
+    private DropAim Nothing(Dragged what, DefinitionRow? row) => new(_texts["drop.nothing"], []);
+
+    /// <summary>An event has values that mean something only when it happens.</summary>
+    private DropAim OnEvents(Dragged what, DefinitionRow? row)
+        => row is EventRow events && IsOwn(what, MachinePart.Variable, out var variable)
+            ? Longer(what, variable, $"CEID {events.Id} {events.Name}", events.Variables, longer => events.Variables = longer)
+            : Nothing(what, row);
+
+    /// <summary>A report is a list of variables, and a new one can begin with any of them.</summary>
+    private DropAim OnReports(Dragged what, DefinitionRow? row)
+    {
+        if (!IsOwn(what, MachinePart.Variable, out var variable))
+        {
+            return Nothing(what, row);
+        }
+
+        if (row is ReportRow report)
+        {
+            return Longer(what, variable, $"RPTID {report.Id}", report.Variables, longer => report.Variables = longer);
+        }
+
+        var text = _texts.Fill("drop.new-report", ("what", what.Title));
+        return new DropAim(text, [new MenuEntry(text, () => _reports.Add(empty => empty with { Variables = [variable] }))]);
+    }
+
+    /// <summary>An alarm can say with an event that it is set, and with another one that it is over.</summary>
+    private DropAim OnAlarms(Dragged what, DefinitionRow? row)
+        => row is AlarmRow alarm && IsOwn(what, MachinePart.Event, out var id)
+            ? new DropAim(_texts.Fill("drop.alarm", ("what", what.Title), ("to", $"ALID {alarm.Id} {alarm.Text}")),
+            [
+                new MenuEntry(_texts["drop.alarm-set"], () => alarm.SetEvent = $"{id}"),
+                new MenuEntry(_texts["drop.alarm-cleared"], () => alarm.ClearEvent = $"{id}"),
+            ])
+            : Nothing(what, row);
+
+    /// <summary>What another machine has means nothing here, even if the number is the same.</summary>
+    private bool IsOwn(Dragged what, MachinePart part, out uint id)
+    {
+        var own = what is DraggedPart dragged && dragged.Part == part && dragged.Machine == _machine ? dragged.Id as NumberValue : null;
+        id = (uint)(own?.Number ?? 0);
+        return own is not null;
+    }
+
+    /// <summary>Puts a number behind those that a row has.</summary>
+    private DropAim Longer(Dragged what, uint id, string to, string numbers, Action<string> put)
+    {
+        if (numbers.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries).Contains($"{id}"))
+        {
+            return new DropAim(_texts.Fill("drop.there", ("what", what.Title), ("to", to)), []);
+        }
+
+        var text = _texts.Fill("drop.longer", ("what", what.Title), ("to", to));
+        return new DropAim(text, [new MenuEntry(text, () => put(string.IsNullOrWhiteSpace(numbers) ? $"{id}" : $"{numbers.Trim()}, {id}"))]);
     }
 
     private void Put(Func<EquipmentDefinition, EquipmentDefinition> change)

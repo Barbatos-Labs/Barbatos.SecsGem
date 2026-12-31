@@ -5,14 +5,18 @@
 
 using System.Collections.ObjectModel;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Presentation.Dragging;
 using Barbatos.SecsGemStudio.Presentation.Texts;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Barbatos.SecsGemStudio.Presentation.Graph;
 
 /// <summary>A kind of step that somebody can add.</summary>
-public sealed record PaletteItem(NodeType Type, string Name, string Summary, string Group)
+public sealed record PaletteItem(NodeType Type, string Name, string Summary, string Group) : IDraggable
 {
+    /// <inheritdoc/>
+    public Dragged Dragged => new DraggedType(Name, Type);
+
     /// <summary>Gets the group of kinds, for its colour.</summary>
     public string Category => Type.Category;
 

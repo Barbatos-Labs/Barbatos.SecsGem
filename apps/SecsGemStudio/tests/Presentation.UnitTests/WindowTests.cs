@@ -262,7 +262,7 @@ public sealed class WindowTests
         Assert.Equal(["SGS2009"], desk.Issues.Rows.Select(row => row.Code).Distinct());
 
         desk.Messages.KeepCommand.Execute(null);
-        Assert.Equal(["s1f3"], desk.Messages.Kept);
+        Assert.Equal(["s1f3"], desk.Messages.Kept.Select(row => row.Name));
         Assert.True(desk.Messages.IsKept);
         desk.Messages.Sml = "S1F3 W\n<L>\n.";
         Assert.Equal("S1F3 W\n<L>\n.", desk.Project.Project!.Messages[0].Sml);

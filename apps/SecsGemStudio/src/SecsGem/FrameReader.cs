@@ -7,6 +7,7 @@ using System.Text;
 using Barbatos.SecsGem;
 using Barbatos.SecsGem.Catalog;
 using Barbatos.SecsGem.Serialization.Sml;
+using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.SecsGem.Messages;
 using Barbatos.SecsGemStudio.Simulation;
 
@@ -41,6 +42,35 @@ internal sealed class FrameReader : IFrameReader
             }
 
             return text.ToString();
+        }
+    }
+
+    public ParameterValue? SubjectOf(FrameSent frame)
+    {
+        int? place = (frame.Stream, frame.Function) switch
+        {
+            (6, 11) or (5, 1) => 1,
+            (2, 41) => 0,
+            _ => null,
+        };
+
+        if (place is not { } at)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var body = Bodies.Read(frame);
+
+            return body is null || Items.At(body, [at]) is not { } item ? null
+                : frame.Stream == 2 ? Items.ToValue(item) as TextValue
+                : Items.ToId(item) is { } id ? new NumberValue(id) : null;
+        }
+        catch (SecsDecodeException)
+        {
+            // Nobody can tell what it was about, and it is shown as it is.
+            return null;
         }
     }
 }

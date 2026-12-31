@@ -13,7 +13,8 @@
         aq:Setup.ViewModel="{x:Type shell:ShellViewModel}"
         Title="{Binding Title}" Width="1440" Height="860" MinWidth="960" MinHeight="600"
         Background="{StaticResource Look.Canvas}" Foreground="{StaticResource Look.Text}"
-        WindowStartupLocation="CenterScreen" UseLayoutRounding="True" PreviewKeyDown="OnPreviewKeyDown">
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True" PreviewKeyDown="OnPreviewKeyDown"
+        AllowDrop="True" PreviewDragEnter="OnPreviewDragOver" PreviewDragOver="OnPreviewDragOver" PreviewDrop="OnPreviewDrop" DragEnter="OnDragOver" DragOver="OnDragOver">
   <Window.Resources>
     <Style x:Key="Splitter" TargetType="GridSplitter">
       <Setter Property="Background" Value="{StaticResource Look.Line}" />
@@ -58,6 +59,7 @@
     <Style x:Key="Tabs" TargetType="TabControl">
       <Setter Property="Background" Value="{StaticResource Look.Panel}" />
       <Setter Property="ItemContainerStyle" Value="{StaticResource Tab}" />
+      <Setter Property="graph:OpensUnderDrag.IsOn" Value="True" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TabControl">

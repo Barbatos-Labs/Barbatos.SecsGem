@@ -123,10 +123,16 @@ public sealed partial class ScenarioGraphViewModel
     }
 
     /// <summary>Lets it go.</summary>
-    public void EndCarry()
+    /// <param name="isCopy">Whether the frame stays where it was, and a copy of it goes here.</param>
+    public void EndCarry(bool isCopy = false)
     {
-        (_carriedFrame, _carried) = (null, []);
-        EndMove();
+        var carried = _carried;
+        (_carriedFrame, _carried, Hint) = (null, [], null);
+
+        if (!isCopy || !DropCopy(carried))
+        {
+            KeepPlaces();
+        }
     }
 
     private IEnumerable<NoteViewModel> NotesIn(GroupViewModel frame)
@@ -160,8 +166,7 @@ public sealed partial class ScenarioGraphViewModel
 
     /// <summary>Tells the project where everything is that somebody has dragged.</summary>
     /// <remarks>A note that is dropped on a step is about that step from then on, and a step that is dropped in a frame belongs to it.</remarks>
-    [RelayCommand]
-    private void EndMove()
+    private void KeepPlaces()
     {
         if (Scenario is not { } scenario)
         {

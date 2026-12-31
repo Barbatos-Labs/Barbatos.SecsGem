@@ -7,8 +7,11 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Presentation.Dragging;
+using CommunityToolkit.Mvvm.Input;
 using Nodify;
 using Nodify.Events;
 
@@ -21,6 +24,22 @@ public partial class GraphView : UserControl
 
     private Point _place;
     private bool _isToShowAll;
+
+    // How near to a side the canvas begins to move, how far it goes each time, and how near a port and a line are meant.
+    private const double Side = 30;
+    private const double Pace = 9;
+    private const double PortReach = 14;
+    private const double PortSize = 24;
+    private const double LineReach = 9;
+
+    // Whoever comes in from a list goes over a side as well, and wants the canvas to stay as it is.
+    private static readonly TimeSpan BeforePan = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan BetweenPans = TimeSpan.FromMilliseconds(20);
+
+    private readonly DispatcherTimer _pan;
+
+    // What somebody holds over the canvas, and where.
+    private (Dragged What, Point At)? _held;
 
     // The frame that is in somebody's hand, and where on the canvas they took it.
     private (GroupViewModel Frame, Point From)? _grip;
@@ -42,6 +61,8 @@ public partial class GraphView : UserControl
     public GraphView()
     {
         InitializeComponent();
+        _pan = new DispatcherTimer(BeforePan, DispatcherPriority.Input, OnPan, Dispatcher) { IsEnabled = false };
+        Editor.ItemsDragCompletedCommand = new RelayCommand(OnItemsDropped);
         DataContextChanged += OnDataContextChanged;
         Take(DataContext);
     }
@@ -80,6 +101,12 @@ public partial class GraphView : UserControl
             if (item is null || Graph is not { } graph)
             {
                 ShowAll();
+                return;
+            }
+
+            if (DragSource.IsDragging)
+            {
+                // What somebody aims at is not to go away under the pointer.
                 return;
             }
 
@@ -257,6 +284,7 @@ public partial class GraphView : UserControl
         {
             var way = Editor.GetLocationInsideEditor(e) - grip.From;
             Graph?.Carry(Editor.SnapToGrid(way.X), Editor.SnapToGrid(way.Y));
+            Graph?.AimMove(null, IsCopying);
         }
     }
 
@@ -268,7 +296,7 @@ public partial class GraphView : UserControl
         if (_grip is not null)
         {
             _grip = null;
-            Graph?.EndCarry();
+            Graph?.EndCarry(IsCopying);
         }
     }
 
@@ -318,18 +346,131 @@ public partial class GraphView : UserControl
         }
     }
 
+    /// <summary>Gets a value indicating whether what is dragged stays where it was, as in the Explorer.</summary>
+    private static bool IsCopying => Keyboard.Modifiers == ModifierKeys.Control;
+
+    private void OnEditorMouseMove(object sender, MouseEventArgs e)
+    {
+        if (Editor.IsDragging)
+        {
+            Graph?.AimMove(LineUnderStep(), IsCopying);
+        }
+    }
+
+    private void OnItemsDropped() => Graph?.EndMove(IsCopying ? null : LineUnderStep(), IsCopying);
+
+    /// <summary>Finds the line that the one step which is dragged lies on: with its middle, or where the pointer has it.</summary>
+    private EdgeViewModel? LineUnderStep()
+    {
+        if (Graph is not { } graph || graph.Items.Where(item => item.IsSelected).Take(2).ToList() is not [NodeViewModel step])
+        {
+            return null;
+        }
+
+        var (from, zoom) = (Editor.ViewportLocation, Editor.ViewportZoom);
+        var card = new Rect((step.Location.X - from.X) * zoom, (step.Location.Y - from.Y) * zoom, step.Extent.X * zoom, step.Extent.Y * zoom);
+        card.Inflate(-card.Width / 4, -card.Height / 4);
+        return LineAt(new EllipseGeometry(Mouse.GetPosition(Editor), LineReach, LineReach)) ?? LineAt(new RectangleGeometry(card));
+    }
+
+    /// <summary>Finds a line that goes through a place of the editor.</summary>
+    private EdgeViewModel? LineAt(Geometry place)
+    {
+        EdgeViewModel? found = null;
+
+        VisualTreeHelper.HitTest(
+            Editor,
+            element => element is ItemContainer or DecoratorContainer ? HitTestFilterBehavior.ContinueSkipSelfAndChildren : HitTestFilterBehavior.Continue,
+            hit =>
+            {
+                found = hit.VisualHit is BaseConnection { DataContext: EdgeViewModel { IsHidden: false } line } ? line : null;
+                return found is null ? HitTestResultBehavior.Continue : HitTestResultBehavior.Stop;
+            },
+            new GeometryHitTestParameters(place));
+
+        return found;
+    }
+
     private void OnDragOver(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(typeof(PaletteItem)) && Graph is { HasScenario: true } ? DragDropEffects.Copy : DragDropEffects.None;
-        e.Handled = true;
+        if (DragSource.Of(e) is not { } what)
+        {
+            return;
+        }
+
+        var at = e.GetPosition(Editor);
+        _held = (what, at);
+        DragSource.Say(Aim(what, at), e);
+
+        if (PanWay(at) == default)
+        {
+            _pan.IsEnabled = false;
+        }
+        else if (!_pan.IsEnabled)
+        {
+            _pan.Interval = BeforePan;
+            _pan.IsEnabled = true;
+        }
+    }
+
+    /// <summary>This is said between two elements of the canvas as well. Only if nothing follows it has left.</summary>
+    private void OnDragLeave(object sender, DragEventArgs e)
+    {
+        _held = null;
+        Dispatcher.InvokeAsync(
+            () =>
+            {
+                if (_held is null)
+                {
+                    EndAim();
+                }
+            },
+            DispatcherPriority.Background);
     }
 
     private void OnDrop(object sender, DragEventArgs e)
     {
-        if (e.Data.GetData(typeof(PaletteItem)) is PaletteItem item)
+        if (DragSource.Of(e) is { } what)
         {
-            Graph?.Add(item.Type, Snapped(Editor.GetLocationInsideEditor(e)));
+            var aim = Aim(what, e.GetPosition(Editor));
+            EndAim();
+            DragSource.Say(aim, e);
             Editor.Focus();
+            Menu.Drop(aim, Editor);
+        }
+    }
+
+    private DropAim Aim(Dragged what, Point at)
+    {
+        var place = Editor.ViewportLocation + ((Vector)at / Editor.ViewportZoom);
+        return Graph!.Aim(
+            what,
+            Snapped(place),
+            LineAt(new EllipseGeometry(at, LineReach, LineReach)),
+
+            // From far away a step is hardly larger than that, and it is the step that somebody can still aim at.
+            Math.Min(PortReach / Editor.ViewportZoom, PortSize));
+    }
+
+    private void EndAim()
+    {
+        _held = null;
+        _pan.IsEnabled = false;
+        Graph?.EndAim();
+    }
+
+    /// <summary>Whoever holds something at a side of the canvas wants to go on that way.</summary>
+    private Vector PanWay(Point at) => new(
+        at.X < Side ? -Pace : at.X > Editor.ActualWidth - Side ? Pace : 0,
+        at.Y < Side ? -Pace : at.Y > Editor.ActualHeight - Side ? Pace : 0);
+
+    private void OnPan(object? sender, EventArgs e)
+    {
+        if (_held is { } held)
+        {
+            _pan.Interval = BetweenPans;
+            Editor.ViewportLocation += PanWay(held.At) / Editor.ViewportZoom;
+            Aim(held.What, held.At);
         }
     }
 

@@ -23,6 +23,11 @@ numbers can be taken over as they are.
 - **Remote only** is for a command that the machine takes only when the HOST is in charge.
 - The parameters of a command are written as `LOTID:Ascii, QTY:U4`: the name, and what kind of value it takes.
 
+The dots in front of a row are there to drag it. Drop a variable on an event or a report and it goes along with
+that. Drop it below the rows of **Reports** and there is a new report. Drop an event on an alarm, and Studio
+asks whether it comes when the alarm is set or cleared. Onto the drawing a row goes as a step: see
+[Draw your own scenario](draw.md#drag-it-there).
+
 A row in red does not say enough yet, or has a number that another row has. It is taken over when that is put
 right.
 

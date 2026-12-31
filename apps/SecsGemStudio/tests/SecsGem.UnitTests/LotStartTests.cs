@@ -35,6 +35,11 @@ public sealed class LotStartTests
         var report = run.Trace.Read().OfType<FrameSent>().Single(frame => frame.Name == "S6F11");
         Assert.Equal("report", report.Node?.Node.Value);
         Assert.Contains("LOT-001", _floor.Reader.ToSml(report), StringComparison.Ordinal);
+
+        // Whoever takes a message along wants the step for it to be about the same.
+        Assert.Equal((ParameterValue)101, _floor.Reader.SubjectOf(report));
+        Assert.Equal((ParameterValue)"START", _floor.Reader.SubjectOf(run.Trace.Read().OfType<FrameSent>().Single(frame => frame.Name == "S2F41")));
+        Assert.Null(_floor.Reader.SubjectOf(report with { Bytes = report.Bytes[..^4] }));
         Assert.Equal(TimeSpan.FromSeconds(1.5), report.At);
     }
 
@@ -84,6 +89,7 @@ public sealed class LotStartTests
 
         Assert.Equal("SGS3003: Báo động", result.Reason?.ToString());
         Assert.Contains("< S5F1 W", run.Messages());
+        Assert.Equal((ParameterValue)7, _floor.Reader.SubjectOf(run.Trace.Read().OfType<FrameSent>().Single(frame => frame.Name == "S5F1")));
         Assert.Equal((7ul, true), run.Trace.Read().OfType<AlarmChanged>().Select(change => (change.Alarm, change.IsSet)).Single());
     }
 

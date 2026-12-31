@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:aq="http://schemas.barbatos.co/aquarius/2026/xaml"
              xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
+             xmlns:graph="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation.Graph"
              xmlns:machines="clr-namespace:Barbatos.SecsGemStudio.Presentation.Machines;assembly=Barbatos.SecsGemStudio.Presentation"
              aq:Setup.ViewModel="{x:Type machines:MachineViewModel}">
   <UserControl.Resources>
@@ -15,7 +16,11 @@
       <Setter Property="CanUserAddRows" Value="False" />
       <Setter Property="CanUserDeleteRows" Value="False" />
       <Setter Property="CanUserSortColumns" Value="False" />
-      <Setter Property="HeadersVisibility" Value="Column" />
+      <Setter Property="HeadersVisibility" Value="All" />
+      <Setter Property="RowHeaderWidth" Value="20" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="CanUserResizeRows" Value="False" />
+      <Setter Property="graph:DragSource.IsOn" Value="True" />
       <Setter Property="SelectionMode" Value="Single" />
       <Setter Property="GridLinesVisibility" Value="Horizontal" />
       <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource Look.Line}" />
@@ -34,6 +39,34 @@
           </Style>
         </Setter.Value>
       </Setter>
+      <!-- What a row is taken by: all else in it is there to be written in. -->
+      <Setter Property="RowHeaderStyle">
+        <Setter.Value>
+          <Style TargetType="DataGridRowHeader">
+            <Setter Property="Cursor" Value="{StaticResource Look.Grab}" />
+            <Setter Property="ToolTip" Value="{i18n:StringLocalizer Text='machine.grip', Live=True}" />
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="DataGridRowHeader">
+                  <Border Background="Transparent">
+                    <Path x:Name="Dots" Width="8" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{StaticResource Look.Dim}" Opacity="0.55"
+                          Data="M0,0 h2 v2 h-2 z M6,0 h2 v2 h-2 z M0,6 h2 v2 h-2 z M6,6 h2 v2 h-2 z M0,12 h2 v2 h-2 z M6,12 h2 v2 h-2 z" />
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                      <Setter TargetName="Dots" Property="Fill" Value="{StaticResource Look.Text}" />
+                      <Setter TargetName="Dots" Property="Opacity" Value="1" />
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+        </Setter.Value>
+      </Setter>
+      <EventSetter Event="PreviewDragOver" Handler="OnDragOver" />
+      <EventSetter Event="PreviewDragLeave" Handler="OnDragLeave" />
+      <EventSetter Event="PreviewDrop" Handler="OnDrop" />
       <Setter Property="CellStyle">
         <Setter.Value>
           <Style TargetType="DataGridCell">
@@ -62,6 +95,9 @@
               </Trigger>
               <DataTrigger Binding="{Binding IsWrong}" Value="True">
                 <Setter Property="Background" Value="#4A2529" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding IsAimedAt}" Value="True">
+                <Setter Property="Background" Value="#604C9AFF" />
               </DataTrigger>
             </Style.Triggers>
           </Style>
@@ -105,7 +141,7 @@
     <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Look.Help}" aq:Directives.Show="{aq:Expr '!HasMachine'}" Text="{i18n:StringLocalizer Text='machine.none'}" />
     <DockPanel Margin="8" aq:Directives.Show="{Binding HasMachine}">
       <TextBlock DockPanel.Dock="Top" Margin="4,2,0,8" FontSize="18" FontWeight="SemiBold" Text="{Binding Name}" />
-      <TabControl>
+      <TabControl graph:OpensUnderDrag.IsOn="True">
         <TabControl.Template>
           <ControlTemplate TargetType="TabControl">
             <DockPanel>

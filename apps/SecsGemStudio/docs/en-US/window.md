@@ -93,3 +93,5 @@ the wall, because of the speed or a pause, **simulated time** is written beside 
 A project is a folder: one file for each machine, each scenario and each customer. Put it under Git, and
 everybody sees who has changed what. If somebody else has changed a file since you opened the project, Studio
 says which one before it writes over it.
+
+The fastest way to open one is to drag its folder, or a package, from the Explorer onto the window.

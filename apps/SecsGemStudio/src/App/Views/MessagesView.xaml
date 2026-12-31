@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:aq="http://schemas.barbatos.co/aquarius/2026/xaml"
              xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
+             xmlns:graph="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation.Graph"
              xmlns:messages="clr-namespace:Barbatos.SecsGemStudio.Presentation.Messages;assembly=Barbatos.SecsGemStudio.Presentation"
              aq:Setup.ViewModel="{x:Type messages:MessagesViewModel}">
   <Grid>
@@ -20,7 +21,7 @@
       <TextBox Style="{StaticResource Look.Field}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
     </StackPanel>
 
-    <ListBox Grid.Row="1" Margin="0,6,0,0" Style="{StaticResource Look.List}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+    <ListBox Grid.Row="1" Margin="0,6,0,0" Style="{StaticResource Look.List}" graph:DragSource.IsOn="True" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
       <ListBox.ItemTemplate>
         <DataTemplate DataType="{x:Type messages:MessageRow}">
           <DockPanel ToolTip="{Binding Name}">
@@ -37,7 +38,7 @@
         <Button DockPanel.Dock="Right" VerticalAlignment="Bottom" Style="{StaticResource Look.SmallButton}" Command="{Binding RemoveKeptCommand}" Content="{i18n:StringLocalizer Text='messages.remove'}" />
         <TextBlock Style="{StaticResource Look.Heading}" Text="{i18n:StringLocalizer Text='messages.kept'}" />
       </DockPanel>
-      <ListBox Style="{StaticResource Look.List}" ItemsSource="{Binding Kept}" SelectedItem="{Binding SelectedKept}" />
+      <ListBox Style="{StaticResource Look.List}" graph:DragSource.IsOn="True" ItemsSource="{Binding Kept}" DisplayMemberPath="Name" SelectedValuePath="Name" SelectedValue="{Binding SelectedKept}" />
     </DockPanel>
 
     <TextBlock Grid.Row="3" Style="{StaticResource Look.Heading}" Text="{i18n:StringLocalizer Text='messages.sml'}" />

@@ -19,8 +19,6 @@ public sealed class StepChosenEventArgs(PaletteItem item) : EventArgs
 /// <summary>The kinds of steps, to drag onto the canvas or to put after the one that is selected.</summary>
 public partial class PaletteView : UserControl
 {
-    private Point? _from;
-
     /// <summary>Makes it.</summary>
     public PaletteView() => InitializeComponent();
 
@@ -28,24 +26,6 @@ public partial class PaletteView : UserControl
     public event EventHandler<StepChosenEventArgs>? Chosen;
 
     private static PaletteItem? ItemAt(object source) => (source as FrameworkElement)?.DataContext as PaletteItem;
-
-    private void OnMouseDown(object sender, MouseButtonEventArgs e) => _from = ItemAt(e.OriginalSource) is null ? null : e.GetPosition(this);
-
-    private void OnMouseMove(object sender, MouseEventArgs e)
-    {
-        if (e.LeftButton != MouseButtonState.Pressed || _from is not { } from || ItemAt(e.OriginalSource) is not { } item)
-        {
-            return;
-        }
-
-        var moved = e.GetPosition(this) - from;
-
-        if (Math.Abs(moved.X) > SystemParameters.MinimumHorizontalDragDistance || Math.Abs(moved.Y) > SystemParameters.MinimumVerticalDragDistance)
-        {
-            _from = null;
-            DragDrop.DoDragDrop(this, new DataObject(typeof(PaletteItem), item), DragDropEffects.Copy);
-        }
-    }
 
     private void OnDoubleClick(object sender, MouseButtonEventArgs e) => Choose(ItemAt(e.OriginalSource));
 

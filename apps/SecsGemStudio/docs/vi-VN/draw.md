@@ -59,6 +59,39 @@ Chỗ nào nối không hợp lý thì dây không dính, và Studio nói lý do
 trong **Chi tiết** thì không cần dây tím. Bấm vào một dây để chọn, rồi bấm Delete để bỏ nó đi. Khi có nhiều bước cùng nói về một máy, dùng một bước **Máy** nối tới
 tất cả sẽ đỡ việc hơn: muốn đổi máy thì chỉ sửa một chỗ.
 
+## Kéo thả
+
+Thứ gì có trong danh sách thì kéo vào bản vẽ được. Dòng chữ cạnh con trỏ cho biết thả ra sẽ thành gì, còn chỗ sẽ
+nhận có viền xanh. Nếu có nhiều cách dùng, Studio hỏi khi bạn thả.
+
+| Kéo | Thành |
+| --- | --- |
+| Một bước ở trang **Các bước** | Chính bước đó |
+| Một bản tin ở trang **Bản tin** | Bước dành riêng cho nó, ví dụ **Gửi lệnh từ xa** cho S2F41, hoặc **Gửi bản tin**, **Chờ bản tin trên link**, **Khi nhận bản tin** |
+| Một dòng ở trang **Máy**, nắm vào mấy dấu chấm đầu dòng | Một bước về đúng event, alarm, lệnh hoặc biến đó. Máy được điền sẵn, tham số của lệnh cũng vậy |
+| Một bản tin trong **Trace** | Giống như ở trang **Bản tin**, và nói về đúng event hay lệnh đó. **Gửi bản tin** giữ nguyên nội dung đã đi qua link |
+| Một máy hoặc một kịch bản ở trang **Project** | **Máy**, **Chạy kịch bản khác** |
+| **Ghi chú (N)** | Một ghi chú |
+
+Thả ở đâu thì kết quả theo đó:
+
+- Chỗ trống: thêm một bước mới. Thả trong khung thì bước thuộc về khung.
+- Trên một dây: bước chen vào giữa, các bước phía sau tự dịch ra để có chỗ.
+- Trên một cổng: bước được nối vào cổng đó.
+- Trên một bước: điền vào ô phù hợp, ví dụ thả event lên **Chờ event**. Không có ô nào phù hợp thì thành bước kế
+  tiếp.
+
+Giữ chuột một lúc trên một tab thì tab đó mở ra. Nhờ vậy kéo được một event từ trang **Máy** sang trang **Kịch bản**
+trong một lần.
+
+Những gì đã có trên bản vẽ cũng thao tác nhanh được:
+
+- Thả một bước chưa nối dây lên một dây thì bước chen vào giữa dây đó.
+- Giữ Ctrl khi thả các bước, ghi chú hoặc khung: bản gốc ở nguyên chỗ cũ, bản sao nằm ở chỗ mới.
+- Khi kéo dây, thả ở bất kỳ đâu trên một bước thì dây tự tìm cổng phù hợp.
+
+Mỗi lần thả là một thay đổi: bấm Ctrl+Z một lần là bỏ cả bước, dây của nó và khoảng trống vừa tạo.
+
 ## Ghi chú và khung
 
 Bản vẽ còn để cho người khác đọc. Những thứ trong phần này không ảnh hưởng gì tới lúc chạy.

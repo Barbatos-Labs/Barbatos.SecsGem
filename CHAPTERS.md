@@ -237,6 +237,7 @@ was reworded.
 - 212. The manual of SecsGemStudio shows what waits
 - 213. A scenario of SecsGemStudio has notes, and its frames a colour
 - 214. Notes and frames are on the canvas of SecsGemStudio
+- 215. What a list of SecsGemStudio shows can be dragged onto the drawing
 
 ## 0. The repository and its build
 
@@ -7378,7 +7379,7 @@ before it breaks anything.
 
 ## 214. Notes and frames are on the canvas of SecsGemStudio
 
-feat - its hash is added by the next chapter
+feat - `02dd55b`
 
 The second part of phase 9: what chapter 213 put in the files can be drawn. N puts a note where the mouse is, and over
 a step it is about that step. It is written where it stands, and goes along while the step is being dragged. A frame is
@@ -7396,3 +7397,29 @@ That is switched off. With 207 steps the thread of the window takes 4 to 11 ms f
 
 Thirty-three breaks in a copy were noticed. One was not at first: every note could be told to the project again with
 each drag, and then a dropped note was not tied to a step as soon as there were two. The test has a second note now.
+
+## 215. What a list of SecsGemStudio shows can be dragged onto the drawing
+
+feat - its hash is added by the next chapter
+
+The third part of phase 9. A step, a message of the standards or of the project, a row of a machine's tables, a line of
+the trace, a machine, another scenario and a note can be dragged onto the canvas. Where something is let go says what
+becomes of it: a new step, one that goes into a line, one that is joined to a port, or a value in a field of the step
+that is there. Words beside the pointer say it before, and where there is a choice a menu asks. A step without lines goes
+into a line, Ctrl leaves the original and puts a copy, and a line that is drawn finds its port anywhere on a step. The
+tables of a machine take rows of each other, and a project is opened by dropping its folder on the window.
+
+A list says only what it holds. What that can become is known in one place, which knows no window, so the tests drop
+things without a mouse and a new list needs a single line. A step that goes into a line moves what is behind it, and
+what would be covered by that, in one change: one Undo takes all of it back.
+
+A message of the trace knows more than one of the standard: its link, its body, and the event or the command that it was
+about. That number is the one on the wire. With a customer who has other numbers the field stays empty, because a wrong
+event in a step is worse than none.
+
+Seen only in the real window: the canvas ran away when something merely crossed its edge on the way in, so it waits half
+a second now. Ports took what was meant for their step when the drawing was small. A list selected each row that the
+pointer passed, and the canvas then flew to the step of that row while somebody was aiming.
+
+Of 37 breaks in a copy six were not noticed at first. Two were rules that something else kept already, and those lines
+are gone. For the other four the tests were missing, and one of them would have moved the note of a dragged step twice.

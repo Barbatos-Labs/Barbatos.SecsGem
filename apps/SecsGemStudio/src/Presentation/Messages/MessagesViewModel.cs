@@ -7,6 +7,7 @@ using System.Collections.ObjectModel;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Editing;
+using Barbatos.SecsGemStudio.Presentation.Dragging;
 using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Graph;
 using Barbatos.SecsGemStudio.Presentation.Texts;
@@ -17,13 +18,24 @@ using CommunityToolkit.Mvvm.Input;
 namespace Barbatos.SecsGemStudio.Presentation.Messages;
 
 /// <summary>A message of the standards, and who sends it.</summary>
-public sealed record MessageRow(MessageInfo Message, string Sender)
+public sealed record MessageRow(MessageInfo Message, string Sender) : IDraggable
 {
+    /// <inheritdoc/>
+    public Dragged Dragged => new DraggedMessage($"{Key} {Name}", Message.Stream, Message.Function, Message.Sender);
+
     /// <summary>Gets the short name, such as "S2F41".</summary>
     public string Key => Message.Key;
 
     /// <summary>Gets what the standard calls it.</summary>
     public string Name => Message.Name;
+}
+
+/// <summary>A message that the project keeps.</summary>
+/// <param name="Name">What the project calls it.</param>
+public sealed record KeptRow(string Name) : IDraggable
+{
+    /// <inheritdoc/>
+    public Dragged Dragged => new DraggedTemplate(Name, new Id<MessageTemplate>(Name));
 }
 
 /// <summary>The messages of the standards, and those that the project keeps.</summary>
@@ -49,8 +61,8 @@ public sealed partial class MessagesViewModel : ObservableObject, IDisposable
     /// <summary>Gets what fits the search.</summary>
     public ObservableCollection<MessageRow> Rows { get; } = [];
 
-    /// <summary>Gets the names of the messages that the project keeps.</summary>
-    public ObservableCollection<string> Kept { get; } = [];
+    /// <summary>Gets the messages that the project keeps.</summary>
+    public ObservableCollection<KeptRow> Kept { get; } = [];
 
     /// <summary>Gets or sets what somebody looks for: "S6F11", "s6", or a part of the name.</summary>
     [ObservableProperty]
@@ -61,7 +73,7 @@ public sealed partial class MessagesViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(AddToScenarioCommand), nameof(KeepCommand))]
     public partial MessageRow? Selected { get; set; }
 
-    /// <summary>Gets or sets the message of the project that is selected.</summary>
+    /// <summary>Gets or sets the name of the message of the project that is selected.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RemoveKeptCommand))]
     public partial string? SelectedKept { get; set; }
@@ -178,11 +190,11 @@ public sealed partial class MessagesViewModel : ObservableObject, IDisposable
     {
         var names = _desk.Project?.Messages.Select(message => message.Id.Value).ToList() ?? [];
 
-        if (!names.SequenceEqual(Kept))
+        if (!names.SequenceEqual(Kept.Select(row => row.Name)))
         {
             var selected = SelectedKept;
             Kept.Clear();
-            names.ForEach(Kept.Add);
+            names.ForEach(name => Kept.Add(new KeptRow(name)));
             SelectedKept = names.Contains(selected!) ? selected : null;
         }
 

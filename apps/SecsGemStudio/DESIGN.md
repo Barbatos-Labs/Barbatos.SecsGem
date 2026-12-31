@@ -1037,6 +1037,27 @@ lúc bước đang bị kéo. Tắt nó đi thì mọi thứ đi theo tay. Đo v
 4–11 ms khi kéo một bước, 20 ms khi kéo một khung và 27 ms khi kéo tất cả cùng lúc. Phần card màn hình phải làm thì chưa
 đo: nơi đo là Wine, và ở đó mọi thứ được vẽ bằng CPU.
 
+**Kéo thả: mỗi danh sách chỉ nói nó đang cầm gì, bản vẽ quyết định thứ đó thành gì.** Một dòng trong danh sách đưa ra một
+`Dragged` (bước, bản tin, một phần của máy, máy, kịch bản, bản tin mẫu, ghi chú). `StepOffers` biết nó thành những bước
+nào và điền được vào ô nào của một bước đã có. `ScenarioGraphViewModel.Aim` trả lời cho một điểm trên bản vẽ: dòng chữ
+cạnh con trỏ, và các cách dùng. Không cách nào là không thả được, một cách là làm luôn, nhiều cách là một menu. Vì cả ba
+đều không biết tới cửa sổ nên test thả được mọi thứ mà không cần chuột, và thêm một danh sách mới chỉ là thêm một `Dragged`.
+
+- **Chỉ hỏi khi có gì để mất.** Thả một event lên bước chưa có event thì điền luôn. Bước đã có event khác thì menu hỏi:
+  thay nó, hay thêm một bước phía sau.
+- **Chen vào dây thì phải có chỗ.** Các bước phía sau dịch sang phải vừa đủ, cả những ghi chú và bước rời mà chúng sẽ đè
+  lên. Tất cả nằm trong một lần sửa, nên Undo một lần là về như cũ.
+- **Tham số được điền từ những gì project đã biết.** Kéo lệnh START ra thì có sẵn các tham số của nó. Tham số nào trùng
+  tên với một biến của kịch bản thì nhận luôn biến đó: `LOTID` nhận `$lot`.
+- **Bản tin kéo từ Trace biết nhiều hơn bản tin trong danh mục**: nó đi qua link nào, nói về CEID hay lệnh nào, và nội
+  dung thật. CEID ở đây là con số trên đường truyền. Nếu hồ sơ khách hàng đã đổi số và máy không có số đó, ô event để
+  trống chứ không đoán.
+- **Dây thả lên thân một bước tự tìm cổng.** Nodify cho phép việc này bằng `AllowOnlyConnectors="False"`; chọn cổng nào
+  thì `Fitting` quyết định, cùng một luật với lúc nối bằng tay.
+- **Kéo dùng sự kiện `Preview`.** Ô chữ của WPF nuốt mất `DragOver` đi từ dưới lên, nên thả lên một ghi chú hay một ô trong
+  bảng sẽ không ai hay. Bản vẽ chỉ tự cuộn khi con trỏ dừng ở mép nửa giây, nếu không thì chỉ kéo ngang qua mép là bản vẽ
+  đã trôi mất.
+
 ---
 
 ## 6. Các quyết định

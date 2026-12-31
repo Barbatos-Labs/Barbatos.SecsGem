@@ -9,6 +9,7 @@ using Barbatos.i18n.Json;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Presentation.Agents;
 using Barbatos.SecsGemStudio.Presentation.Customers;
+using Barbatos.SecsGemStudio.Presentation.Dragging;
 using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Graph;
@@ -57,6 +58,7 @@ public static class PresentationServiceCollectionExtensions
         services.TryAddSingleton<Notice>();
         services.TryAddSingleton<ProjectDesk>();
         services.TryAddSingleton<RunFeed>();
+        services.TryAddSingleton<StepOffers>();
         services.TryAddSingleton<ScenarioGraphViewModel>();
         services.TryAddSingleton<PaletteViewModel>();
         services.TryAddSingleton<FloorViewModel>();

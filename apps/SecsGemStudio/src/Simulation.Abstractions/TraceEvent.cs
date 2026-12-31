@@ -249,4 +249,8 @@ public interface IFrameReader
     /// <summary>Writes a message as SML. It is empty for a frame without a message.</summary>
     /// <remarks>A body that cannot be read says so. It is what a run may be about.</remarks>
     string ToSml(FrameSent frame);
+
+    /// <summary>Finds what a message is about: the number of the event that it reports or of its alarm, or the name of the command.</summary>
+    /// <returns>That, or null for a message of another kind, and for one that does not say it.</returns>
+    ParameterValue? SubjectOf(FrameSent frame);
 }

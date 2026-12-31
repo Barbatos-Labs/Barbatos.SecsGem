@@ -60,6 +60,16 @@ public sealed record Node
 
     /// <summary>Gets what is in a field, or nothing.</summary>
     public ParameterValue? this[string parameter] => Parameters.Find(field => field.Name == parameter)?.Value;
+
+    /// <summary>Gives the node with something else in a field, or with nothing in it.</summary>
+    /// <param name="parameter">The name of the field.</param>
+    /// <param name="value">What is in it then, or null for nothing.</param>
+    public Node With(string parameter, ParameterValue? value) => this with
+    {
+        Parameters = value is null ? Parameters.RemoveAll(field => field.Name == parameter)
+            : this[parameter] is null ? Parameters.Add(new Field(parameter, value))
+            : Parameters.Map(field => field.Name == parameter ? new Field(parameter, value) : field),
+    };
 }
 
 /// <summary>A port of a node.</summary>

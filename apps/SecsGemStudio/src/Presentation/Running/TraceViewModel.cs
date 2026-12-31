@@ -7,6 +7,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Validation;
+using Barbatos.SecsGemStudio.Presentation.Dragging;
 using Barbatos.SecsGemStudio.Presentation.Texts;
 using Barbatos.SecsGemStudio.Simulation;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -81,7 +82,7 @@ public enum TraceColumn
 }
 
 /// <summary>A line of the trace.</summary>
-public sealed class TraceRow
+public sealed class TraceRow : IDraggable
 {
     private readonly TraceViewModel _trace;
 
@@ -89,6 +90,9 @@ public sealed class TraceRow
 
     /// <summary>Gets what happened.</summary>
     public TraceEvent Event { get; }
+
+    /// <inheritdoc/>
+    public Dragged? Dragged => _trace.DraggedOf(Event);
 
     /// <summary>Gets what kind of line it is.</summary>
     public TraceKind Kind => TraceViewModel.KindOf(Event);
@@ -261,6 +265,18 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
     /// <summary>Says all that is known of when something was.</summary>
     internal string TimeTipOf(TimeSpan at)
         => $"{OnTheWall(at).ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)}\n+{at.TotalSeconds.ToString("0.000", CultureInfo.InvariantCulture)} s";
+
+    /// <summary>Gives what somebody takes along from a line: the message with what was in it, or the alarm.</summary>
+    internal Dragged? DraggedOf(TraceEvent happened) => happened switch
+    {
+        FrameSent { Kind: FrameKind.Data } frame => new DraggedMessage($"{frame.Name} {TextOf(frame)}", frame.Stream, frame.Function, frame.From == EndpointRole.Host ? MessageSender.Host : MessageSender.Equipment, _reader.ToSml(frame))
+        {
+            Machine = _feed.Run?.Request.Project.FindLink(frame.Link)?.Equipment.Endpoint,
+            Subject = _reader.SubjectOf(frame),
+        },
+        AlarmChanged alarm => new DraggedPart($"ALID {AlarmOf(alarm)}", alarm.Machine, MachinePart.Alarm, (decimal)alarm.Alarm),
+        _ => null,
+    };
 
     /// <summary>Gives the names of who it is between, or whom it is about.</summary>
     internal (string From, string To) Names(TraceEvent happened)

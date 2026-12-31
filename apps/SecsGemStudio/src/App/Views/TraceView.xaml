@@ -4,6 +4,7 @@
              xmlns:aq="http://schemas.barbatos.co/aquarius/2026/xaml"
              xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
              xmlns:views="clr-namespace:Barbatos.SecsGemStudio.App.Views"
+             xmlns:graph="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation.Graph"
              xmlns:run="clr-namespace:Barbatos.SecsGemStudio.Presentation.Running;assembly=Barbatos.SecsGemStudio.Presentation"
              aq:Setup.ViewModel="{x:Type run:TraceViewModel}">
   <UserControl.Resources>
@@ -131,7 +132,7 @@
       </Grid>
 
       <Grid>
-        <ListView x:Name="Lines" FocusVisualStyle="{x:Null}" Background="Transparent" BorderThickness="0" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}"
+        <ListView x:Name="Lines" graph:DragSource.IsOn="True" FocusVisualStyle="{x:Null}" Background="Transparent" BorderThickness="0" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}"
                   ItemContainerStyle="{StaticResource Line}" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.ScrollChanged="OnScrolled"
                   PreviewMouseWheel="OnMouseWheel" ScrollBar.Scroll="OnScrollBar" PreviewKeyDown="OnPreviewKeyDown"
                   GridViewColumnHeader.Click="OnHeadClicked" SelectionChanged="OnLineSelected">

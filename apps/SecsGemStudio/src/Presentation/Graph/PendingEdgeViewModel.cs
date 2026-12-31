@@ -8,7 +8,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace Barbatos.SecsGemStudio.Presentation.Graph;
 
 /// <summary>The line that somebody is drawing.</summary>
-public sealed partial class PendingEdgeViewModel(Func<PortViewModel, PortViewModel, string?> whyNot) : ObservableObject
+public sealed partial class PendingEdgeViewModel(Func<PortViewModel, object, string?> whyNot, Action<PortViewModel?, object?> aim) : ObservableObject
 {
     /// <summary>Gets or sets where it begins. The view says so.</summary>
     [ObservableProperty]
@@ -21,5 +21,7 @@ public sealed partial class PendingEdgeViewModel(Func<PortViewModel, PortViewMod
     public partial object? Over { get; set; }
 
     /// <summary>Gets why it cannot end there, or null.</summary>
-    public string? Refusal => Source is PortViewModel source && Over is PortViewModel over && source != over ? whyNot(source, over) : null;
+    public string? Refusal => Source is PortViewModel source && Over is { } over && source != over ? whyNot(source, over) : null;
+
+    partial void OnOverChanged(object? value) => aim(Source as PortViewModel, value);
 }

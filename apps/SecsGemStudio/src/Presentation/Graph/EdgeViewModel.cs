@@ -9,7 +9,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace Barbatos.SecsGemStudio.Presentation.Graph;
 
 /// <summary>A line between two ports.</summary>
-public sealed partial class EdgeViewModel(Edge model, PortViewModel source, PortViewModel target) : ObservableObject
+public sealed partial class EdgeViewModel(Edge model, PortViewModel source, PortViewModel target) : ObservableObject, IAimedAt
 {
     /// <summary>Gets what a file has of it.</summary>
     public Edge Model => model;
@@ -35,6 +35,10 @@ public sealed partial class EdgeViewModel(Edge model, PortViewModel source, Port
     /// <summary>Gets a value indicating whether it is what somebody selected.</summary>
     [ObservableProperty]
     public partial bool IsSelected { get; internal set; }
+
+    /// <inheritdoc/>
+    [ObservableProperty]
+    public partial bool IsAimedAt { get; set; }
 
     /// <summary>Gets or sets when it has gone this way, on the clock of the window.</summary>
     internal long FlowedAt { get; set; }

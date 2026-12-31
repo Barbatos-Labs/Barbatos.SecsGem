@@ -193,7 +193,9 @@
     "unfold": "mở khung",
     "tie": "gắn ghi chú vào bước",
     "untie": "gỡ ghi chú khỏi bước",
-    "take-out": "đưa bước ra khỏi khung"
+    "take-out": "đưa bước ra khỏi khung",
+    "insert": "chèn một bước vào dây nối",
+    "copy": "sao chép"
   },
   "messages": {
     "search": "Tìm: S6F11, event, recipe…",
@@ -234,7 +236,8 @@
     "remote": "Chỉ khi remote",
     "add": "Thêm dòng",
     "remove": "Xóa dòng",
-    "wrong": "Dòng màu đỏ chưa hợp lệ; các thay đổi chưa được ghi nhận cho tới khi sửa xong."
+    "wrong": "Dòng màu đỏ chưa hợp lệ; các thay đổi chưa được ghi nhận cho tới khi sửa xong.",
+    "grip": "Kéo vào bản vẽ, hoặc vào một dòng ở bảng khác"
   },
   "archetype": {
     "Generic": "Máy bất kỳ",

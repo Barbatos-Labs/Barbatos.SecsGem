@@ -123,7 +123,7 @@ public sealed class GraphTests
         desk.Node("connect").Location = new CanvasPoint(300, 20);
         Assert.Equal(before, desk.Session.Current!.Revision);
 
-        desk.Graph.EndMoveCommand.Execute(null);
+        desk.Graph.EndMove();
         Assert.Equal(before + 1, desk.Session.Current!.Revision);
         Assert.Equal(new CanvasPoint(10, 20), desk.Scenario.FindNode(new("start"))!.Position);
 

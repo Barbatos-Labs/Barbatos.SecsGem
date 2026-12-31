@@ -193,7 +193,9 @@
     "unfold": "open a frame",
     "tie": "keep a note at a step",
     "untie": "take a note off a step",
-    "take-out": "take a step out of a frame"
+    "take-out": "take a step out of a frame",
+    "insert": "put a step into a line",
+    "copy": "copy"
   },
   "messages": {
     "search": "Search: S6F11, event, recipe…",
@@ -234,7 +236,8 @@
     "remote": "Remote only",
     "add": "Add a row",
     "remove": "Remove the row",
-    "wrong": "A row in red does not say enough yet, and nothing is taken over until it does."
+    "wrong": "A row in red does not say enough yet, and nothing is taken over until it does.",
+    "grip": "Drag it onto the canvas, or onto a row of another table"
   },
   "archetype": {
     "Generic": "Any machine",

@@ -9,15 +9,18 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace Barbatos.SecsGemStudio.Presentation.Graph;
 
 /// <summary>Something that somebody can select on the canvas and drag: a step, or a note.</summary>
-public abstract partial class CanvasItemViewModel : ObservableObject
+public abstract partial class CanvasItemViewModel : ObservableObject, IAimedAt
 {
+    /// <summary>How large a step is taken to be before the view has said it.</summary>
+    internal static readonly CanvasPoint NewStep = new(220, 120);
+
     /// <summary>Gets or sets where it is. While somebody drags it, it is not where the project has it.</summary>
     [ObservableProperty]
     public partial CanvasPoint Location { get; set; }
 
     /// <summary>Gets or sets how wide and high it is. The view says so.</summary>
     [ObservableProperty]
-    public partial CanvasPoint Extent { get; set; } = new(220, 120);
+    public partial CanvasPoint Extent { get; set; } = NewStep;
 
     /// <summary>Gets or sets a value indicating whether it is selected.</summary>
     [ObservableProperty]
@@ -31,6 +34,10 @@ public abstract partial class CanvasItemViewModel : ObservableObject
     /// <summary>Gets a value indicating whether it is in a frame of which only the title is shown.</summary>
     [ObservableProperty]
     public partial bool IsHidden { get; internal set; }
+
+    /// <inheritdoc/>
+    [ObservableProperty]
+    public partial bool IsAimedAt { get; set; }
 
     /// <summary>Gets what it is above: what has a lower number is under it.</summary>
     public abstract int Layer { get; }

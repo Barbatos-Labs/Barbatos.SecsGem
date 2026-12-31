@@ -80,7 +80,7 @@ public sealed class CanvasTests
         send.Location = new CanvasPoint(send.Location.X + 70, send.Location.Y - 30);
         Assert.Equal(new CanvasPoint(here.X + 70, here.Y - 30), first.Location);
 
-        desk.Graph.EndMoveCommand.Execute(null);
+        desk.Graph.EndMove();
         Assert.Equal(before + 1, desk.Session.Current!.Revision);
         Assert.Equal(new CanvasPoint(here.X + 70, here.Y - 30), desk.Scenario.Notes[0].Position);
     });
@@ -102,7 +102,7 @@ public sealed class CanvasTests
             item.Location = new CanvasPoint(item.Location.X + 50, item.Location.Y);
         }
 
-        desk.Graph.EndMoveCommand.Execute(null);
+        desk.Graph.EndMove();
         Assert.Equal(new CanvasPoint(here.X + 50, here.Y), desk.Scenario.Notes[0].Position);
         Assert.Equal(new CanvasPoint(here.X + 50, here.Y), note.Location);
     });
@@ -117,7 +117,7 @@ public sealed class CanvasTests
 
         var ended = desk.Node("ended");
         note.Location = new CanvasPoint(ended.Location.X + 5, ended.Location.Y + 5);
-        desk.Graph.EndMoveCommand.Execute(null);
+        desk.Graph.EndMove();
 
         // It would cover the step where it was dropped.
         Assert.Same(ended, note.Step);
@@ -126,7 +126,7 @@ public sealed class CanvasTests
 
         // Dropped anywhere else it stays about the step, and by a button it is free again.
         note.Location = new CanvasPoint(0, 3000);
-        desk.Graph.EndMoveCommand.Execute(null);
+        desk.Graph.EndMove();
         Assert.Same(ended, note.Step);
 
         desk.Selection.Select(new SelectedNodes(desk.Scenario.Id, []) { Notes = [note.Id] });
@@ -254,19 +254,19 @@ public sealed class CanvasTests
         Assert.Null(log.Frame);
 
         log.Location = alarm.Area.Middle;
-        desk.Graph.EndMoveCommand.Execute(null);
+        desk.Graph.EndMove();
         Assert.Same(alarm, log.Frame);
         Assert.Equal([new("alarm"), new("stop"), log.Id], desk.Scenario.Groups.Single(group => group.Id == alarm.Id).Nodes);
 
         // Out of one frame and into another.
         var refused = desk.Node("refused");
         refused.Location = alarm.Area.Corner;
-        desk.Graph.EndMoveCommand.Execute(null);
+        desk.Graph.EndMove();
         Assert.Same(alarm, refused.Frame);
 
         // The frame grows after a step that is dragged about.
         refused.Location = new CanvasPoint(-3000, 5000);
-        desk.Graph.EndMoveCommand.Execute(null);
+        desk.Graph.EndMove();
         Assert.Same(alarm, refused.Frame);
         Assert.True(alarm.Area.X < -3000);
 

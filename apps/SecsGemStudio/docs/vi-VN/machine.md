@@ -22,6 +22,11 @@ tạo một mục mới. Tài liệu của máy thật cũng có đúng các b�
 - **Chỉ khi remote** dành cho lệnh mà máy chỉ nhận khi HOST đang điều khiển.
 - Tham số của lệnh viết như `LOTID:Ascii, QTY:U4`: tên, rồi tới kiểu của giá trị.
 
+Mấy dấu chấm ở đầu dòng là chỗ để nắm và kéo dòng đó. Thả một biến lên một event hoặc một report thì biến được gửi
+kèm. Thả biến xuống chỗ trống của bảng **Report** thì có một report mới. Thả một event lên một alarm thì Studio hỏi
+event đó đi với lúc alarm bật hay lúc tắt. Kéo sang bản vẽ thì dòng đó thành một bước, xem
+[Tự vẽ một kịch bản](draw.md#kéo-thả).
+
 Dòng màu đỏ là dòng còn thiếu, hoặc có số trùng với dòng khác. Sửa xong thì nó mới được ghi nhận.
 
 ## Các phần ghép lại thế nào?

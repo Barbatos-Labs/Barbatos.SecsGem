@@ -127,6 +127,13 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             _ => false,
         };
 
+    /// <summary>Says whether something in a folder is a project, or a package with one in it.</summary>
+    /// <param name="path">Where it is.</param>
+    public static bool IsProject(string path)
+        => string.Equals(Path.GetExtension(path), IProjectPackages.Extension, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Path.GetFileName(path), IProjectStore.FileName, StringComparison.OrdinalIgnoreCase)
+            || File.Exists(Path.Combine(path, IProjectStore.FileName));
+
     /// <summary>Opens what somebody has double-clicked, or named when they started Studio.</summary>
     /// <param name="path">A package, the folder of a project, or the file in it that makes it one.</param>
     public async Task OpenAtAsync(string path)

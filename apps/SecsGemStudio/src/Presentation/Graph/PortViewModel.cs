@@ -10,7 +10,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace Barbatos.SecsGemStudio.Presentation.Graph;
 
 /// <summary>A port of a step.</summary>
-public sealed partial class PortViewModel(NodeViewModel node, PortDefinition definition, IStudioTexts texts) : ObservableObject
+public sealed partial class PortViewModel(NodeViewModel node, PortDefinition definition, IStudioTexts texts) : ObservableObject, IAimedAt
 {
     /// <summary>Gets the step.</summary>
     public NodeViewModel Node => node;
@@ -33,6 +33,10 @@ public sealed partial class PortViewModel(NodeViewModel node, PortDefinition def
     /// <summary>Gets or sets a value indicating whether an edge ends here.</summary>
     [ObservableProperty]
     public partial bool IsConnected { get; set; }
+
+    /// <inheritdoc/>
+    [ObservableProperty]
+    public partial bool IsAimedAt { get; set; }
 
     /// <summary>Gets or sets where on the canvas an edge ends. The view says so.</summary>
     [ObservableProperty]

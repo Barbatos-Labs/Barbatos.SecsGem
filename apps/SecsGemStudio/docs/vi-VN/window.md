@@ -92,3 +92,5 @@ dòng trên cùng có thêm chữ **giờ mô phỏng**.
 Một project là một thư mục: mỗi máy, mỗi kịch bản, mỗi khách hàng là một tệp riêng. Đưa vào Git thì ai cũng
 thấy ai đã sửa gì. Nếu có người đã sửa một tệp sau khi bạn mở project, Studio cho biết là tệp nào trước khi
 ghi đè lên.
+
+Muốn mở nhanh, kéo thư mục của project hoặc một gói từ Explorer thả vào cửa sổ.

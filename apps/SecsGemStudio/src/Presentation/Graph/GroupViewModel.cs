@@ -15,7 +15,7 @@ namespace Barbatos.SecsGemStudio.Presentation.Graph;
 
 /// <summary>A frame around some steps. It is where they are.</summary>
 /// <remarks>Folded up it is a small card in the place of its steps, and the lines that go in and out end at its sides.</remarks>
-public sealed partial class GroupViewModel : ObservableObject, IWrittenInPlace
+public sealed partial class GroupViewModel : ObservableObject, IWrittenInPlace, IAimedAt
 {
     private const double Room = 16;
 
@@ -92,6 +92,10 @@ public sealed partial class GroupViewModel : ObservableObject, IWrittenInPlace
 
     /// <summary>Gets a value indicating whether it, or a step that nobody sees because of it, is selected.</summary>
     public bool IsLit => IsSelected || (IsCollapsed && Nodes.Any(node => node.IsSelected));
+
+    /// <inheritdoc/>
+    [ObservableProperty]
+    public partial bool IsAimedAt { get; set; }
 
     /// <summary>Gets what goes on in it.</summary>
     public NodeActivity Activity => Weight.FirstOrDefault(weight => Nodes.Any(node => node.Activity == weight));

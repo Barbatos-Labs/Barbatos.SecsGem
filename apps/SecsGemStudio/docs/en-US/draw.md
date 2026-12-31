@@ -63,6 +63,39 @@ A line does not hold where it makes no sense, and Studio says why before you let
 of its own in **Details** needs no purple line. Click a line to select it, and press Delete to take it away. With many steps about one machine, one step **Machine** joined
 to all of them is less work: another machine is chosen in one place.
 
+## Drag it there
+
+What a list shows can be dragged onto the drawing. Words beside the pointer say what comes of it, and what
+would take it has a blue edge. If it can become several things, Studio asks which one when you let go.
+
+| Drag this | And it becomes |
+| --- | --- |
+| A step from **Steps** | That step |
+| A message from **Messages** | The step that is made for it, such as **Send remote command** for S2F41, or **Send message**, **Expect message** or **On message** |
+| A row of the page **Machine**, by the dots in front of it | A step about this event, alarm, command or variable. The machine is filled in, and so are the parameters of a command |
+| A message from the **Trace** | The same as from **Messages**, about the same event or command. **Send message** has exactly what went over the link |
+| A machine or a scenario from **Project** | **Machine**, **Run scenario** |
+| **Note (N)** | A note |
+
+Where you let go of it matters:
+
+- On an empty place it is a new step. In a frame it belongs to the frame.
+- On a line it goes in between, and what comes after it moves to make room.
+- On a port it is joined to that port.
+- On a step it goes into a field that takes it, such as an event onto **Wait for event**. If there is none, it
+  comes after that step.
+
+A tab opens if you hold something over it for a moment. So an event can go from the page **Machine** to the page
+**Scenario** in one go.
+
+What is on the drawing already can do more, too:
+
+- Drop a step that has no lines on a line, and it goes in between.
+- Hold Ctrl when you let go of steps, a note or a frame. The original stays, and a copy goes there.
+- Let go of a line anywhere on a step, and it finds the port that fits.
+
+All of it is one change: Ctrl+Z takes back the step, its lines and the room that was made.
+
 ## Notes and frames
 
 A drawing is read by others too. A run knows nothing of what is in this part: it is there for people.

@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Editing;
+using Barbatos.SecsGemStudio.Presentation.Dragging;
 using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Running;
 using Barbatos.SecsGemStudio.Presentation.Texts;
@@ -40,6 +41,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
     private readonly ProjectDesk _desk;
     private readonly NodeCatalog _catalog;
+    private readonly StepOffers _offers;
     private readonly ISelection _selection;
     private readonly IStudioTexts _texts;
     private readonly RunFeed _feed;
@@ -58,10 +60,10 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     private bool _isSelecting;
 
     /// <summary>Makes it.</summary>
-    public ScenarioGraphViewModel(ProjectDesk desk, NodeCatalog catalog, ISelection selection, IStudioTexts texts, RunFeed feed, IUiThread ui, TimeProvider time)
+    public ScenarioGraphViewModel(ProjectDesk desk, NodeCatalog catalog, StepOffers offers, ISelection selection, IStudioTexts texts, RunFeed feed, IUiThread ui, TimeProvider time)
     {
-        (_desk, _catalog, _selection, _texts, _feed, _ui, _time) = (desk, catalog, selection, texts, feed, ui, time);
-        Pending = new PendingEdgeViewModel(WhyNot);
+        (_desk, _catalog, _offers, _selection, _texts, _feed, _ui, _time) = (desk, catalog, offers, selection, texts, feed, ui, time);
+        Pending = new PendingEdgeViewModel(WhyNot, AimLine);
         QuickSearch = new PaletteViewModel(catalog, texts);
         _flown = time.CreateTimer(_ => _ = _ui.InvokeAsync(EndFlows), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
@@ -155,49 +157,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     public NodeViewModel? Add(NodeType type, CanvasPoint at, PortViewModel? from = null, params ValueList<Field> parameters)
     {
         ArgumentNullException.ThrowIfNull(type);
-
-        if (Scenario is not { } scenario || _desk.Project is not { } project)
-        {
-            return null;
-        }
-
-        var id = ProjectDesk.NextId<Node>(type.Key.Split('.')[^1], id => scenario.FindNode(id) is not null);
-        var machines = project.Endpoints.Where(endpoint => endpoint.Role == EndpointRole.Equipment).Take(2).ToList();
-        var node = new Node
-        {
-            Id = id,
-            Type = type.Key,
-            TypeVersion = type.Version,
-            Position = at,
-            Parameters = parameters,
-
-            // With one machine there is nothing to ask.
-            Endpoint = type.NeedsEndpoint && machines.Count == 1 ? machines[0].Id : null,
-        };
-
-        List<ProjectEdit> edits = [new AddNode(scenario.Id, node)];
-
-        // Whoever lets a step go in a frame wants it in there.
-        if (Groups.FirstOrDefault(frame => frame.Area.Contains(at)) is { } around)
-        {
-            edits.Add(new PutGroup(scenario.Id, around.Model with { Nodes = around.Model.Nodes.Add(id) }));
-        }
-
-        if (from is not null && type.PortsOf(node).Find(port => port.Kind == from.Kind && port.Direction != from.Definition.Direction) is { } partner)
-        {
-            var other = new PortRef(id, partner.Name);
-            var edge = from.IsInput ? new Edge(other, from.Reference) : new Edge(from.Reference, other);
-            edits.AddRange(InTheWay(scenario, edge, from.Definition).Select(taken => new Disconnect(scenario.Id, taken)));
-            edits.Add(new Connect(scenario.Id, edge));
-        }
-
-        if (!_desk.Apply("edit.add-node", [.. edits]))
-        {
-            return null;
-        }
-
-        _selection.Select(new SelectedNodes(scenario.Id, [id]));
-        return _nodes.GetValueOrDefault(id);
+        return Put(new StepOffer(type, parameters), at, from);
     }
 
     /// <summary>Adds a step after the one that is selected, or in the free room beside the others.</summary>
@@ -271,9 +231,27 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
             : port.Direction == PortDirection.Output ? scenario.Edges.Where(existing => existing.From == edge.From)
             : scenario.Edges.Where(existing => existing.To == edge.To);
 
-    private string? WhyNot(PortViewModel one, PortViewModel other)
+    /// <summary>Finds the port of a step that a line can go to: one that waits for it, and otherwise the first.</summary>
+    private PortViewModel? Fitting(PortViewModel from, NodeViewModel over) => from.Node == over ? null : over.Ports
+        .Where(port => WhyNot(from, port) is null)
+        .OrderByDescending(port => port is { IsConnected: false, Definition.IsRequired: true })
+        .ThenBy(port => port.IsConnected && !port.Definition.TakesMany)
+        .FirstOrDefault();
+
+    /// <summary>Marks the port that a line would go to if somebody let go of it now.</summary>
+    private void AimLine(PortViewModel? from, object? over) => Light(
+        from is null ? null
+            : over is NodeViewModel step ? Fitting(from, step)
+            : over is PortViewModel port && port != from && WhyNot(from, port) is null ? port : null);
+
+    private string? WhyNot(PortViewModel one, object over)
     {
-        if (Scenario is not { } scenario)
+        if (over is NodeViewModel step && step != one.Node)
+        {
+            return Fitting(one, step) is null ? _texts.Fill("graph.no-port", ("step", step.Title)) : null;
+        }
+
+        if (Scenario is not { } scenario || over is not PortViewModel other)
         {
             return null;
         }
@@ -304,7 +282,15 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
                 Join(from, to);
             }
         }
-        else if (pair[1] is null)
+        else if (pair[1] is NodeViewModel over)
+        {
+            // Nobody has to hit the port: of most steps only one is meant.
+            if (Fitting(from, over) is { } port)
+            {
+                Join(from, port);
+            }
+        }
+        else
         {
             QuickSearch.Begin(from);
             WaitingPort = from;
@@ -402,20 +388,26 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
         if (nodes.Count + notes.Count > 0)
         {
-            _clip = new Clip(
-                [.. scenario.Nodes.Where(node => nodes.Contains(node.Id))],
-                [.. scenario.Edges.Where(edge => nodes.Contains(edge.From.Node) && nodes.Contains(edge.To.Node))],
-                [.. scenario.Notes.Where(note => notes.Contains(note.Id))],
-                [.. scenario.Groups.Where(group => group.Nodes.Count > 0 && group.Nodes.All(nodes.Contains))]);
+            _clip = Clip.Of(scenario, nodes, notes);
         }
     }
 
     [RelayCommand]
     private void Paste()
     {
-        if (Scenario is not { } scenario || _clip is not { } clip)
+        if (_clip is { } clip && Put(clip, "edit.paste", Aside, Aside))
         {
-            return;
+            // The next one goes beside this one and not on it.
+            _clip = clip.At(Aside, Aside);
+        }
+    }
+
+    /// <summary>Puts a copy on the canvas, so far from where it was taken.</summary>
+    private bool Put(Clip clip, string label, double x, double y)
+    {
+        if (Scenario is not { } scenario)
+        {
+            return false;
         }
 
         Dictionary<Id<Node>, Id<Node>> names = [];
@@ -455,19 +447,15 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
             edits.Add(new PutGroup(scenario.Id, group with { Id = id, Nodes = group.Nodes.Select(node => names[node]).ToValueList() }));
         }
 
-        if (_desk.Apply("edit.paste", [.. edits]))
+        if (!_desk.Apply(label, [.. edits]))
         {
-            _selection.Select(new SelectedNodes(scenario.Id, given.ToValueList()) { Notes = notes.ToValueList() });
-
-            // The next one goes beside this one and not on it.
-            _clip = clip with
-            {
-                Nodes = clip.Nodes.Map(node => node with { Position = Beside(node.Position) }),
-                Notes = clip.Notes.Map(note => note with { Position = Beside(note.Position) }),
-            };
+            return false;
         }
 
-        static CanvasPoint Beside(CanvasPoint place) => new(place.X + Aside, place.Y + Aside);
+        _selection.Select(new SelectedNodes(scenario.Id, given.ToValueList()) { Notes = notes.ToValueList() });
+        return true;
+
+        CanvasPoint Beside(CanvasPoint place) => new(place.X + x, place.Y + y);
     }
 
     [RelayCommand]
@@ -711,6 +699,8 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
+        OnPropertyChanged(nameof(NewNote));
+
         if (Scenario is { } scenario)
         {
             foreach (var node in Nodes)
@@ -871,5 +861,19 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         ShowWaits();
     }
 
-    private sealed record Clip(ValueList<Node> Nodes, ValueList<Edge> Edges, ValueList<Note> Notes, ValueList<NodeGroup> Groups);
+    /// <summary>What somebody has copied: steps with the lines between them, notes, and the frames of which it has all steps.</summary>
+    private sealed record Clip(ValueList<Node> Nodes, ValueList<Edge> Edges, ValueList<Note> Notes, ValueList<NodeGroup> Groups)
+    {
+        public static Clip Of(Scenario scenario, HashSet<Id<Node>> nodes, HashSet<Id<Note>> notes) => new(
+            [.. scenario.Nodes.Where(node => nodes.Contains(node.Id))],
+            [.. scenario.Edges.Where(edge => nodes.Contains(edge.From.Node) && nodes.Contains(edge.To.Node))],
+            [.. scenario.Notes.Where(note => notes.Contains(note.Id))],
+            [.. scenario.Groups.Where(group => group.Nodes.Count > 0 && group.Nodes.All(nodes.Contains))]);
+
+        public Clip At(double x, double y) => this with
+        {
+            Nodes = Nodes.Map(node => node with { Position = new CanvasPoint(node.Position.X + x, node.Position.Y + y) }),
+            Notes = Notes.Map(note => note with { Position = new CanvasPoint(note.Position.X + x, note.Position.Y + y) }),
+        };
+    }
 }

@@ -55,7 +55,7 @@
     </DataTemplate>
   </UserControl.Resources>
 
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" graph:DragSource.IsOn="True">
     <StackPanel>
       <DockPanel>
         <Button DockPanel.Dock="Right" Style="{StaticResource Look.SmallButton}" Content="+" Command="{Binding AddScenarioCommand}" ToolTip="{i18n:StringLocalizer Text='project.add-scenario'}" />
