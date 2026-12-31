@@ -47,6 +47,26 @@ jobs:
             throw "The section for $version in CHANGELOG.md has no date."
           }
 
+      # An application is in the solution for whoever opens the repository, and is not released with the packages: a
+      # fault in it must not hold them up. ci.yml has built and tested both together. This runs in the checkout of
+      # this job and changes nothing in the repository.
+      - name: Take the applications out of the solution
+        shell: pwsh
+        run: |
+          $file = Join-Path (Get-Location) 'Barbatos.SecsGem.slnx'
+          [xml] $solution = Get-Content $file -Raw
+          $keep = @($solution.SelectNodes('//Project/@Path').Value | Where-Object { $_ -notlike 'apps/*' })
+          foreach ($folder in @($solution.SelectNodes("/Solution/Folder[starts-with(@Name, '/apps/')]"))) {
+            [void] $folder.ParentNode.RemoveChild($folder)
+          }
+          # A package that went with them would be missing from the release, and nothing else would say so.
+          $left = @($solution.SelectNodes('//Project/@Path').Value)
+          if ($keep.Count -eq 0 -or ($left -join '|') -ne ($keep -join '|')) {
+            throw 'An application is still in the solution, or something else went with it. All of an application belongs into folders below /apps/.'
+          }
+          $solution.Save($file)
+          Write-Host "$($left.Count) projects are left."
+
       # Every version has to be signed with the same key from the first one on: a changed or missing
       # strong name is a different assembly to everything already compiled against it.
       - name: Fetch the strong-name key

@@ -33,6 +33,7 @@ strong name, which is how the publishing workflow calls it.
   [`barbatos-dev-release`](../skills/barbatos-dev-release/SKILL.md).
 - An action in a workflow is pinned to a major version that runs on a Node version GitHub still supports.
 - **The solution has the applications under `apps/` too, and nothing of them is packed**: `apps/Directory.Build.props`
-  says so. CI builds and tests them with the packages.
+  says so. CI builds and tests them with the packages. The workflow that publishes takes every folder below `/apps/`
+  out of its own copy of the solution first, so all of an application belongs into one.
 - `dotnet restore`, `build` and `test` run on the solution. `-f` on the solution fails with
   `NETSDK1005`, because the source generator is `netstandard2.0`.

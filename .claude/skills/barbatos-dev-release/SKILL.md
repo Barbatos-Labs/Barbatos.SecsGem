@@ -39,9 +39,9 @@ While the version is 0.x a minor version may break; it is still said in `CHANGEL
 
 `.github/workflows/barbatos-secsgem-cd-nuget.yml`, on Windows:
 
-- **Started by hand it is a rehearsal**: it checks the version and the changelog, writes the key,
-  restores, builds, runs every test, packs, runs the smoke test with `-RequireSigned`, and leaves
-  the packages as an artifact. It never pushes.
+- **Started by hand it is a rehearsal**: it checks the version and the changelog, takes the applications out
+  of the solution, writes the key, restores, builds, runs every test of the packages, packs, runs the smoke
+  test with `-RequireSigned`, and leaves the packages as an artifact. It never pushes.
 - **Publishing a GitHub Release does the same and then pushes** all packages and symbols to
   nuget.org. The tag is `v` and the version.
 - `--skip-duplicate` lets a push that stopped halfway be run again. It also means that a version

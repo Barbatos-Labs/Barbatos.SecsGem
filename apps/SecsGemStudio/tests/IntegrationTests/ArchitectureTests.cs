@@ -127,16 +127,22 @@ public sealed class ArchitectureTests
         Assert.Equal(there.Order(StringComparer.Ordinal), listed.Order(StringComparer.Ordinal));
     }
 
-    /// <summary>Somebody who opens the repository finds Studio beside the packages. The spikes are not for them.</summary>
+    /// <summary>
+    /// Somebody who opens the repository finds Studio beside the packages. The spikes are not for them. All of it is
+    /// in folders below /apps/, since that is what the workflow that publishes the packages takes out.
+    /// </summary>
     [Fact]
     public void TheSolutionOfTheRepositoryHasStudio()
     {
-        var there = XDocument.Load(Path.Combine(Repository, "Barbatos.SecsGem.slnx")).Descendants("Project")
-            .Select(project => (string)project.Attribute("Path")!).Where(path => path.StartsWith("apps/", StringComparison.Ordinal));
+        var projects = XDocument.Load(Path.Combine(Repository, "Barbatos.SecsGem.slnx")).Descendants("Project").ToList();
+        var there = projects.Select(project => (string)project.Attribute("Path")!).Where(path => path.StartsWith("apps/", StringComparison.Ordinal));
 
         Assert.Equal(
             Projects(Path.Combine(Studio, "src")).Concat(Projects(Path.Combine(Studio, "tests"))).Select(project => Path.GetRelativePath(Repository, project).Replace('\\', '/')).Order(StringComparer.Ordinal),
             there.Order(StringComparer.Ordinal));
+        Assert.All(projects, project => Assert.Equal(
+            ((string)project.Attribute("Path")!).StartsWith("apps/", StringComparison.Ordinal),
+            ((string?)project.Parent!.Attribute("Name") ?? string.Empty).StartsWith("/apps/", StringComparison.Ordinal)));
     }
 
     [Fact]

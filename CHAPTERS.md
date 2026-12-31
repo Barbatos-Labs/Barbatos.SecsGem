@@ -229,6 +229,7 @@ was reworded.
 - 204. SecsGemStudio is in the solution of the repository
 - 205. SecsGemStudio gives an agent its skill over MCP
 - 206. The installer of SecsGemStudio is made and tried on Windows
+- 207. Publishing the packages leaves the applications out
 
 ## 0. The repository and its build
 
@@ -7228,7 +7229,7 @@ rules were broken in a copy, and each was noticed. No Claude Code has loaded it 
 
 ## 206. The installer of SecsGemStudio is made and tried on Windows
 
-docs - its hash is added by the next chapter
+docs - `ef81558`
 
 `barbatos-pack` 1.2.0 is released, so the job `setup` has what it waited for. Nothing in Studio changed: the
 run of chapter 205 was red for want of that version, and the same commit is green with it.
@@ -7239,3 +7240,22 @@ double click opens one. It is installed once more over a Studio that is open. Af
 the program is left. The .zip runs as well. Until now all of that had been seen under Wine alone.
 
 It is not signed, and nothing of it is published. `HANDOVER.md` says what is still open.
+
+## 207. Publishing the packages leaves the applications out
+
+ci - its hash is added by the next chapter
+
+SecsGemStudio is in the solution of the repository since chapter 204, and the workflow that publishes the
+packages restores, builds, tests and packs that solution. Nothing of Studio was packed, and still a fault in
+it would have held up a release of the libraries.
+
+The job takes every folder below `/apps/` out of its own copy of the solution before it restores. The file
+in the repository stays as it is, and `ci.yml` goes on building and testing both together. The job stops if
+a project of an application is left, and also if anything else went with them: the packing takes what it
+finds, so a package that is missing from the solution would be missing from the release without a word. A
+test says that all of Studio is in such folders, so that this is noticed long before a release.
+
+The step was run word for word in a copy, and with it what comes after it but the signing and the push,
+while a source file of Studio did not compile: 28 packages, 15,177 tests and the smoke test passed. With a
+folder of Studio elsewhere, and with the packages in a folder below `/apps/`, the step stopped. The workflow
+itself has not run on GitHub yet. Started by hand it is the rehearsal, and it needs the key.
