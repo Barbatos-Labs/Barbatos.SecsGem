@@ -138,4 +138,5 @@ they delivered. What a version brings to somebody who uses it is in [`CHANGELOG.
 | 203 | **SecsGemStudio is laid out as the other applications.** What goes into the installer is in `packaging`, the scripts in `eng`, the version of the engine in `.config`. Somebody who can fetch the engine for another application can do it here. | Done |
 | 204 | **SecsGemStudio is in the solution of the repository.** Whoever opens it finds the application beside the packages. `global.json` is gone: it did nothing but pass over previews. | Done |
 | 205 | **SecsGemStudio gives an agent its skill over MCP.** Whoever connects has it, and it is always the one of the Studio that is open. Nobody copies a folder, and nobody does it again after an update. | Done |
+| 206 | **The installer of SecsGemStudio is made and tried on Windows.** With `barbatos-pack` 1.2.0 released, every push makes it, installs it, runs it and removes it on a Windows that has never seen Studio. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |

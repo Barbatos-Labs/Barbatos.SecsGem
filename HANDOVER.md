@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 205. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 206. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -143,9 +143,9 @@ Open:
   WPF, so only `SceneView` and `PacketDrawing` change.
 - **A run cannot be kept.** The floor replays the run that is in the window, and none from a file.
 - **No real machine of a fab was tried.** Over TCP it was the sample machine of this repository, and nothing else.
-- **CI makes the .zip and no installer** until two things are there: `barbatos-pack` 1.2.0 in the private
-  feed, and the secret `BARBATOS_PACKAGES_TOKEN` in this repository. The installer it makes was tried under
-  Wine; the job `setup` is what tries it on Windows.
+- **The installer depends on a token.** The secret `BARBATOS_PACKAGES_TOKEN` lets the job `setup` fetch
+  `barbatos-pack`. The day it runs out that job is red and names the feed. A fork has no such secret and gets
+  the .zip alone.
 - **The installer is not signed**, so Windows warns of it, and nothing is published. A GitHub Release of this
   repository pushes the NuGet packages, so Studio needs another way to its users, or a guard in that workflow.
 - **Publishing the packages builds and tests Studio too**, since it is in the solution. None of it is packed, but

@@ -228,6 +228,7 @@ was reworded.
 - 203. SecsGemStudio is laid out as the other applications of Barbatos Labs are
 - 204. SecsGemStudio is in the solution of the repository
 - 205. SecsGemStudio gives an agent its skill over MCP
+- 206. The installer of SecsGemStudio is made and tried on Windows
 
 ## 0. The repository and its build
 
@@ -7201,7 +7202,7 @@ one that was taken out.
 
 ## 205. SecsGemStudio gives an agent its skill over MCP
 
-feat - its hash is added by the next chapter
+feat - `e671e6b`
 
 The skill that shows an agent how to work with Studio lay in a folder beside the program, and the page
 "AI agent" had a second command that copied it to the user's own skills. That was a step to forget, and
@@ -7224,3 +7225,17 @@ version of the MCP packages, `Barbatos.Wpf.Core` brings 2.4.1, and 2.5.0 would b
 The client of the SDK lists the skill, reads each file and holds it against its digest. A client written by
 hand did the same through the Bridge, and sent all the examples of the skill to the window under Wine. Five
 rules were broken in a copy, and each was noticed. No Claude Code has loaded it yet.
+
+## 206. The installer of SecsGemStudio is made and tried on Windows
+
+docs - its hash is added by the next chapter
+
+`barbatos-pack` 1.2.0 is released, so the job `setup` has what it waited for. Nothing in Studio changed: the
+run of chapter 205 was red for want of that version, and the same commit is green with it.
+
+It makes the installer and the .zip, 53.6 and 75.3 MB, on a Windows Server 2025 that has never seen Studio.
+There the installer installs for one user and in Vietnamese, a package is run without a window, and a
+double click opens one. It is installed once more over a Studio that is open. After it is removed nothing of
+the program is left. The .zip runs as well. Until now all of that had been seen under Wine alone.
+
+It is not signed, and nothing of it is published. `HANDOVER.md` says what is still open.
