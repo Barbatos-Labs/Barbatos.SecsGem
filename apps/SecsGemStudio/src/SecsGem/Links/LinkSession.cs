@@ -146,7 +146,9 @@ internal sealed class LinkSession : IAsyncDisposable
             }
             catch (TimeoutException)
             {
-                WhyNotConnected = Tap.Connection > before ? "somebody is there, and it came to no Select." : Cable.Trouble ?? "nobody came.";
+                // One that calls may still be waiting for an answer: a firewall gives none, not even a refusal.
+                WhyNotConnected = Tap.Connection > before ? "somebody is there, and it came to no Select."
+                    : Cable.Trouble ?? (Ours.Any(side => (side == HostSide ? Link.Host : Link.Equipment).Mode == ConnectionMode.Active) ? "nobody answered." : "nobody came.");
                 Cable.Unplug(Ours[0].Role, separate: false);
                 return false;
             }

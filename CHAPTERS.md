@@ -214,6 +214,7 @@ was reworded.
 - 189. SecsGemStudio makes a link fail on purpose
 - 190. Closing a TCP connection sends what was written to it first
 - 191. SecsGemStudio reaches a real machine over TCP
+- 192. A call that nobody answers is not one that nobody made
 
 ## 0. The repository and its build
 
@@ -6844,7 +6845,7 @@ Five rules were broken one at a time in a copy, and each was noticed.
 
 ## 191. SecsGemStudio reaches a real machine over TCP
 
-feat - its hash is added by the next chapter
+feat - `7101448`
 
 A link over TCP was refused until now. It works, with a machine of somebody else at the other end, or an MES, or
 with both ends in Studio. A host of Studio selects the link to the sample machine of these libraries, answers its
@@ -6869,3 +6870,18 @@ connecting, and failed when they ran alone. They wait for what they are about no
 by itself as well, six of them at a time.
 
 26 rules were broken one at a time in a copy. Three went unnoticed at first, and their tests look closer now.
+
+## 192. A call that nobody answers is not one that nobody made
+
+fix - its hash is added by the next chapter
+
+The chapter before passed on Linux and failed on Windows, in two tests that are about one difference: at a port
+where nobody listens, Linux refuses a call at once and Windows after two seconds.
+
+One of them showed something that was wrong in the program. When the time to connect was over and the call was
+still out, the trace said "nobody came", which is what is true for an end that waits. It says "nobody answered"
+now for one that calls. That is what somebody sees whose machine is behind a firewall, which refuses nothing and is
+only silent, and it sends them to the address and not to the other end's settings.
+
+The other test tried a call twenty times to see that it is refused, and that took forty seconds there. Once is
+enough, because it waits now until the port is open, or until the connection that closes it is there.

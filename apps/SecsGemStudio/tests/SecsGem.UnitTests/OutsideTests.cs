@@ -209,6 +209,37 @@ public sealed class OutsideTests
         Assert.Equal("somebody is there, and it came to no Select.", Argument(Assert.Single(silent.Trace.Read().OfType<IssueNoted>()).Issue, "error"));
     }
 
+    /// <summary>A firewall says nothing at all, and neither does a computer that has too many waiting already.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task WhoeverCallsAndHearsNothingSaysSo()
+    {
+        using var busy = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        busy.Bind(new IPEndPoint(IPAddress.Loopback, _port));
+        busy.Listen(0);
+        var others = Enumerable.Range(0, 5).Select(_ => new Peer(_port)).ToArray();
+        var calls = Array.ConvertAll(others, other => other.CallAsync());
+        await calls[0];
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        var run = Start(EndpointRole.Equipment, Connected("s", [], "connect.failed > done.in"));
+        await PassAsync(run);
+        await PassedAsync(run, TestContext.Current.CancellationToken);
+        var why = Argument(Assert.Single(run.Trace.Read().OfType<IssueNoted>()).Issue, "error");
+
+        // Windows refuses after two seconds. That is most often too late to be the reason, and not always.
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.NotEqual("nobody came.", why);
+        }
+        else
+        {
+            Assert.Equal("nobody answered.", why);
+        }
+
+        Array.ForEach(others, other => other.Dispose());
+        await Task.WhenAll(calls).ContinueWith(_ => { }, TaskScheduler.Default);
+    }
+
     [Fact(Timeout = 30_000)]
     public async Task NobodyGetsInWhileTheCableIsOutOrTaken()
     {
@@ -447,24 +478,11 @@ public sealed class OutsideTests
             _listener.Stop();
         }
 
-        /// <summary>Calls somebody, for a fifth of a second.</summary>
+        /// <summary>Calls somebody, once. Windows takes two seconds to say that nobody is there.</summary>
         public async Task CallAsync()
         {
-            for (var attempt = 0; ; attempt++)
-            {
-                _socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-
-                try
-                {
-                    await _socket.ConnectAsync(new IPEndPoint(IPAddress.Loopback, port), TestContext.Current.CancellationToken);
-                    return;
-                }
-                catch (SocketException) when (attempt < 20)
-                {
-                    _socket.Dispose();
-                    await Task.Delay(10, TestContext.Current.CancellationToken);
-                }
-            }
+            _socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            await _socket.ConnectAsync(new IPEndPoint(IPAddress.Loopback, port), TestContext.Current.CancellationToken);
         }
 
         public async Task SelectAsync()
