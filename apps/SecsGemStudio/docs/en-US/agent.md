@@ -12,17 +12,20 @@ server for as long as it is open, so any client that knows MCP can work with it.
 claude mcp add secsgem-studio -- "<folder of Studio>\SecsGemStudio.Bridge.exe"
 ```
 
-3. Copy the second command as well. It gives Claude Code a skill: a text that shows how to work with Studio,
-   with examples that run.
+Another client is given the same program as its server. As soon as an agent is there, the page has its name.
 
-```
-robocopy "<folder of Studio>\skills" "<your folder>\.claude\skills" /E
-```
+## The skill comes with it
 
-It takes nothing away that you have there. Do it once more when you have installed a newer Studio.
+Studio gives an agent a skill: a text that shows how to work with Studio, with examples that run. It comes over the
+connection that you have just made. There is nothing to fetch or copy, and it is always the one for the Studio that
+is open.
 
-Another client is given the same program as its server, and the file `skills\secsgem-studio\SKILL.md` in the
-folder of Studio to read. As soon as an agent is there, the page has its name.
+- Claude Code takes it by itself from version 2.1.331 on. It may ask you before it reads it. To call it yourself, type
+  `/secsgem-studio:secsgem-studio`. In some organizations an administrator has to turn on skills over MCP first.
+- A client that knows nothing of skills can use all the tools of Studio, and is told where to read this text.
+- For a client that takes skills from a folder only, copy `skills\secsgem-studio` from the folder of Studio there.
+- If you once copied the skill into `.claude\skills`, delete the folder `secsgem-studio` there. A copy does not change
+  when Studio does.
 
 ## What to ask for
 

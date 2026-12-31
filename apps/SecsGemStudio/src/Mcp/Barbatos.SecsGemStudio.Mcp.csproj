@@ -9,12 +9,18 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
-    <PackageReference Include="ModelContextProtocol.Core" />
+    <PackageReference Include="ModelContextProtocol.Extensions.Skills" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Application.Abstractions\Barbatos.SecsGemStudio.Application.Abstractions.csproj" />
     <ProjectReference Include="..\Mcp.Abstractions\Barbatos.SecsGemStudio.Mcp.Abstractions.csproj" />
+  </ItemGroup>
+
+  <!-- Whoever connects has the skill with it. The App puts the same files beside the program as well, for a client
+       that takes skills from a folder only. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\..\.claude\skills\secsgem-studio\**\*" LogicalName="skill/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- An agent reads and writes the same words as the files. The two know nothing of each other. -->

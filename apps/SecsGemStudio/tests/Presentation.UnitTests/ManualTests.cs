@@ -164,11 +164,10 @@ public sealed partial class ManualTests
             var written = WrittenKey().Matches(Text(culture, "window")).Select(match => match.Value);
             Assert.Equal(listens.Distinct().Order(StringComparer.Ordinal), written.Distinct().Order(StringComparer.Ordinal));
 
-            // The commands for an agent, but for the folders.
-            var agents = desk.Get<AgentsViewModel>();
-            Assert.All(
-                [agents.Command, agents.SkillCommand],
-                command => Assert.Contains(SomeFolder().Replace(command, string.Empty), Text(culture, "agent").Split('\n').Select(line => SomeFolder().Replace(line, string.Empty))));
+            // The command for an agent, but for the folder.
+            Assert.Contains(
+                SomeFolder().Replace(desk.Get<AgentsViewModel>().Command, string.Empty),
+                Text(culture, "agent").Split('\n').Select(line => SomeFolder().Replace(line, string.Empty)));
         },
         culture);
 
@@ -272,7 +271,7 @@ public sealed partial class ManualTests
     private static partial Regex Bold();
 
     // Which folder it is differs from one computer to another, and what it is asked for does not.
-    [GeneratedRegex(@"(?<="")[^""]*?[\\/](?=skills""|\.claude|SecsGemStudio\.Bridge)|(?<=\.claude)[\\/]")]
+    [GeneratedRegex(@"(?<="")[^""]*?[\\/](?=SecsGemStudio\.Bridge)")]
     private static partial Regex SomeFolder();
 
     [GeneratedRegex(@"\s+")]

@@ -3,8 +3,12 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+// See StudioSkill.
+#pragma warning disable MCPEXP005
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using ModelContextProtocol.Extensions.Skills;
 
 namespace Barbatos.SecsGemStudio.Mcp;
 
@@ -22,6 +26,7 @@ public static class McpServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<AgentJournal>();
         services.TryAddSingleton<AgentTools>();
+        services.AddMcpServer().WithSkillPackages([StudioSkill.Read()]);
         services.TryAddSingleton<IAgentHost>(provider => ActivatorUtilities.CreateInstance<StudioMcpServer>(provider, pipeName));
         return services;
     }

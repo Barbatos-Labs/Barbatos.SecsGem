@@ -146,9 +146,12 @@ internal sealed class AgentTools(
     ILogger<AgentTools>? logger = null)
 {
     /// <summary>What an agent is told before all else.</summary>
-    public const string Instructions = """
+    public const string Instructions = $$"""
         SecsGemStudio simulates how a fab host and its machines talk SECS/GEM, with the real protocol. A project has
         endpoints (hosts and machines), links between them, and scenarios: graphs of nodes that say what happens when.
+
+        How to work here, with examples that run, is in the skill {{StudioSkill.Uri}}. Load it before you draw
+        or explain a scenario, or read it as a resource if you know nothing of skills.
 
         A good way to work:
         1. project_get, then node_catalog to see which nodes there are, and again with 'types' for those you need.

@@ -3,18 +3,80 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+// See StudioSkill.
+#pragma warning disable MCPEXP005
+
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
+using ModelContextProtocol.Extensions.Skills;
+using ModelContextProtocol.Protocol;
 
 namespace Barbatos.SecsGemStudio.Mcp.UnitTests;
 
 /// <summary>The skill for agents, which an agent follows as surely when it is wrong.</summary>
 public sealed partial class SkillTests
 {
-    private static readonly string _skill = Read();
+    private static readonly string _folder = Find();
+    private static readonly string _skill = File.ReadAllText(Path.Combine(_folder, "SKILL.md")).ReplaceLineEndings("\n");
+
+    /// <summary>
+    /// Whoever comes in has it, whole and unchanged, and nobody has fetched or copied anything. An agent that knows
+    /// nothing of skills is told where it is and reads it like any other resource.
+    /// </summary>
+    [Theory(Timeout = 30_000)]
+    [InlineData(AgentAccess.Edit)]
+    [InlineData(AgentAccess.Off)]
+    public async Task ItComesWithTheConnection(AgentAccess access)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var studio = new Studio();
+        studio.Host.Access = access;
+        await using var agent = await studio.EnterAsync("Claude Code", cancellationToken);
+
+        Assert.True(agent.Client.ServerCapabilities.SupportsSkills());
+        var skill = Assert.Single(await agent.Client.ListSkillsAsync(cancellationToken: cancellationToken));
+        Assert.Equal(["name", "description"], skill.Frontmatter.Select(line => line.Key));
+        Assert.All(skill.Frontmatter, line => Assert.Contains($"\n{line.Key}: {line.Value}\n", _skill, StringComparison.Ordinal));
+
+        // The folder in the repository is what is written, and what an agent gets is all of it. The client holds the
+        // size and the digest of each file against the list.
+        var root = skill.Uri[..^"SKILL.md".Length];
+        Assert.Equal(
+            Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories).Select(file => root + Path.GetRelativePath(_folder, file).Replace('\\', '/')).Order(StringComparer.Ordinal),
+            skill.Resources.Entries!.Select(file => file.Uri).Order(StringComparer.Ordinal));
+
+        foreach (var file in skill.Resources.Entries!)
+        {
+            Assert.NotNull(await agent.Client.ReadSkillResourceAsync(skill, file.Uri, cancellationToken: cancellationToken));
+        }
+
+        Assert.Contains($" {skill.Uri}. ", agent.Client.ServerInstructions, StringComparison.Ordinal);
+        Assert.Contains(skill.Uri, (await agent.Client.ListResourcesAsync(cancellationToken: cancellationToken)).Select(resource => resource.Uri));
+        var read = await agent.Client.ReadResourceAsync(skill.Uri, cancellationToken: cancellationToken);
+        Assert.Equal(_skill, Assert.IsType<TextResourceContents>(Assert.Single(read.Contents)).Text.ReplaceLineEndings("\n"));
+
+        // The person sees that it was read.
+        var call = studio.Host.Calls[0];
+        Assert.Equal(("Claude Code", "resources/read", skill.Uri, false), (call.Agent, call.Tool, call.Detail, call.IsRefused));
+    }
+
+    /// <summary>Two agents at once have it, and so has one that comes back.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task EachOfThemHasIt()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var studio = new Studio();
+        await using var first = await studio.EnterAsync("one", cancellationToken);
+        await using var second = await studio.EnterAsync("two", cancellationToken);
+
+        Assert.Single(await second.Client.ListSkillsAsync(cancellationToken: cancellationToken));
+        Assert.Single(await first.Client.ListSkillsAsync(cancellationToken: cancellationToken));
+        await second.Client.ReadResourceAsync("skill://secsgem-studio/SKILL.md", cancellationToken: cancellationToken);
+        Assert.Equal("two", Assert.Single(studio.Host.Calls).Agent);
+    }
 
     /// <summary>Sends what stands in it, block by block, to a Studio with an empty project.</summary>
     [Fact(Timeout = 60_000)]
@@ -182,15 +244,15 @@ public sealed partial class SkillTests
         Assert.Empty(Code().Matches(_skill).Select(match => match.Value).Where(code => !IssueKinds.All.Select(kind => kind.Code).Contains(code)).Distinct());
     }
 
-    private static string Read()
+    private static string Find()
     {
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
         {
-            var file = Path.Combine(folder.FullName, ".claude", "skills", "secsgem-studio", "SKILL.md");
+            var skill = Path.Combine(folder.FullName, ".claude", "skills", "secsgem-studio");
 
-            if (File.Exists(file))
+            if (Directory.Exists(skill))
             {
-                return File.ReadAllText(file).ReplaceLineEndings("\n");
+                return skill;
             }
         }
 

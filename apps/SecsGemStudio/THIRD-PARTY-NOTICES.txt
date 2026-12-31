@@ -53,7 +53,9 @@ Microsoft.Extensions.Primitives                          MIT           (c) Micro
 Microsoft.Extensions.VectorData.Abstractions             MIT           (c) Microsoft Corporation
 Microsoft.ML.Tokenizers                                  MIT           (c) Microsoft Corporation
 Microsoft.Toolkit.Uwp.Notifications                      MIT           (c) .NET Foundation and Contributors
+ModelContextProtocol                                     Apache-2.0    (c) Model Context Protocol a Series of LF Projects, LLC
 ModelContextProtocol.Core                                Apache-2.0    (c) Model Context Protocol a Series of LF Projects, LLC
+ModelContextProtocol.Extensions.Skills                   Apache-2.0    (c) Model Context Protocol a Series of LF Projects, LLC
 Nodify                                                   MIT           (c) Miroiu Emanuel
 OpenAI                                                   MIT           Copyright (c) 2026 OpenAI (https://openai.com)
 Microsoft.NETCore.App.Runtime.win-x64                    MIT           (c) Microsoft Corporation

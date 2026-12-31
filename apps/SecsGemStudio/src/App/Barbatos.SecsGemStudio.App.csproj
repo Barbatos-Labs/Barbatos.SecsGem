@@ -45,7 +45,7 @@
     <ProjectReference Include="..\Simulation\Barbatos.SecsGemStudio.Simulation.csproj" />
   </ItemGroup>
 
-  <!-- What shows an agent how to work with Studio goes with it, so that the two are of the same day. -->
+  <!-- An agent has the skill from the MCP server. This is for a client that takes skills from a folder only. -->
   <ItemGroup>
     <None Include="..\..\..\..\.claude\skills\secsgem-studio\**\*" Link="skills\secsgem-studio\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

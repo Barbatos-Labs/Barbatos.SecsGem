@@ -12,17 +12,19 @@ Studio là một MCP server, nên chương trình nào biết MCP cũng làm vi�
 claude mcp add secsgem-studio -- "<folder of Studio>\SecsGemStudio.Bridge.exe"
 ```
 
-3. Chép cả câu lệnh thứ hai. Nó thêm cho Claude Code một skill: bài hướng dẫn cách làm việc với Studio, có ví
-   dụ chạy được.
+Với chương trình khác, khai báo cũng chính tệp chạy đó làm server. Khi có agent kết nối, trang này hiện tên của nó.
 
-```
-robocopy "<folder of Studio>\skills" "<your folder>\.claude\skills" /E
-```
+## Skill đi cùng kết nối
 
-Lệnh này không xóa gì đang có ở đó. Khi cài bản Studio mới, hãy chạy lại một lần.
+Studio đưa cho agent một skill: bài hướng dẫn cách làm việc với Studio, có ví dụ chạy được. Skill đi qua chính kết
+nối vừa tạo, nên bạn không phải tải hay chép gì, và nó luôn đúng với bản Studio đang mở.
 
-Với chương trình khác, khai báo cũng chính tệp chạy đó làm server, và cho agent đọc tệp
-`skills\secsgem-studio\SKILL.md` trong thư mục của Studio. Khi có agent kết nối, trang này hiện tên của nó.
+- Claude Code từ bản 2.1.331 tự nhận skill này. Nó có thể hỏi bạn trước khi đọc. Muốn gọi thẳng, gõ
+  `/secsgem-studio:secsgem-studio`. Ở một số tổ chức, quản trị viên phải bật skill qua MCP trước.
+- Chương trình chưa biết skill vẫn dùng được mọi công cụ của Studio, và được chỉ chỗ đọc bài hướng dẫn này.
+- Chương trình chỉ nhận skill từ thư mục thì chép `skills\secsgem-studio` trong thư mục của Studio vào đó.
+- Nếu trước đây bạn đã chép skill vào `.claude\skills`, hãy xóa thư mục `secsgem-studio` ở đó. Bản chép không tự đổi
+  theo Studio.
 
 ## Nhờ việc gì?
 

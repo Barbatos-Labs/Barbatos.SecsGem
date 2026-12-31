@@ -306,7 +306,7 @@
       "Edit": "sửa project và chạy"
     },
     "command": "Với Claude Code, gõ một lần:",
-    "skill": "Để nó biết cách làm:",
+    "skill": "Skill hướng dẫn agent làm việc với Studio đi cùng kết nối này. Không phải tải hay chép gì thêm.",
     "quiet": "Mọi việc agent làm hiện ở đây. Mỗi lần sửa của agent là một bước, Ctrl+Z để hoàn tác."
   },
   "customers": {

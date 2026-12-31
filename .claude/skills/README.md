@@ -23,8 +23,9 @@ A copy does not update itself: copy again after changing the package version.
 ## For whoever works in SecsGemStudio: `secsgem-studio`
 
 [`secsgem-studio`](secsgem-studio/SKILL.md) shows an agent how to draw, run and read a scenario with the
-tools of [Studio](../../apps/SecsGemStudio/README.md). It is shipped with Studio, in the folder `skills`
-beside the program, and the page "AI agent" there has the command that copies it to the user's own skills.
+tools of [Studio](../../apps/SecsGemStudio/README.md). It is a part of Studio: its MCP server gives it to
+whoever connects, so nobody fetches or copies it. The same files are in the folder `skills` beside the program,
+for a client that takes skills from a folder only. Other files put into that folder here go with it.
 Its examples are one session. `SkillTests` in `apps/SecsGemStudio/tests/Mcp.UnitTests` sends them to a
 Studio, in their order, and compares what comes back.
 

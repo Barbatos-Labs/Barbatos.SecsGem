@@ -6,6 +6,7 @@
 using System.IO.Pipes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -20,6 +21,7 @@ internal sealed partial class StudioMcpServer : IAgentHost, IAsyncDisposable, ID
     private readonly CancellationTokenSource _stop = new();
     private readonly List<McpServer> _servers = [];
     private readonly McpServerPrimitiveCollection<McpServerTool> _tools;
+    private readonly IOptionsFactory<McpServerOptions> _options;
     private readonly AgentJournal _journal;
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
@@ -27,8 +29,15 @@ internal sealed partial class StudioMcpServer : IAgentHost, IAsyncDisposable, ID
     private volatile bool _isListening;
 
     /// <summary>Makes it.</summary>
-    public StudioMcpServer(string pipeName, AgentTools tools, AgentJournal journal, TimeProvider time, ILogger<StudioMcpServer>? logger = null)
+    /// <param name="pipeName">The pipe.</param>
+    /// <param name="tools">What an agent can use.</param>
+    /// <param name="options">What a server has besides them, which is the skill.</param>
+    /// <param name="journal">Where it is written down who asked for what.</param>
+    /// <param name="time">The clock.</param>
+    /// <param name="logger">The log.</param>
+    public StudioMcpServer(string pipeName, AgentTools tools, IOptionsFactory<McpServerOptions> options, AgentJournal journal, TimeProvider time, ILogger<StudioMcpServer>? logger = null)
     {
+        _options = options;
         (PipeName, _journal, _time, _logger) = (pipeName, journal, time, logger ?? NullLogger<StudioMcpServer>.Instance);
         _tools = [.. tools.All()];
         _journal.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
@@ -173,12 +182,24 @@ internal sealed partial class StudioMcpServer : IAgentHost, IAsyncDisposable, ID
         }
     }
 
-    private McpServerOptions Options() => new()
+    private McpServerOptions Options()
     {
-        ServerInfo = new Implementation { Name = "SecsGemStudio", Version = "0.1.0" },
-        ServerInstructions = AgentTools.Instructions,
-        ToolCollection = _tools,
-    };
+        var options = _options.Create(Microsoft.Extensions.Options.Options.DefaultName);
+        options.ServerInfo = new Implementation { Name = "SecsGemStudio", Version = "0.1.0" };
+        options.ServerInstructions = AgentTools.Instructions;
+        options.ToolCollection = _tools;
+
+        // The person sees that an agent has read how to work here. It is the same for all, and says nothing of the
+        // project, so what agents may do has no part in it.
+        options.Filters.Request.ReadResourceFilters.Add(next => async (request, cancellationToken) =>
+        {
+            var read = await next(request, cancellationToken).ConfigureAwait(false);
+            _journal.Add(request.Server.ClientInfo?.Name ?? "agent", "resources/read", new AgentAnswer(read, request.Params.Uri));
+            return read;
+        });
+
+        return options;
+    }
 
     private void Keep(McpServer server)
     {

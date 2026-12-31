@@ -227,6 +227,7 @@ was reworded.
 - 202. SecsGemStudio is packaged as every application of Barbatos is
 - 203. SecsGemStudio is laid out as the other applications of Barbatos Labs are
 - 204. SecsGemStudio is in the solution of the repository
+- 205. SecsGemStudio gives an agent its skill over MCP
 
 ## 0. The repository and its build
 
@@ -7176,7 +7177,7 @@ belongs where, and noticed five breaks in a copy.
 
 ## 204. SecsGemStudio is in the solution of the repository
 
-build - its hash is added by the next chapter
+build - `58353e0`
 
 Somebody who opened `Barbatos.SecsGem.slnx` did not find Studio in it. It had a solution of its own and
 the other one did not mention it, so that the packages would not depend on it. That is right for
@@ -7197,3 +7198,29 @@ previews. The folder of the workflows in the solution lists all three.
 The whole solution was built, packed and tested in Release as CI does it: 28 packages and none of
 Studio, and 16,010 tests. A test compares the projects of Studio with those in the solution, and noticed
 one that was taken out.
+
+## 205. SecsGemStudio gives an agent its skill over MCP
+
+feat - its hash is added by the next chapter
+
+The skill that shows an agent how to work with Studio lay in a folder beside the program, and the page
+"AI agent" had a second command that copied it to the user's own skills. That was a step to forget, and
+one to do again after every update. A copy that was not renewed described another Studio than the one
+that was open.
+
+Studio's MCP server gives it to whoever connects now, by the skills extension of MCP. The files are
+inside the assembly that has the tools, so the two cannot be of different days. The page has one command
+left. Claude Code takes a skill from a server from version 2.1.331 on. A client that knows nothing of
+skills sees a resource, and the instructions of the server say where it is. The folder is still there for
+a client that takes skills from a folder only.
+
+A reading of it has a line on the page like everything else an agent asks for. It is given whatever agents
+may do, since there is nothing of the project in it.
+
+`ModelContextProtocol.Extensions.Skills` is used at 2.4.1 and not at the newest. It wants exactly the same
+version of the MCP packages, `Barbatos.Wpf.Core` brings 2.4.1, and 2.5.0 would bring `Microsoft.Extensions`
+11 with it. All of its API is marked as an experiment, and one project knows of it.
+
+The client of the SDK lists the skill, reads each file and holds it against its digest. A client written by
+hand did the same through the Bridge, and sent all the examples of the skill to the window under Wine. Five
+rules were broken in a copy, and each was noticed. No Claude Code has loaded it yet.

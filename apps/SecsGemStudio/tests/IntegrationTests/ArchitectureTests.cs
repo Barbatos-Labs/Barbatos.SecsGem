@@ -40,7 +40,7 @@ public sealed class ArchitectureTests
         ["Mcp.Abstractions"] = ([], []),
         ["Mcp"] = (
             ["Application.Abstractions", "Mcp.Abstractions"],
-            ["Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions", "ModelContextProtocol.Core"]),
+            ["Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions", "ModelContextProtocol.Extensions.Skills"]),
 
         // It carries the bytes of an agent. For a build server it is Studio without a window, and puts that together.
         ["Mcp.Bridge"] = (["Application", "Persistence", "SecsGem", "Simulation"], ["Microsoft.Extensions.DependencyInjection"]),

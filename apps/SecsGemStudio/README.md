@@ -351,9 +351,14 @@ claude mcp add secsgem-studio -- "<folder of Studio>\SecsGemStudio.Bridge.exe"
 Another client is given the same program. Then "build a MES and an etcher, start a lot and wait until it is
 done" is something to ask for.
 
-The second command there gives Claude Code the skill
-[`secsgem-studio`](../../.claude/skills/secsgem-studio/SKILL.md), which goes with Studio in the folder
-`skills` beside the program. An agent finds its way with the tools alone. The skill has what they cannot say:
+The skill [`secsgem-studio`](../../.claude/skills/secsgem-studio/SKILL.md) comes with the connection, so nobody
+fetches or copies it. It is a part of `Mcp`, and the server lists it with the
+[skills extension of MCP](https://modelcontextprotocol.io/extensions/skills/overview), by way of
+`ModelContextProtocol.Extensions.Skills`. Claude Code takes it from there from version 2.1.331 on. For another client
+it is a resource, and the server's instructions name it. The same files are in the folder `skills` beside the program,
+for a client that takes skills from a folder only.
+
+An agent finds its way with the tools alone. The skill has what they cannot say:
 a lot from an empty project to `passed`, what a failure looks like in the trace and where it mostly comes
 from, and what is for the user to do. Its examples are one session, and `SkillTests` sends them to a Studio:
 when a tool, a kind of step or an answer changes, change them too.

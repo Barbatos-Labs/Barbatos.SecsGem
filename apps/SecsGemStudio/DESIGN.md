@@ -100,7 +100,7 @@ Không project nào dưới `apps/` bị đóng gói, và không project nào d�
 | `SecsGem` | Bộ chuyển đổi sang `Barbatos.SecsGem`: endpoint, cáp ảo, trace, node executor SECS/GEM | `Barbatos.SecsGem`, `.Gem`, `.Catalog`, `.Serialization.Json` | `net10.0` |
 | `Persistence` | Đọc/ghi thư mục project, nâng cấp schema, xuất gói khách hàng | `DependencyInjection.Abstractions` | `net10.0` |
 | `Mcp.Abstractions` | Quyền của agent, trạng thái và nhật ký của agent | không | `net10.0` |
-| `Mcp` | MCP server, tool, named pipe | `ModelContextProtocol.Core` 2.4.1, `DependencyInjection.Abstractions`, `Logging.Abstractions` | `net10.0` |
+| `Mcp` | MCP server, tool, skill, named pipe | `ModelContextProtocol.Extensions.Skills` 2.4.1, `DependencyInjection.Abstractions`, `Logging.Abstractions` | `net10.0` |
 | `Mcp.Bridge` | Exe nhỏ nối stdio với named pipe; có chế độ không giao diện | không | `net10.0` |
 | `Presentation.Abstractions` | Lựa chọn dùng chung, chữ, luồng của cửa sổ, hợp đồng hộp thoại và cài đặt | không | `net10.0` |
 | `Presentation` | Mọi thứ trên màn hình mà không cần màn hình: view model, tệp ngôn ngữ, kịch bản mẫu | `CommunityToolkit.Mvvm`, `Barbatos.i18n.DependencyInjection`, `.Json` | `net10.0` |
@@ -919,8 +919,15 @@ sửa ở chương 190.
 - Mọi ví dụ là một phiên làm việc nối tiếp nhau. Test gửi từng ví dụ vào Studio theo đúng thứ tự rồi so kết quả.
   Các dòng của bảng "thấy gì, thường là do đâu" được làm cho xảy ra thật. Cách này đã tìm ra ba câu viết sai
   trước khi có ai đọc.
-- Skill nằm trong thư mục `skills` cạnh chương trình, nên luôn đúng với bản Studio đang dùng. Trang "AI agent" có
-  câu lệnh để chép nó cho Claude Code. Studio không tự ghi vào thư mục đó, vì mọi agent của người dùng đều đọc nó.
+- Skill nằm trong chính MCP server của Studio (`ModelContextProtocol.Extensions.Skills`), nên agent nào kết nối cũng có
+  sẵn và luôn đúng với bản Studio đang dùng. Người dùng không tải, không chép, không cập nhật. Trước đây trang "AI
+  agent" có thêm một câu lệnh để chép skill; câu lệnh đó đã bỏ.
+- Chương trình chưa biết skill qua MCP thấy nó như một tài nguyên, và phần hướng dẫn của server chỉ tới đó. Thư mục
+  `skills` cạnh chương trình vẫn còn, cho chương trình chỉ nhận skill từ thư mục.
+- Mỗi lần agent đọc skill đều hiện trên trang "AI agent". Quyền của agent không ảnh hưởng tới việc này, vì skill không
+  chứa gì của project.
+- Dùng bản 2.4.1 của package, đúng bản MCP mà `Barbatos.Wpf.Core` 2.6.0 dùng. Từ 2.5.0, package cần
+  `Microsoft.Extensions.*` 11. Toàn bộ API về skill còn là thử nghiệm (MCPEXP005) và chỉ `Mcp` biết tới nó.
 - Vẫn chưa thử với một mô hình thật. `.claude/evals/secsgem-studio.json` có sẵn năm yêu cầu để thử, kèm những gì
   một câu trả lời đúng phải có.
 
