@@ -103,6 +103,12 @@ public sealed partial class GroupViewModel : ObservableObject, IWrittenInPlace, 
     /// <summary>Gets the step that waits, for how long that takes.</summary>
     public NodeViewModel? Waiting => Nodes.FirstOrDefault(node => node.Activity == NodeActivity.Waiting && node.Countdown is not null);
 
+    /// <summary>Gets a value indicating whether the run stands still before one of its steps now.</summary>
+    public bool IsStoodAt => Nodes.Any(node => node.IsNext);
+
+    /// <summary>Gets a value indicating whether every run stands still before one of its steps.</summary>
+    public bool HasBreakpoint => Nodes.Any(node => node.HasBreakpoint);
+
     /// <summary>Gets a value indicating whether one of its steps cannot run.</summary>
     public bool HasError => Nodes.Any(node => node.HasError);
 
@@ -214,6 +220,14 @@ public sealed partial class GroupViewModel : ObservableObject, IWrittenInPlace, 
             case nameof(NodeViewModel.Activity) or nameof(NodeViewModel.Countdown):
                 OnPropertyChanged(nameof(Activity));
                 OnPropertyChanged(nameof(Waiting));
+                break;
+
+            case nameof(NodeViewModel.IsNext):
+                OnPropertyChanged(nameof(IsStoodAt));
+                break;
+
+            case nameof(NodeViewModel.HasBreakpoint):
+                OnPropertyChanged(nameof(HasBreakpoint));
                 break;
 
             case nameof(NodeViewModel.HasError):

@@ -519,6 +519,7 @@ Claude Code, Claude Desktop, Cursor
 | `project_validate` | Kiểm tra, trả mã lỗi | Tự do |
 | `project_apply_edits` | Loạt sửa node, edge, endpoint, link; có `baseRevision` và `dryRun` | Sửa được, hoàn tác được |
 | `run_start`, `run_wait`, `run_stop` | Chạy kịch bản, chờ kết quả | Tự do với link trong bộ nhớ |
+| `run_breakpoints`, `run_pause`, `run_continue` | Cho lần chạy tạm dừng trước một node, rồi chạy tiếp: tới hết, tới một node, hoặc đúng một node | Tự do với link trong bộ nhớ, và chỉ với lần chạy do agent bắt đầu |
 | `run_do` | Làm ngay một việc trong lần chạy: phát event, bật alarm, gửi lệnh, cắt cáp | Tự do với link trong bộ nhớ |
 | `trace_query` | Lọc trace theo link, SxFy, node, thời gian; có phân trang | Tự do |
 | `customer_export` | Xuất `.sgspkg` | Hỏi người dùng |
@@ -1069,6 +1070,21 @@ cáp. Node chờ, node lắng nghe và node rẽ nhánh đứng một mình thì
   đó là việc của kịch bản.
 - Trước khi làm, nó được kiểm tra đúng như một bước trong bản vẽ, nên báo cùng mã lỗi.
 - Cửa sổ và agent (`run_do`) đi cùng một đường, `IRunControl.DoAsync`. Lần chạy có nối ra ngoài Studio thì agent bị từ chối.
+
+**Điểm dừng, "chạy tới đây" và đi từng bước là cùng một luật.** Node nào cũng đi qua `RunGate` trước khi bắt đầu, kể cả
+node lắng nghe sau khi đã nghe được gì. Lần chạy vì thế luôn đứng lại *trước* một node, không bao giờ ở giữa nó.
+
+- `ISimulationRun.StandsAt` nói lần chạy đang đứng trước những node nào, node đến trước nằm đầu. Hai nhánh song song có thể
+  cùng đứng; F10 cho đúng node đầu tiên đi, và đồng hồ chạy cho tới khi node ấy xong hoặc có node khác vừa đến. Trước đây
+  nhánh nào được đi là do luồng nào thức dậy trước.
+- "Chạy tới đây" chỉ dừng một lần. Nếu trước đó lần chạy đã dừng ở chỗ khác thì đích cũ bị bỏ, vì người dùng sẽ quyết
+  định lại từ chỗ đang đứng.
+- Điểm dừng là của người đang tìm lỗi (`IBreakpoints`), không nằm trong project: không lưu, không gửi cho người khác, không
+  có gì để Undo. Bước bị xóa rồi được lấy lại thì điểm dừng của nó vẫn còn. Mở project khác thì hết.
+- Bản vẽ đi theo tới nơi lần chạy đứng lại, kể cả sang kịch bản được gọi bên trong, nhưng không đổi thứ đang chọn. Chạy
+  xong thì nó quay về kịch bản đã được chạy, để lần F5 sau vẫn chạy đúng cái đó. Riêng khi không đạt thì ở lại chỗ lỗi.
+- Agent dùng chung điểm dừng với người dùng, nên người dùng thấy được agent đang dừng ở đâu. Với lần chạy nối ra ngoài
+  Studio thì agent không đặt được: đứng lại trước một máy thật cũng là làm một việc với máy đó.
 
 **Menu chuột phải là dữ liệu.** Mỗi nơi có một lớp trong `Presentation/Menus` trả về danh sách `MenuEntry`: chữ, việc sẽ
 làm, phím tắt, menu con. XAML chỉ nói lớp nào lo việc này (`Menu.Source`) và menu nói về cái gì (`Menu.About`). Mọi menu

@@ -32,7 +32,7 @@ public sealed class MenuTests
         Assert.Equal(new SelectedNodes(desk.Scenario.Id, [new("report")]), desk.Selection.Current);
         Assert.Equal(
             [
-                "Do it now", "-", "Add a step after it…", "Write a note about it", "-", "About the machine", "Pass it over", "-",
+                "Do it now", "-", "Add a step after it…", "Write a note about it", "-", "Run to here", "Breakpoint", "-", "About the machine", "Pass it over", "-",
                 "Duplicate", "Copy", "Take it out of the frame", "Select all that comes after it", "-", "Delete, and close the gap", "Delete",
             ],
             Titles(menu));
@@ -200,7 +200,7 @@ public sealed class MenuTests
         Move(desk, ("warm-up", 100, 2000), ("say-started", 130, 2150), ("etch", 90, 2900));
         desk.Selection.Select(new SelectedNodes(desk.Scenario.Id, [new("warm-up"), new("say-started"), new("etch")]));
         var menu = desk.On(desk.Node("etch"));
-        Assert.Equal(["Put in line", "-", "Put a frame around", "Take it out of the frame", "-", "About the machine", "Pass it over", "-", "Duplicate", "Copy", "-", "Delete, and close the gap", "Delete"], Titles(menu));
+        Assert.Equal(["Put in line", "-", "Put a frame around", "Take it out of the frame", "-", "Breakpoint", "-", "About the machine", "Pass it over", "-", "Duplicate", "Copy", "-", "Delete, and close the gap", "Delete"], Titles(menu));
 
         Do(menu, "Put in line", "Left sides below each other");
         Assert.Equal([90, 90, 90], Places().Select(place => place.X));
@@ -677,12 +677,12 @@ public sealed class MenuTests
         return Task.CompletedTask;
     });
 
-    private static List<string> Titles(IReadOnlyList<MenuEntry> menu) => [.. menu.Select(entry => ReferenceEquals(entry, MenuEntry.Line) ? "-" : entry.Title)];
+    internal static List<string> Titles(IReadOnlyList<MenuEntry> menu) => [.. menu.Select(entry => ReferenceEquals(entry, MenuEntry.Line) ? "-" : entry.Title)];
 
     private static IReadOnlyList<MenuEntry> Children(IReadOnlyList<MenuEntry> menu, string title) => menu.Single(entry => entry.Title == title).Children;
 
     /// <summary>Chooses a line by what it says, and by what the line says that opens it.</summary>
-    private static void Do(IReadOnlyList<MenuEntry> menu, params string[] titles)
+    internal static void Do(IReadOnlyList<MenuEntry> menu, params string[] titles)
     {
         foreach (var title in titles[..^1])
         {

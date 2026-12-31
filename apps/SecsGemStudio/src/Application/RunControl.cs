@@ -19,13 +19,15 @@ internal sealed class RunControl : IRunControl, IAsyncDisposable, IDisposable
     private readonly IProjectSession _session;
     private readonly ISimulationEngine _engine;
     private readonly IOutsideAccess _outside;
+    private readonly IBreakpoints _breakpoints;
     private readonly ProjectValidator _validator;
     private volatile ISimulationRun? _current;
 
-    public RunControl(IProjectSession session, ISimulationEngine engine, IOutsideAccess outside, ProjectValidator validator)
+    public RunControl(IProjectSession session, ISimulationEngine engine, IOutsideAccess outside, IBreakpoints breakpoints, ProjectValidator validator)
     {
-        (_session, _engine, _outside, _validator) = (session, engine, outside, validator);
+        (_session, _engine, _outside, _breakpoints, _validator) = (session, engine, outside, breakpoints, validator);
         outside.Changed += OnOutsideChanged;
+        breakpoints.Changed += OnBreakpointsChanged;
     }
 
     /// <inheritdoc/>
@@ -35,7 +37,7 @@ internal sealed class RunControl : IRunControl, IAsyncDisposable, IDisposable
     public ISimulationRun? Current => _current;
 
     /// <inheritdoc/>
-    public RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false, Id<CustomerProfile>? customer = null)
+    public RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false, Id<CustomerProfile>? customer = null, NodeRef? until = null)
     {
         if (_session.Current is not { } current)
         {
@@ -58,7 +60,15 @@ internal sealed class RunControl : IRunControl, IAsyncDisposable, IDisposable
                 return Refuse(IssueKinds.StillRunning.At(IssueLocation.Project));
             }
 
-            var request = new RunRequest(state.Project, scenario) { Speed = speed, IsPaused = isPaused, MayLeaveStudio = _outside.Allows(state.Project, scenario) };
+            var request = new RunRequest(state.Project, scenario)
+            {
+                Speed = speed,
+                IsPaused = isPaused,
+                Breakpoints = _breakpoints.All,
+                Until = until,
+                MayLeaveStudio = _outside.Allows(state.Project, scenario),
+            };
+
             var refusals = errors.Concat(_engine.WhyNot(request)).ToValueList();
 
             if (refusals.Count > 0)
@@ -100,6 +110,7 @@ internal sealed class RunControl : IRunControl, IAsyncDisposable, IDisposable
     public void Dispose()
     {
         _outside.Changed -= OnOutsideChanged;
+        _breakpoints.Changed -= OnBreakpointsChanged;
         _current?.Stop();
     }
 
@@ -119,6 +130,14 @@ internal sealed class RunControl : IRunControl, IAsyncDisposable, IDisposable
             {
                 run.Stop();
             }
+        }
+    }
+
+    private void OnBreakpointsChanged(object? sender, EventArgs e)
+    {
+        lock (_gate)
+        {
+            _current?.Breakpoints = _breakpoints.All;
         }
     }
 

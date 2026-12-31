@@ -90,6 +90,18 @@ public sealed partial class NodeViewModel : CanvasItemViewModel
     [NotifyPropertyChangedFor(nameof(Layer))]
     public partial NodeActivity Activity { get; set; }
 
+    /// <summary>Gets a value indicating whether a run comes by it, and can stand still there.</summary>
+    public bool IsOnAWay => _type?.IsOnAWay ?? false;
+
+    /// <summary>Gets a value indicating whether every run stands still before it.</summary>
+    [ObservableProperty]
+    public partial bool HasBreakpoint { get; internal set; }
+
+    /// <summary>Gets a value indicating whether the run stands still before it now.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Layer))]
+    public partial bool IsNext { get; internal set; }
+
     /// <summary>Gets how long it still waits, or how long it has waited if nobody knows the end, or null.</summary>
     [ObservableProperty]
     public partial string? Countdown { get; private set; }
@@ -116,7 +128,7 @@ public sealed partial class NodeViewModel : CanvasItemViewModel
 
     /// <inheritdoc/>
     /// <remarks>What somebody looks at is not to be under something else.</remarks>
-    public override int Layer => Activity == NodeActivity.Waiting ? 4 : IsSelected ? 2 : 0;
+    public override int Layer => Activity == NodeActivity.Waiting || IsNext ? 4 : IsSelected ? 2 : 0;
 
     /// <summary>Gets a value indicating whether it is passed over.</summary>
     public bool IsDisabled => Model.IsDisabled;

@@ -41,6 +41,7 @@ Say what you would say to a colleague, with the numbers that matter:
 - Everything an agent asks for has a line on the page **AI agent**.
 - While a scenario runs you can ask it for something at once: “Set the alarm on ETCH-01 now”. The trace says that it
   was done by hand, and the project stays as it is.
+- It can have a run pause before a step, as you can with F9, and then you see the red dot too.
 - What it changes is one step, however much it is, and is lit for some seconds. Ctrl+Z takes it back.
 - It does not write over what you have just changed. It is told, and looks again.
 

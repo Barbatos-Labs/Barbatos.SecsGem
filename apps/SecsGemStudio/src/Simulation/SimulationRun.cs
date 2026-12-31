@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
@@ -33,7 +34,7 @@ internal sealed partial class SimulationRun : ISimulationRun
         _isReal = request.LeavesStudio;
         Clock = new SimulationClock(time, request.Speed, request.IsPaused && !_isReal);
         Trace = new TraceLog(Clock);
-        Gate = new RunGate(Clock, request.IsPaused, holdsClock: !_isReal);
+        Gate = new RunGate(Clock, request, holdsClock: !_isReal, () => StateChanged?.Invoke(this, EventArgs.Empty));
         Completion = Task.Run(() => RunAsync(kits));
     }
 
@@ -53,6 +54,25 @@ internal sealed partial class SimulationRun : ISimulationRun
                 return _isOver ? RunState.Ended : Gate.IsPaused ? RunState.Paused : RunState.Running;
             }
         }
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<NodeRef> StandsAt
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _result is null ? Gate.StandsAt : [];
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    public ImmutableHashSet<NodeRef> Breakpoints
+    {
+        get => Gate.Breakpoints;
+        set => Gate.Breakpoints = value ?? throw new ArgumentNullException(nameof(value));
     }
 
     /// <inheritdoc/>
@@ -87,7 +107,7 @@ internal sealed partial class SimulationRun : ISimulationRun
     public void Pause() => Change(Gate.Pause);
 
     /// <inheritdoc/>
-    public void Resume() => Change(Gate.Resume);
+    public void Resume(NodeRef? until = null) => Change(() => Gate.Resume(until));
 
     /// <inheritdoc/>
     public void Step() => Change(Gate.Step);

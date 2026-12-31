@@ -28,11 +28,11 @@ public sealed class AgentToolTests
         var tools = await agent.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            ["customer_export", "customer_get", "equipment_get", "message_search", "node_catalog", "project_apply_edits", "project_get", "project_validate", "run_do", "run_start", "run_stop", "run_wait", "scenario_get", "trace_query"],
+            ["customer_export", "customer_get", "equipment_get", "message_search", "node_catalog", "project_apply_edits", "project_get", "project_validate", "run_breakpoints", "run_continue", "run_do", "run_pause", "run_start", "run_stop", "run_wait", "scenario_get", "trace_query"],
             tools.Select(tool => tool.Name).Order(StringComparer.Ordinal));
         Assert.All(tools, tool => Assert.Equal("object", tool.JsonSchema.GetProperty("type").GetString()));
         Assert.Equal(
-            ["customer_export", "project_apply_edits", "run_do", "run_start", "run_stop"],
+            ["customer_export", "project_apply_edits", "run_breakpoints", "run_continue", "run_do", "run_pause", "run_start", "run_stop"],
             tools.Where(tool => tool.ProtocolTool.Annotations?.ReadOnlyHint != true).Select(tool => tool.Name).Order(StringComparer.Ordinal));
 
         // Every kind of edit is in it by its name, and a value says what it can be.
@@ -77,6 +77,10 @@ public sealed class AgentToolTests
         var run = studio.Runs.Start(LotStart.Scenario, isPaused: true).Run!;
         Assert.Contains("only a person", ErrorOf(await agent.RefusedAsync("run_do", """{ "type": "host.send-command", "endpoint": "etch-01", "parameters": { "command": "START" } }""")), StringComparison.Ordinal);
         Assert.Empty(run.Trace.Read());
+
+        // Nor does it have it stand still in front of the machine. It can read where it does.
+        Assert.Contains("only a person", ErrorOf(await agent.RefusedAsync("run_breakpoints", """{ "nodes": [ "lot-start/send" ] }""")), StringComparison.Ordinal);
+        Assert.Empty((await agent.AskAsync("run_breakpoints")).GetProperty("breakpoints").EnumerateArray());
         run.Stop();
         await run.Completion.WaitAsync(TestContext.Current.CancellationToken);
     }
@@ -316,6 +320,9 @@ public sealed class AgentToolTests
 
         var run = studio.Runs.Start(LotStart.Scenario, isPaused: true).Run!;
         Assert.Contains("Only they", ErrorOf(await agent.RefusedAsync("run_stop")), StringComparison.Ordinal);
+        Assert.Contains("Only they", ErrorOf(await agent.RefusedAsync("run_pause")), StringComparison.Ordinal);
+        Assert.Contains("Only they", ErrorOf(await agent.RefusedAsync("run_continue")), StringComparison.Ordinal);
+        Assert.Equal(RunState.Paused, run.State);
         await agent.RefusedAsync("run_start", """{ "scenario": "lot-start" }""");
         Assert.False(run.Completion.IsCompleted);
 
@@ -325,6 +332,61 @@ public sealed class AgentToolTests
         await agent.AskAsync("run_start", """{ "scenario": "lot-start", "speed": 0.1 }""");
         await agent.AskAsync("run_stop");
         Assert.Equal("stopped", (await agent.AskAsync("run_wait")).GetProperty("outcome").GetString());
+    }
+
+    /// <summary>An agent that looks for something has a run stand still where that is, and sees the trace up to there.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task AnAgentHasARunStandStill()
+    {
+        await using var studio = new Studio(LotStart.Project);
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+        studio.Breakpoints.Set([new NodeRef(LotStart.Scenario, new("enable")), new NodeRef(LotStart.Scenario, new("gone"))], isSet: true);
+
+        // The user has put one there, and one at a step that there is no more.
+        Assert.Equal(["lot-start/enable"], Names(await agent.AskAsync("run_breakpoints"), "breakpoints"));
+        Assert.Equal(["lot-start/enable", "lot-start/hello"], Names(await agent.AskAsync("run_breakpoints", """{ "nodes": [ "lot-start/hello" ] }"""), "breakpoints"));
+        Assert.Contains("scenario/node", ErrorOf(await agent.RefusedAsync("run_breakpoints", """{ "nodes": [ "lot-start/send", "hello" ] }""")), StringComparison.Ordinal);
+        Assert.Contains("lot-start/nobody", ErrorOf(await agent.RefusedAsync("run_breakpoints", """{ "nodes": [ "lot-start/nobody" ] }""")), StringComparison.Ordinal);
+        Assert.Contains("gives a value", ErrorOf(await agent.RefusedAsync("run_breakpoints", """{ "nodes": [ "lot-start/etcher" ] }""")), StringComparison.Ordinal);
+        Assert.Equal(3, studio.Breakpoints.All.Count);
+
+        await agent.AskAsync("run_start", """{ "scenario": "lot-start" }""");
+        var standing = await agent.AskAsync("run_wait");
+        Assert.Equal(("paused", false), (standing.GetProperty("state").GetString(), standing.TryGetProperty("outcome", out _)));
+        Assert.Equal(["lot-start/hello"], Names(standing, "pausesBefore"));
+        Assert.Equal(["start", "connect"], studio.Runs.Current!.Nodes());
+
+        // One node further, then to the one of the user, and then to one that nobody has put anything at.
+        await agent.AskAsync("run_continue", """{ "oneNode": true }""");
+        Assert.Equal(["lot-start/reports"], Names(await agent.AskAsync("run_wait"), "pausesBefore"));
+        await agent.AskAsync("run_continue");
+        Assert.Equal(["lot-start/enable"], Names(await agent.AskAsync("run_wait"), "pausesBefore"));
+        Assert.Equal(["lot-start/enable"], Names(await agent.AskAsync("run_breakpoints", """{ "nodes": [ "lot-start/hello" ], "isSet": false }"""), "breakpoints"));
+        await agent.RefusedAsync("run_continue", """{ "until": "lot-start/nobody" }""");
+        Assert.Equal(RunState.Paused, studio.Runs.Current!.State);
+        await agent.AskAsync("run_continue", """{ "until": "lot-start/started" }""");
+        Assert.Equal(["lot-start/started"], Names(await agent.AskAsync("run_wait"), "pausesBefore"));
+        await agent.AskAsync("run_continue");
+        Assert.Equal("passed", (await agent.AskAsync("run_wait")).GetProperty("outcome").GetString());
+
+        // It can begin with that as well.
+        studio.Breakpoints.Clear();
+        await agent.AskAsync("run_start", """{ "scenario": "lot-start", "until": "lot-start/reports" }""");
+        Assert.Equal(["lot-start/reports"], Names(await agent.AskAsync("run_wait"), "pausesBefore"));
+        await agent.AskAsync("run_stop");
+        await agent.AskAsync("run_wait");
+        await agent.RefusedAsync("run_continue");
+
+        // A pause stops the clock at once. Where the nodes have begun already there is none that it stands before.
+        await agent.AskAsync("run_start", """{ "scenario": "lot-start", "speed": 0.1 }""");
+        await studio.Runs.Current!.SeeWaitingAsync("started", TestContext.Current.CancellationToken);
+        await agent.AskAsync("run_pause");
+        var paused = await agent.AskAsync("run_wait", """{ "seconds": 0 }""");
+        Assert.Equal("paused", paused.GetProperty("state").GetString());
+        Assert.Empty(Names(paused, "pausesBefore"));
+        await agent.AskAsync("run_stop");
+
+        static string[] Names(JsonElement answer, string list) => [.. answer.GetProperty(list).EnumerateArray().Select(name => name.GetString()!)];
     }
 
     /// <summary>What somebody can do with the mouse in a run an agent can do too, and the trace says that it was done by hand.</summary>

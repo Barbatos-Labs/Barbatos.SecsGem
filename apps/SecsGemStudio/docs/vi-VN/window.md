@@ -25,6 +25,8 @@ và bước đã gửi nó.
 | Khung xanh mảnh trong danh sách bên trái | Thứ đang chọn có liên quan tới máy hoặc link này |
 | Viền nhạt quanh một thứ | Bấm chuột là chọn đúng thứ này |
 | Khung vàng cam quanh một bước, phía trên có giờ | Bước đang chờ. Vòng tròn vơi dần, con số cho biết còn bao lâu, hoặc đã chờ bao lâu nếu không ai biết khi nào xong |
+| Khung vàng tươi quanh một bước, phía trên có dòng **đang dừng ở đây** | Lần chạy đang tạm dừng, bước này là bước sắp chạy |
+| Chấm đỏ ở góc một bước | Điểm dừng: lần chạy nào cũng tạm dừng ngay trước bước này |
 | Thanh vàng ở một máy | Máy đang làm việc, lâu bằng bước chờ nằm sau việc máy vừa làm |
 | Mũi tên chạy dọc một dây | Kịch bản vừa đi qua đường này |
 | Khung xanh lá mảnh, khung đỏ | Bước đã xong, bước bị lỗi |
@@ -41,6 +43,8 @@ Bàn tay mở nghĩa là kéo đi được, bàn tay chỉ nghĩa là bấm đư
 | F5 | Chạy kịch bản đang hiện |
 | F6 | Dừng đồng hồ, rồi cho chạy tiếp |
 | F10 | Một bước |
+| Ctrl+F10 | Chạy tới bước đang chọn |
+| F9 | Đặt điểm dừng ở các bước đang chọn, hoặc gỡ ra |
 | Shift+F5 | Kết thúc lần chạy |
 | Ctrl+S, Ctrl+Shift+S | Lưu, lưu sang chỗ khác |
 | Ctrl+Z, Ctrl+Y | Hoàn tác, làm lại |
@@ -60,7 +64,7 @@ Bấm chuột phải vào thứ gì thì hiện menu những việc làm đượ
 
 | Bấm vào | Menu có, ví dụ |
 | --- | --- |
-| Một bước | **Thêm bước phía sau…**, **Bỏ qua khi chạy**, **Chọn mọi bước phía sau**, **Xóa và nối liền lại** |
+| Một bước | **Thêm bước phía sau…**, **Chạy tới đây**, **Điểm dừng**, **Bỏ qua khi chạy**, **Chọn mọi bước phía sau**, **Xóa và nối liền lại** |
 | Nhiều bước đang chọn | **Căn chỉnh**, **Đóng khung lại** |
 | Một dây | **Chèn một bước vào giữa…** |
 | Chỗ trống trong bản vẽ | **Thêm bước…**, **Đặt ghi chú ở đây**, **Dán vào đây** |
@@ -84,6 +88,22 @@ việc làm bằng tay. Nếu không làm được thì lần chạy vẫn tiế
 
 Máy nằm ngoài Studio hoặc không tham gia lần chạy thì không làm gì được. Event vừa thêm trong lúc đang chạy thì
 từ lần chạy sau mới có.
+
+## Tạm dừng trước một bước
+
+Muốn xem kỹ một chỗ bao lâu tùy ý thì cho lần chạy tạm dừng ngay ở đó.
+
+- **Chạy tới đây**, trong menu của một bước hoặc bằng Ctrl+F10, dừng đúng một lần. Đang chạy thì chạy tiếp cho tới khi
+  sắp đến bước này, còn chưa chạy thì bắt đầu chạy.
+- **Điểm dừng**, cũng trong menu đó hoặc bằng F9, có tác dụng với mọi lần chạy và mọi lượt đi qua, kể cả trong vòng lặp.
+  Bấm vào chấm đỏ là gỡ ra.
+
+Bản vẽ tự đưa bạn tới bước đó, dù nó nằm ở kịch bản nào, và đồng hồ đứng lại: không timer nào hết giờ trong lúc bạn
+xem. F10 chạy bước này rồi dừng trước bước kế tiếp, còn F6 cho chạy tiếp.
+
+Điểm dừng là của riêng bạn chứ không phải của project. Nó không được lưu, và mở project khác thì không còn nữa. Bước chỉ
+cung cấp giá trị cho bước khác thì không có điểm dừng, vì không lần chạy nào đi qua nó. Với máy thật thì chỉ có kịch bản
+đứng lại, còn các timer ở đầu bên kia vẫn chạy.
 
 ## Mặt bằng
 

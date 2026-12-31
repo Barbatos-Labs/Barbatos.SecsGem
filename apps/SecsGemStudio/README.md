@@ -181,6 +181,9 @@ A new project needs a row there.
   would have to do is an error before anything runs.
 - **A run has a copy of the project and a clock of its own.** What is changed meanwhile is not in it, and
   every timer of the protocol goes by that clock: paused, step by step, or up to 20 times as fast.
+- **A run pauses before a node, and never in one.** Every node goes through `Simulation/RunGate.cs`, those that
+  listen too, so breakpoints, single steps and "run to here" are one rule. Breakpoints are the user's
+  (`IBreakpoints`): no file has them, and there is nothing to undo.
 - **A customer is what is different for them**, in `Domain/Customers`, and no copy.
   `ProjectState.For(customer)` is an ordinary project with it in place, and everything reads that one. A
   change with `EditRequest.Customer` is written against it: what can be one customer's own stays with them,
@@ -285,6 +288,7 @@ and fails if somebody asks for it by name.
 | Key | |
 | --- | --- |
 | F5, F6, F10, Shift+F5 | Run, pause or go on, one step, stop |
+| Ctrl+F10, F9 | Run to the selected step; a breakpoint at the selected steps, or none |
 | Space on the canvas, or a line let go there | Search for a step, by its name or its message |
 | F | Show the whole scenario, or on the floor what is selected |
 | Home, the wheel, the arrows on the floor | Show all of it, nearer or farther, move over it |
@@ -297,6 +301,9 @@ and fails if somebody asks for it by name.
 A right click opens a menu wherever there is something to do, and Shift+F10 does so without the mouse. While a
 scenario runs, the menus of machines, links and steps do something by hand: an event, an alarm, a command, a cable
 that is cut. The trace says that it was by hand.
+
+A run pauses where somebody wants to look: Ctrl+F10 goes to the selected step once, F9 puts a breakpoint there for
+every run. The canvas goes along, into another scenario too, and comes back when the run is over.
 
 A note is dropped on a step to be about it, and dragged at its corner to be larger. A frame is taken by its title
 or its line, and everything in it goes along; a step that is dropped in it belongs to it. The arrow beside the title
@@ -393,6 +400,7 @@ when a tool, a kind of step or an answer changes, change them too.
 | `project_validate` | What is wrong, with a code for each |
 | `project_apply_edits` | A batch of changes, all or none. `dryRun` only says what would come of it |
 | `run_start`, `run_wait`, `run_stop` | A run, one at a time. It cannot stop one that a person started |
+| `run_breakpoints`, `run_pause`, `run_continue` | Has a run pause before a node, and go on: to its end, to a node, or for one node. The breakpoints are those that the user sees. Only a person has a run pause that reaches a real system |
 | `run_do` | An event, an alarm, a command or a cut cable at once, in whichever run goes on. The project stays as it is |
 | `trace_query` | What went over the links, in parts, with the SML if it is asked for |
 | `customer_export` | Asks you where a package is to go, and writes it there. Nothing without your answer |

@@ -31,7 +31,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\*.cs;..\Shared\Runs\*.cs" LinkBase="Shared" />
     <Using Include="Xunit" />
   </ItemGroup>
 

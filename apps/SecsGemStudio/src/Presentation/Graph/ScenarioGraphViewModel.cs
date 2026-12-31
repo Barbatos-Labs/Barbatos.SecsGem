@@ -13,6 +13,7 @@ using Barbatos.SecsGemStudio.Presentation.Dragging;
 using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Running;
 using Barbatos.SecsGemStudio.Presentation.Texts;
+using Barbatos.SecsGemStudio.Running;
 using Barbatos.SecsGemStudio.Simulation;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -45,6 +46,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     private readonly ISelection _selection;
     private readonly IStudioTexts _texts;
     private readonly RunFeed _feed;
+    private readonly IBreakpoints _breakpoints;
     private readonly IUiThread _ui;
     private readonly TimeProvider _time;
     private HistoryEntry? _seen;
@@ -60,9 +62,9 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     private bool _isSelecting;
 
     /// <summary>Makes it.</summary>
-    public ScenarioGraphViewModel(ProjectDesk desk, NodeCatalog catalog, StepOffers offers, ISelection selection, IStudioTexts texts, RunFeed feed, IUiThread ui, TimeProvider time)
+    public ScenarioGraphViewModel(ProjectDesk desk, NodeCatalog catalog, StepOffers offers, ISelection selection, IStudioTexts texts, RunFeed feed, IBreakpoints breakpoints, IUiThread ui, TimeProvider time)
     {
-        (_desk, _catalog, _offers, _selection, _texts, _feed, _ui, _time) = (desk, catalog, offers, selection, texts, feed, ui, time);
+        (_desk, _catalog, _offers, _selection, _texts, _feed, _breakpoints, _ui, _time) = (desk, catalog, offers, selection, texts, feed, breakpoints, ui, time);
         Pending = new PendingEdgeViewModel(WhyNot, AimLine);
         QuickSearch = new PaletteViewModel(catalog, texts);
         _flown = time.CreateTimer(_ => _ = _ui.InvokeAsync(EndFlows), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -73,6 +75,8 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         _feed.Started += OnRunStarted;
         _feed.Arrived += OnTraceArrived;
         _feed.Ticked += OnTicked;
+        _feed.StateChanged += OnRunStateChanged;
+        _breakpoints.Changed += OnBreakpointsChanged;
         Refresh();
     }
 
@@ -212,6 +216,8 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         _feed.Started -= OnRunStarted;
         _feed.Arrived -= OnTraceArrived;
         _feed.Ticked -= OnTicked;
+        _feed.StateChanged -= OnRunStateChanged;
+        _breakpoints.Changed -= OnBreakpointsChanged;
         _touched?.Dispose();
         _flown.Dispose();
     }
@@ -532,7 +538,14 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
                 continue;
             }
 
-            node = new NodeViewModel(model, scenario, project, _catalog, _texts) { Activity = _board.Of(new NodeRef(scenario.Id, model.Id)), IsTheirs = IsTheirs(model) };
+            var reference = new NodeRef(scenario.Id, model.Id);
+            node = new NodeViewModel(model, scenario, project, _catalog, _texts)
+            {
+                Activity = _board.Of(reference),
+                HasBreakpoint = _breakpoints.All.Contains(reference),
+                IsNext = _stands.Contains(reference),
+                IsTheirs = IsTheirs(model),
+            };
             node.IsSelected = _selection.Current is SelectedNodes selected && selected.Scenario == scenario.Id && selected.Nodes.Contains(model.Id);
             node.PropertyChanged += OnItemChanged;
             _nodes.Add(model.Id, node);
@@ -710,7 +723,9 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     private void OnRunStarted(object? sender, EventArgs e)
     {
         _board.Clear();
+        (_stands, _followed) = ([], null);
         ShowActivity();
+        Follow();
     }
 
     private void OnTraceArrived(object? sender, TraceArrivedEventArgs e)
@@ -729,6 +744,11 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
         ShowActivity();
         ShowFlows(gone);
+
+        if (e.Events[^1] is RunEnded end)
+        {
+            Return(end.Result);
+        }
     }
 
     private void OnTicked(object? sender, EventArgs e) => ShowWaits();

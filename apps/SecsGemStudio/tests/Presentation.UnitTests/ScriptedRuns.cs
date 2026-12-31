@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Collections.Immutable;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
@@ -26,9 +27,9 @@ internal sealed class ScriptedRuns : IRunControl
     /// <summary>Gets or sets what the clock on the wall says when one begins.</summary>
     public Func<DateTimeOffset> Clock { get; set; } = () => new(2026, 12, 31, 7, 32, 7, TimeSpan.Zero);
 
-    public RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false, Id<CustomerProfile>? customer = null)
+    public RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false, Id<CustomerProfile>? customer = null, NodeRef? until = null)
     {
-        Last = new ScriptedRun(new RunRequest(Project(), scenario) { Speed = speed, IsPaused = isPaused }, Clock());
+        Last = new ScriptedRun(new RunRequest(Project(), scenario) { Speed = speed, IsPaused = isPaused, Until = until }, Clock());
         Changed?.Invoke(this, EventArgs.Empty);
         return new RunStart(Last, []);
     }
@@ -42,15 +43,15 @@ internal sealed class ScriptedRun(RunRequest request, DateTimeOffset startedAt) 
     private readonly List<TraceEvent> _events = [];
     private TaskCompletionSource _more = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public event EventHandler? StateChanged
-    {
-        add { }
-        remove { }
-    }
+    public event EventHandler? StateChanged;
 
     public RunRequest Request => request;
 
-    public RunState State => RunState.Running;
+    public RunState State => StandsAt.Count > 0 ? RunState.Paused : RunState.Running;
+
+    public IReadOnlyList<NodeRef> StandsAt { get; private set; } = [];
+
+    public ImmutableHashSet<NodeRef> Breakpoints { get; set; } = [];
 
     public double Speed { get; set; } = request.Speed;
 
@@ -100,8 +101,15 @@ internal sealed class ScriptedRun(RunRequest request, DateTimeOffset startedAt) 
     {
     }
 
-    public void Resume()
+    public void Resume(NodeRef? until = null)
     {
+    }
+
+    /// <summary>Has it stand before these steps, or go on if there are none.</summary>
+    public void Stand(params NodeRef[] nodes)
+    {
+        StandsAt = nodes;
+        StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void Step()

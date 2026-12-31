@@ -47,6 +47,9 @@ public sealed class RunFeed : IDisposable
     /// <summary>Occurs when something has happened in it.</summary>
     public event EventHandler<TraceArrivedEventArgs>? Arrived;
 
+    /// <summary>Occurs when it goes on, stands still or stands somewhere else.</summary>
+    public event EventHandler? StateChanged;
+
     /// <summary>Occurs ten times a second for as long as a run goes on, for whatever shows its time.</summary>
     public event EventHandler? Ticked;
 
@@ -57,6 +60,7 @@ public sealed class RunFeed : IDisposable
     public void Dispose()
     {
         _runs.Changed -= OnRunsChanged;
+        Run?.StateChanged -= OnRunStateChanged;
         _timer.Dispose();
         _stop.Cancel();
         _stop.Dispose();
@@ -66,10 +70,20 @@ public sealed class RunFeed : IDisposable
     {
         if (_runs.Current is { } run && run != Run)
         {
+            Run?.StateChanged -= OnRunStateChanged;
             Run = run;
+            Run.StateChanged += OnRunStateChanged;
             Started?.Invoke(this, EventArgs.Empty);
             _timer.Change(Tick, Tick);
             _ = FollowAsync(run, _stop.Token);
+        }
+    });
+
+    private void OnRunStateChanged(object? sender, EventArgs e) => _ = _ui.InvokeAsync(() =>
+    {
+        if (sender == Run)
+        {
+            StateChanged?.Invoke(this, EventArgs.Empty);
         }
     });
 

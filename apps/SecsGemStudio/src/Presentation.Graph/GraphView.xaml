@@ -107,6 +107,16 @@
         </Border>
       </DataTemplate>
 
+      <!-- The run stands before this step, and goes on with it. -->
+      <DataTemplate x:Key="NextBadge">
+        <Border Padding="8,3,10,3" CornerRadius="13" Background="{StaticResource Look.Next}">
+          <StackPanel Orientation="Horizontal">
+            <Path VerticalAlignment="Center" Fill="#20242B" Data="M0,3.2 H6 V0 L12,5.5 6,11 V7.8 H0 Z" />
+            <TextBlock Margin="7,0,0,0" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="#20242B" Text="{i18n:StringLocalizer Text='graph.stands'}" />
+          </StackPanel>
+        </Border>
+      </DataTemplate>
+
       <DataTemplate DataType="{x:Type model:NodeViewModel}">
         <!--
           Four things that somebody has to tell apart, and each has a sign of its own: the pointer is over it (a pale
@@ -129,6 +139,15 @@
           <Border x:Name="Live" Margin="-1" CornerRadius="6" BorderBrush="{StaticResource Look.Live}" IsHitTestVisible="False" Visibility="Collapsed" />
           <!-- Over the card and not in it: a card that grew would move its lines. -->
           <ContentControl x:Name="Wait" Margin="0,-30,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Focusable="False" IsHitTestVisible="False" RenderTransformOrigin="0,1" />
+          <Button x:Name="Break" Width="17" Height="17" Margin="-9,-9,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Focusable="False" Cursor="Hand" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5"
+                  graph:Steady.Zoom="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}}"
+                  Command="{Binding DataContext.RemoveBreakpointCommand, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}}" CommandParameter="{Binding}" ToolTip="{i18n:StringLocalizer Text='graph.breakpoint'}">
+            <Button.Template>
+              <ControlTemplate TargetType="Button">
+                <Ellipse Fill="#E5433A" Stroke="White" StrokeThickness="2" />
+              </ControlTemplate>
+            </Button.Template>
+          </Button>
         </Grid>
         <DataTemplate.Triggers>
           <Trigger SourceName="Whole" Property="IsMouseOver" Value="True">
@@ -159,6 +178,17 @@
             <Setter TargetName="Live" Property="Visibility" Value="Visible" />
             <Setter TargetName="Live" Property="BorderBrush" Value="{StaticResource Look.Bad}" />
             <Setter TargetName="Live" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=3}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding HasBreakpoint}" Value="True">
+            <Setter TargetName="Break" Property="Visibility" Value="Visible" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsNext}" Value="True">
+            <Setter TargetName="Live" Property="Visibility" Value="Visible" />
+            <Setter TargetName="Live" Property="BorderBrush" Value="{StaticResource Look.Next}" />
+            <Setter TargetName="Live" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=3}" />
+            <Setter TargetName="Wait" Property="Content" Value="{Binding}" />
+            <Setter TargetName="Wait" Property="ContentTemplate" Value="{StaticResource NextBadge}" />
+            <Setter TargetName="Wait" Property="graph:Steady.Zoom" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}}" />
           </DataTrigger>
           <DataTrigger Binding="{Binding IsSelected}" Value="True">
             <Setter TargetName="Halo" Property="Visibility" Value="Visible" />
@@ -330,6 +360,7 @@
             <Border x:Name="Card" CornerRadius="7" BorderThickness="2.5" BorderBrush="{Binding Colour, Converter={x:Static graph:CanvasColourConverter.Instance}, ConverterParameter=line}" Background="{StaticResource Look.Raised}">
               <TextBlock Margin="12,0" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource Look.Text}" Text="{Binding Count}" />
             </Border>
+            <Ellipse x:Name="Break" Width="15" Height="15" Margin="0,0,11,0" HorizontalAlignment="Right" VerticalAlignment="Center" Fill="#E5433A" Stroke="White" StrokeThickness="2" IsHitTestVisible="False" Visibility="Collapsed" />
             <ContentControl x:Name="Wait" Margin="8,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Focusable="False" IsHitTestVisible="False" RenderTransformOrigin="0,0.5"
                             Content="{Binding Waiting}" ContentTemplate="{StaticResource WaitBadge}" graph:Steady.Zoom="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}}" />
           </Grid>
@@ -393,6 +424,15 @@
           </DataTrigger>
           <DataTrigger Binding="{Binding Activity}" Value="Failed">
             <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource Look.Bad}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding HasBreakpoint}" Value="True">
+            <Setter TargetName="Break" Property="Visibility" Value="Visible" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsStoodAt}" Value="True">
+            <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource Look.Next}" />
+            <Setter TargetName="Wait" Property="Visibility" Value="Visible" />
+            <Setter TargetName="Wait" Property="Content" Value="{Binding}" />
+            <Setter TargetName="Wait" Property="ContentTemplate" Value="{StaticResource NextBadge}" />
           </DataTrigger>
           <DataTrigger Binding="{Binding IsLit}" Value="True">
             <Setter TargetName="Halo" Property="Visibility" Value="Visible" />

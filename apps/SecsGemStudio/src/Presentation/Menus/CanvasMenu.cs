@@ -65,6 +65,10 @@ public sealed class CanvasMenu(ScenarioGraphViewModel graph, ProjectDesk desk, N
             .. When(graph.PastOf(step) is not null, new MenuEntry(texts["menu.add-after"], () => graph.AskBehind(step))),
             new MenuEntry(texts["menu.note-about"], () => graph.AddNote(at, step)) { Detail = "N" },
         ],
+        When(
+            step.IsOnAWay,
+            new MenuEntry(texts["menu.run-to"], () => run.RunToHereCommand.Execute(null)) { Detail = "Ctrl+F10", Tip = texts["menu.run-to-tip"] },
+            Breakpoint()),
         [.. Machines(), .. PassOver()],
         [
             .. Copies(),
@@ -92,6 +96,7 @@ public sealed class CanvasMenu(ScenarioGraphViewModel graph, ProjectDesk desk, N
                 .. When(steps.Count > 0, new MenuEntry(texts["menu.frame"], () => graph.GroupCommand.Execute(null)) { Detail = "Ctrl+G" }),
                 .. When(steps.Exists(step => step.Frame is not null), new MenuEntry(texts["menu.take-out"], () => graph.TakeOutCommand.Execute(null))),
             ],
+            When(steps.Exists(step => step.IsOnAWay), Breakpoint()),
             steps.Count > 0 ? [.. Machines(), .. PassOver()] : [],
             graph.Notes.FirstOrDefault(note => note.IsSelected) is { } note ? [Colours(note.Colour)] : [],
             Copies(),
@@ -140,14 +145,16 @@ public sealed class CanvasMenu(ScenarioGraphViewModel graph, ProjectDesk desk, N
             new MenuEntry(texts["menu.select-all"], () => graph.SelectAllCommand.Execute(null)) { Detail = "Ctrl+A" },
             new MenuEntry(texts["menu.show-all"], () => graph.ShowAllCommand.Execute(null)) { Detail = "F" },
         ],
-        [Run(run, texts)]);
+        [Run(run, texts), .. When(graph.HasBreakpoints, new MenuEntry(texts["menu.no-breakpoints"], () => graph.ClearBreakpointsCommand.Execute(null)))]);
 
     /// <summary>Gives the line that runs the scenario that is shown, or stops what runs.</summary>
     internal static MenuEntry Run(RunViewModel run, IStudioTexts texts) => run.IsRunning
         ? new MenuEntry(texts["menu.stop"], () => run.StopCommand.Execute(null)) { Detail = "Shift+F5" }
         : new MenuEntry(texts["menu.run"], () => run.StartCommand.Execute(null)) { Detail = "F5" };
 
-    private static IEnumerable<MenuEntry> When(bool isSo, MenuEntry entry) => isSo ? [entry] : [];
+    private static IEnumerable<MenuEntry> When(bool isSo, params MenuEntry[] entries) => isSo ? entries : [];
+
+    private MenuEntry Breakpoint() => new(texts["menu.breakpoint"], () => graph.ToggleBreakpointCommand.Execute(null)) { Detail = "F9", IsChecked = graph.IsSelectionBroken, Tip = texts["menu.breakpoint-tip"] };
 
     private MenuEntry GoTo(NodeViewModel step) => new(texts.Fill("menu.go-to", ("what", step.Title)), () =>
     {

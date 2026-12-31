@@ -25,6 +25,8 @@ the step that has sent it.
 | A thin blue frame in the list on the left | What is selected is about this machine or this link |
 | A pale line around something | A click takes this one |
 | An amber frame around a step, with a time above it | It waits. The ring empties, and the time says how much is left, or how long it has waited if nobody knows the end |
+| A yellow frame around a step, and **stopped here** above it | The run is paused, and this step is the next |
+| A red dot at the corner of a step | A breakpoint: every run pauses before this step |
 | A yellow bar at a machine | It is at work, for as long as the delay after what it has done |
 | Arrows that run along a line | The scenario has just gone this way |
 | A thin green frame, a red one | The step is done, the step has failed |
@@ -42,6 +44,8 @@ over the ports, where lines begin.
 | F5 | Run the scenario that is shown |
 | F6 | Stop the clock, and let it go on |
 | F10 | One step |
+| Ctrl+F10 | Run to the selected step |
+| F9 | Put a breakpoint at the selected steps, or take it away |
 | Shift+F5 | End the run |
 | Ctrl+S, Ctrl+Shift+S | Save, save somewhere else |
 | Ctrl+Z, Ctrl+Y | Take back, do again |
@@ -61,7 +65,7 @@ what the menu is about. If something has a key, the menu says so. Shift+F10 open
 
 | Click on | And the menu has, for example |
 | --- | --- |
-| A step | **Add a step after it…**, **Pass it over**, **Select all that comes after it**, **Delete, and close the gap** |
+| A step | **Add a step after it…**, **Run to here**, **Breakpoint**, **Pass it over**, **Select all that comes after it**, **Delete, and close the gap** |
 | Several steps | **Put in line**, **Put a frame around** |
 | A line | **Put a step in between…** |
 | An empty place in the drawing | **Add a step…**, **Put a note here**, **Paste here** |
@@ -86,6 +90,22 @@ not.
 
 Nothing can be done for a machine that is outside Studio, or has no part in the run. An event that you have added
 since the run began is there from the next run on.
+
+## Pause before a step
+
+To look at one place as long as you like, have the run pause there.
+
+- **Run to here**, in the menu of a step or with Ctrl+F10, does it once. A run that goes on goes on until this step is
+  about to begin, and if there is none, one begins.
+- **Breakpoint**, in the same menu or with F9, does it in every run and each time, in a loop as well. A click on the red
+  dot takes it away.
+
+The canvas shows the step, on whichever scenario it is, and the clock stands still: no timer runs out while you look.
+F10 runs this step and pauses before the next one, and F6 lets the run go on.
+
+Breakpoints belong to you and not to the project. They are not saved, and with another project they are gone. A step
+that only gives a value to others has none, because no run comes by it. With a real machine only the scenario stands
+still, and the timers at the other end go on.
 
 ## The floor
 

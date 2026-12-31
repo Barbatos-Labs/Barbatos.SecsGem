@@ -329,6 +329,48 @@ says so with SGS3013.
 The answer has a `port` too, where a scenario would go on: `refused` or `timeout` of a command is an answer, and not a
 mistake of yours. There is none if the run ended by it, as here. SGS3016 means that no run went on any more.
 
+## To look at one place
+
+`trace_query` says what has happened, and that is mostly enough. To see how things are just before a node, have the
+run pause there. `until` does it once, and `run_wait` comes back as soon as the run pauses.
+
+```json run_start
+{ "scenario": "by-hand", "until": "by-hand/online" }
+```
+
+```json run_wait
+{}
+```
+
+```json answer
+{ "state": "paused", "pausesBefore": [ "by-hand/online" ] }
+```
+
+One node further:
+
+```json run_continue
+{ "oneNode": true }
+```
+
+```json run_wait
+{}
+```
+
+```json answer
+{ "pausesBefore": [ "by-hand/enable" ] }
+```
+
+`run_continue` without anything goes on to the end, and with `until` to another node. The clock stands still
+meanwhile, so no timer runs out while you think.
+
+`run_breakpoints` has every run pause before a node, each time that it comes by, in a loop too. The user sees these
+as red dots and may have put some there: when a run pauses where you have not asked for it, that is why. Take away
+the ones that you have put there when you are done. You can pause and continue only a run that you have started.
+
+```json run_stop
+{}
+```
+
 ## A customer
 
 Two customers want the same scenario with other numbers. Do not copy the project. Make the customer, then

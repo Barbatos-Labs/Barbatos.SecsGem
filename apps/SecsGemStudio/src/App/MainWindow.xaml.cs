@@ -89,7 +89,9 @@ public partial class MainWindow : Window
             (ModifierKeys.None, Key.F5) => _run.StartCommand,
             (ModifierKeys.Shift, Key.F5) => _run.StopCommand,
             (ModifierKeys.None, Key.F6) => _run.PauseCommand,
+            (ModifierKeys.None, Key.F9) => _graph.ToggleBreakpointCommand,
             (ModifierKeys.None, Key.F10) => _run.StepCommand,
+            (ModifierKeys.Control, Key.F10) => _run.RunToHereCommand,
             (ModifierKeys.Control, Key.S) => _shell.SaveCommand,
             (ModifierKeys.Control | ModifierKeys.Shift, Key.S) => _shell.SaveAsCommand,
 

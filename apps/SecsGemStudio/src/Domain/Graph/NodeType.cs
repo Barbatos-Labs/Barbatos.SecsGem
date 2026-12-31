@@ -207,6 +207,9 @@ public sealed class NodeType
     /// <remarks>That can be done at any moment of a run, without a step for it. What waits, listens or leads somewhere means nothing without the others.</remarks>
     public bool IsDeed => NeedsEndpoint && !IsWait && Ports.Any(port => port is { Kind: PortKind.Flow, Direction: PortDirection.Input });
 
+    /// <summary>Gets a value indicating whether a run comes by it. One that only gives a value is asked for that by others.</summary>
+    public bool IsOnAWay => Ports.Any(port => port.Kind == PortKind.Flow);
+
     /// <summary>Gets the ports that every node of this type has.</summary>
     public ValueList<PortDefinition> Ports { get; init; } = [];
 

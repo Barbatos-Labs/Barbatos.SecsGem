@@ -41,8 +41,9 @@ public interface IRunControl
     /// <param name="speed">How many simulated seconds one real second is.</param>
     /// <param name="isPaused">Whether it stops before its first node.</param>
     /// <param name="customer">Whose it is, or nothing for what all have.</param>
+    /// <param name="until">A step before which it stands still once, or nothing. Before those of <see cref="IBreakpoints"/> it does so in any case.</param>
     /// <returns>The run, or why there is none: errors in what it would run, or another that goes on.</returns>
-    RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false, Id<CustomerProfile>? customer = null);
+    RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false, Id<CustomerProfile>? customer = null, NodeRef? until = null);
 
     /// <summary>Does something at once in the run that goes on: an event of a machine, a command of a host, a cable that is cut.</summary>
     /// <param name="deed">What to do, written as a node of the scenario is. The identifier does not matter.</param>

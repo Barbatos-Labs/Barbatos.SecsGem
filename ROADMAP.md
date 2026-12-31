@@ -150,4 +150,5 @@ they delivered. What a version brings to somebody who uses it is in [`CHANGELOG.
 | 215 | **What a list of SecsGemStudio shows can be dragged onto the drawing.** A step, a message, an event of a machine, a line of the trace: where it is let go says what becomes of it, and one Undo takes it back. | Done |
 | 216 | **A run of SecsGemStudio takes something that is done by hand.** An event, an alarm, a command or a cut cable at once, for a person and for an agent, and the trace says so. | Done |
 | 217 | **A right click in SecsGemStudio offers what can be done there.** A menu on every step, line, machine, message and row, with its keys; something done by hand while a scenario runs; duplicate and rename, also for an agent, and right for every customer. | Done |
+| 218 | **A run of SecsGemStudio pauses where somebody wants to look.** Breakpoints and "run to here", for a person and for an agent, and one rule for where a run may stand still. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |

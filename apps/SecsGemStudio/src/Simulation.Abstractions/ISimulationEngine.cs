@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Collections.Immutable;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
@@ -29,6 +30,12 @@ public sealed record RunRequest(SimulationProject Project, Id<Scenario> Scenario
 
     /// <summary>Gets a value indicating whether it stops before its first node, to go on step by step.</summary>
     public bool IsPaused { get; init; }
+
+    /// <summary>Gets the nodes before which it stands still. <see cref="ISimulationRun.Breakpoints"/> are those from then on.</summary>
+    public ImmutableHashSet<NodeRef> Breakpoints { get; init; } = [];
+
+    /// <summary>Gets the node before which it stands still once, or nothing. It is forgotten when it stands still before that.</summary>
+    public NodeRef? Until { get; init; }
 
     /// <summary>Gets a value indicating whether somebody said that it may reach real systems.</summary>
     public bool MayLeaveStudio { get; init; }
@@ -87,7 +94,7 @@ public enum RunState
 /// <summary>A scenario that is running, or was.</summary>
 public interface ISimulationRun : IAsyncDisposable
 {
-    /// <summary>Comes when <see cref="State"/> is another. On whatever thread that happened.</summary>
+    /// <summary>Comes when <see cref="State"/> or <see cref="StandsAt"/> is another. On whatever thread that happened.</summary>
     event EventHandler? StateChanged;
 
     /// <summary>Gets what it was asked to run.</summary>
@@ -95,6 +102,17 @@ public interface ISimulationRun : IAsyncDisposable
 
     /// <summary>Gets what it is doing.</summary>
     RunState State { get; }
+
+    /// <summary>Gets the nodes that begin when it goes on, the one first that <see cref="Step"/> lets begin.</summary>
+    /// <remarks>
+    /// There are none unless it is paused, nor while a step is on its way. A run that is paused while its nodes wait
+    /// for something has none either: they have begun.
+    /// </remarks>
+    IReadOnlyList<NodeRef> StandsAt { get; }
+
+    /// <summary>Gets or sets the nodes before which it stands still each time that one of them is about to begin.</summary>
+    /// <remarks>A listening node is about to begin when it has heard something.</remarks>
+    ImmutableHashSet<NodeRef> Breakpoints { get; set; }
 
     /// <summary>Gets or sets how many simulated seconds one real second is.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The clock cannot go at that speed.</exception>
@@ -122,9 +140,10 @@ public interface ISimulationRun : IAsyncDisposable
     void Pause();
 
     /// <summary>Has it go on.</summary>
-    void Resume();
+    /// <param name="until">The node before which it stands still once, or nothing. A breakpoint before that ends this.</param>
+    void Resume(NodeRef? until = null);
 
-    /// <summary>Has it run one node, and the clock until the next one is about to begin.</summary>
+    /// <summary>Has it run one node, and the clock until that one is done or another is about to begin.</summary>
     void Step();
 
     /// <summary>Does something in it at once, beside what the scenario does. The run goes on whatever comes of it.</summary>

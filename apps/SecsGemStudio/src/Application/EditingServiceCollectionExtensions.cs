@@ -30,6 +30,7 @@ public static class EditingServiceCollectionExtensions
     public static IServiceCollection AddStudioRunning(this IServiceCollection services)
     {
         services.TryAddSingleton<IOutsideAccess, OutsideAccess>();
+        services.TryAddSingleton<IBreakpoints, Breakpoints>();
         services.TryAddSingleton<IRunControl, RunControl>();
         return services.AddStudioEditing();
     }

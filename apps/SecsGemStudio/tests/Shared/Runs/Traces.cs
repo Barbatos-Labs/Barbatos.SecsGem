@@ -55,6 +55,35 @@ internal static class Traces
         }
     }
 
+    /// <summary>Waits until a run stands still before these nodes, the first of them first.</summary>
+    public static Task StandAsync(this ISimulationRun run, string[] nodes, CancellationToken cancellationToken)
+        => run.StandAsync(standing => standing.SequenceEqual(nodes), cancellationToken);
+
+    /// <summary>Waits until a run stands still where somebody wants it to.</summary>
+    public static async Task StandAsync(this ISimulationRun run, Func<IReadOnlyList<string>, bool> match, CancellationToken cancellationToken)
+    {
+        var stood = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        run.StateChanged += OnStateChanged;
+
+        try
+        {
+            OnStateChanged(null, EventArgs.Empty);
+            await stood.Task.WaitAsync(cancellationToken);
+        }
+        finally
+        {
+            run.StateChanged -= OnStateChanged;
+        }
+
+        void OnStateChanged(object? sender, EventArgs e)
+        {
+            if (run.StandsAt is { Count: > 0 } standing && match([.. standing.Select(node => node.Node.Value)]))
+            {
+                stood.TrySetResult();
+            }
+        }
+    }
+
     public static Task<NodeWaiting> SeeWaitingAsync(this ISimulationRun run, string node, CancellationToken cancellationToken)
         => run.SeeAsync<NodeWaiting>(waiting => waiting.Node?.Node.Value == node, cancellationToken);
 }

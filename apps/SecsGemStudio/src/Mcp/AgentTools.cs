@@ -86,6 +86,27 @@ internal sealed record WhatRun
 
     [Description("The id of a customer, for the project as they have it. Without it, it is what all have.")]
     public string? Customer { get; init; }
+
+    [Description("A node before which it pauses once, written as scenario/node, so that you can see how things are then. After that use run_continue.")]
+    public string? Until { get; init; }
+}
+
+internal sealed record WhichBreakpoints
+{
+    [Description("The nodes, written as scenario/node. Without any, nothing changes and you get those that there are.")]
+    public string[] Nodes { get; init; } = [];
+
+    [Description("Whether they get a breakpoint. With false theirs are taken away.")]
+    public bool IsSet { get; init; } = true;
+}
+
+internal sealed record HowFar
+{
+    [Description("A node before which it pauses once, written as scenario/node. Without it, it goes on to its end or to a breakpoint.")]
+    public string? Until { get; init; }
+
+    [Description("Whether it is to run one node only, and to pause before the next.")]
+    public bool OneNode { get; init; }
 }
 
 internal sealed record WhatDeed
@@ -150,6 +171,7 @@ internal sealed class AgentTools(
     IProjectSession session,
     IProjectCommandBus bus,
     IRunControl runs,
+    IBreakpoints breakpoints,
     NodeCatalog catalog,
     ProjectValidator validator,
     IMessageCatalogue messages,
@@ -215,7 +237,10 @@ internal sealed class AgentTools(
         Tool<WhatEdits>("project_apply_edits", "Changes the project: all of the edits or none, as one step that the user can take back.", AgentAccess.Edit, Apply),
         Tool<WhoseProject>("customer_export", "Asks the user to write the project into one file (.sgspkg) for somebody else, as a customer has it or as all have it. A dialog asks them where, so tell them before what it is for. Nothing is written if they do not want it.", AgentAccess.Edit, ExportAsync),
         Tool<WhatRun>("run_start", "Runs a scenario. There is one run at a time.", AgentAccess.Edit, Start),
-        Tool<HowLong>("run_wait", "Waits until the run is over, or until the time is up, and says how it ended.", AgentAccess.Read, WaitAsync),
+        Tool<HowLong>("run_wait", "Waits until the run is over, until it pauses before a node, or until the time is up. It says how it ended, or before which nodes it pauses.", AgentAccess.Read, WaitAsync),
+        Tool<WhichBreakpoints>("run_breakpoints", "Has every run pause before some nodes, or takes such breakpoints away, and says which there are. The user sees them in the drawing and has put some there too. They are not part of the project.", AgentAccess.Edit, Break),
+        Tool<Nothing>("run_pause", "Pauses the run that an agent has started, and its clock.", AgentAccess.Edit, Pause),
+        Tool<HowFar>("run_continue", "Lets the run that an agent has started go on after a pause: to its end or the next breakpoint, to a node, or for one node only.", AgentAccess.Edit, Continue),
         Tool<WhatDeed>("run_do", "Does something at once in the run that goes on, beside what the scenario does: a machine has an event or an alarm, the host sends a command, a cable is cut. The project stays as it is, and the trace says that it was done by hand.", AgentAccess.Edit, DoAsync),
         Tool<Nothing>("run_stop", "Stops the run that an agent has started.", AgentAccess.Edit, Stop),
         Tool<WhichTrace>("trace_query", "What happened in the last run, in its order: messages, states, alarms, logs and issues. `at` is in seconds after the `startedAt` of run_wait. The user sees both together as the time of day.", AgentAccess.Read, Query),
@@ -491,7 +516,7 @@ internal sealed class AgentTools(
             throw new AgentRefusal("This scenario reaches a real system over TCP, and only a person starts one that does. Ask the user to run it, and read its trace.");
         }
 
-        var start = runs.Start(scenario.Id, what.Speed, customer: state.Customer?.Id);
+        var start = runs.Start(scenario.Id, what.Speed, customer: state.Customer?.Id, until: what.Until is { } until ? StepAt(state.Project, until) : null);
 
         if (!start.IsStarted)
         {
@@ -505,14 +530,21 @@ internal sealed class AgentTools(
     private async Task<AgentAnswer> WaitAsync(HowLong how, CancellationToken cancellationToken)
     {
         var run = runs.Current ?? throw new AgentRefusal("Nothing has run yet. Use run_start.");
+        var standing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        run.StateChanged += LookWhereItStands;
 
         try
         {
-            await run.Completion.WaitAsync(TimeSpan.FromSeconds(Math.Clamp(how.Seconds, 0, 50)), time, cancellationToken).ConfigureAwait(false);
+            LookWhereItStands(null, EventArgs.Empty);
+            await Task.WhenAny(run.Completion, standing.Task).WaitAsync(TimeSpan.FromSeconds(Math.Clamp(how.Seconds, 0, 50)), time, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
             // It says so in its state.
+        }
+        finally
+        {
+            run.StateChanged -= LookWhereItStands;
         }
 
         var result = run.Completion is { IsCompletedSuccessfully: true } completion ? completion.Result : null;
@@ -522,6 +554,7 @@ internal sealed class AgentTools(
             {
                 Scenario = run.Request.Scenario.Value,
                 run.State,
+                PausesBefore = run.StandsAt.Select(node => node.ToString()),
 
                 // The user reads the time on the wall in the trace, and an agent seconds. This is what they have in common.
                 StartedAt = TimeZoneInfo.ConvertTime(run.StartedAt, time.LocalTimeZone),
@@ -531,6 +564,63 @@ internal sealed class AgentTools(
                 TraceEvents = run.Trace.Count,
             },
             result?.Outcome.ToString() ?? run.State.ToString());
+
+        void LookWhereItStands(object? sender, EventArgs e)
+        {
+            if (run.StandsAt.Count > 0)
+            {
+                standing.TrySetResult();
+            }
+        }
+    }
+
+    private AgentAnswer Break(WhichBreakpoints which)
+    {
+        var project = Open(customer: null).Project;
+
+        // To stand still in front of a real machine is to do something there.
+        if (which.Nodes.Length > 0 && runs.Current is { State: not RunState.Ended, Request.LeavesStudio: true })
+        {
+            throw new AgentRefusal("This run reaches a real system over TCP, and only a person says where one that does pauses.");
+        }
+
+        breakpoints.Set([.. which.Nodes.Select(node => StepAt(project, node))], which.IsSet);
+        var all = breakpoints.All.Where(node => project.FindScenario(node.Scenario)?.FindNode(node.Node) is not null).Select(node => node.ToString()).Order(StringComparer.Ordinal).ToArray();
+        return new AgentAnswer(new { Breakpoints = all }, Names(which.Nodes));
+    }
+
+    private AgentAnswer Pause(Nothing nothing)
+    {
+        Own().Pause();
+        return new AgentAnswer(new { IsPaused = true });
+    }
+
+    private AgentAnswer Continue(HowFar how)
+    {
+        var run = Own();
+
+        if (how.OneNode)
+        {
+            run.Step();
+        }
+        else
+        {
+            run.Resume(how.Until is { } until ? StepAt(run.Request.Project, until) : null);
+        }
+
+        return new AgentAnswer(new { GoesOn = true }, how.Until ?? string.Empty);
+    }
+
+    private NodeRef StepAt(SimulationProject project, string text)
+    {
+        if (text.Split('/') is not [var scenario, var node] || !Id<Scenario>.TryParse(scenario, out var where) || !Id<Node>.TryParse(node, out var id) || project.FindScenario(where)?.FindNode(id) is not { } found)
+        {
+            throw new AgentRefusal($"There is no node '{text}'. Write it as scenario/node, for example lot-start/start. The ids are in scenario_get.");
+        }
+
+        return catalog.Find(found.Type) is { IsOnAWay: false }
+            ? throw new AgentRefusal($"No run comes by '{text}'. It only gives a value to others.")
+            : new NodeRef(where, id);
     }
 
     private async Task<AgentAnswer> DoAsync(WhatDeed what, CancellationToken cancellationToken)
@@ -563,6 +653,13 @@ internal sealed class AgentTools(
 
     private AgentAnswer Stop(Nothing nothing)
     {
+        Own().Stop();
+        return new AgentAnswer(new { IsStopped = true });
+    }
+
+    /// <summary>Gets the run that goes on, if it is an agent's.</summary>
+    private ISimulationRun Own()
+    {
         var run = runs.Current;
 
         if (run is null or { State: RunState.Ended })
@@ -572,11 +669,10 @@ internal sealed class AgentTools(
 
         if (run != _own)
         {
-            throw new AgentRefusal("The user has started this run. Only they stop it.");
+            throw new AgentRefusal("The user has started this run. Only they pause it, let it go on and stop it.");
         }
 
-        run.Stop();
-        return new AgentAnswer(new { IsStopped = true });
+        return run;
     }
 
     private AgentAnswer Query(WhichTrace which)

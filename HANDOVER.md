@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 217. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 218. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -140,7 +140,7 @@ Open:
 
 - **The second round.** After the first real trial the design has phases 8 to 14, in its chapters 5.12 and 5.13.
   Phase 8 is done: what is selected, open, waiting and under the pointer can be told apart, and the trace has
-  the time of day. Phase 9 is next.
+  the time of day. Phase 9 is under way: notes, frames, dragging, menus and breakpoints are there.
 - **The frame rate on an office machine.** `SecsGemStudio.exe --measure <folder>` writes it down in half a
   minute. If 60 is not reached, the messages become a 2D layer over the scene. Where they are is known without
   WPF, so only `SceneView` and `PacketDrawing` change.
@@ -152,7 +152,7 @@ Open:
 - **The installer is not signed**, so Windows warns of it, and nothing is published. A GitHub Release of this
   repository pushes the NuGet packages, so Studio needs another way to its users, or a guard in that workflow.
 - **No model has used the tools.** A test plays the agent, and sends every example of the skill
-  `secsgem-studio`. `.claude/evals/secsgem-studio.json` has five requests for a real one. A chat inside the
+  `secsgem-studio`. `.claude/evals/secsgem-studio.json` has six requests for a real one. A chat inside the
   window, with `ConfigureMcp`, is not there either.
 - **No Claude Code has loaded the skill from Studio's server.** The client of the SDK and one written by hand
   have, byte for byte. That Claude Code does it from 2.1.331 on is what its documentation says.

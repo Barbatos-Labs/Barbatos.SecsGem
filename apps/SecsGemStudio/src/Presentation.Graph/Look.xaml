@@ -16,6 +16,7 @@
   <SolidColorBrush x:Key="Look.Good" Color="#3FB68B" />
   <SolidColorBrush x:Key="Look.Bad" Color="#F0645A" />
   <SolidColorBrush x:Key="Look.Wait" Color="#E0A33A" />
+  <SolidColorBrush x:Key="Look.Next" Color="#FFE04A" />
   <!-- What goes on at this moment. It is no colour of anything that somebody selects. -->
   <SolidColorBrush x:Key="Look.Live" Color="#5FE3A6" />
   <!-- What one customer has in another way than all. -->

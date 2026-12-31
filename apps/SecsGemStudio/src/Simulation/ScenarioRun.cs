@@ -169,8 +169,9 @@ internal sealed class ScenarioRun
                 return type.WayPast(node) is { } past ? Next(node, past.Name) : [];
             }
 
-            await _run.Gate.EnterAsync(Token).ConfigureAwait(false);
-            RunningNode.Current = new NodeRef(Map.Scenario.Id, node.Id);
+            var here = new NodeRef(Map.Scenario.Id, node.Id);
+            var step = await _run.Gate.EnterAsync(here, Token).ConfigureAwait(false);
+            RunningNode.Current = here;
             var started = _run.Trace.Add(stamp => new NodeStarted(stamp));
 
             if (type is { NeedsEndpoint: true, IsWait: false })
@@ -183,6 +184,7 @@ internal sealed class ScenarioRun
                 : await StepAsync(way, node, type).ConfigureAwait(false) is { } port ? [port] : [];
 
             _run.Trace.Add(stamp => new NodeFinished(stamp, ports.Length == 1 ? ports[0] : null));
+            _run.Gate.Finish(step);
 
             if (ports is [var only] && Map.After(node, only) is null && type.PortsOf(node).Find(port => port.Name == only) is { IsTrouble: true })
             {
@@ -315,15 +317,23 @@ internal sealed class ScenarioRun
             await after.WaitAsync(Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
 
-        if (Token.IsCancellationRequested)
+        var here = new NodeRef(Map.Scenario.Id, trigger.Id);
+        int step;
+
+        try
+        {
+            step = await _run.Gate.EnterAsync(here, Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (Token.IsCancellationRequested)
         {
             return;
         }
 
-        RunningNode.Current = new NodeRef(Map.Scenario.Id, trigger.Id);
+        RunningNode.Current = here;
         _run.Trace.Add(stamp => new NodeStarted(stamp));
         _run.Trace.Add(stamp => new NodeFinished(stamp, "next"));
         RunningNode.Current = null;
+        _run.Gate.Finish(step);
 
         if (Map.After(trigger, "next") is { } next)
         {

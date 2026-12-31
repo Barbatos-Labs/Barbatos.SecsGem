@@ -12,6 +12,8 @@
     "theirs": "giá trị riêng của khách này",
     "map": "Vị trí đang xem. Kéo để đi chỗ khác, lăn chuột để phóng to hay thu nhỏ.",
     "left": "còn {time}",
+    "stands": "đang dừng ở đây",
+    "breakpoint": "Điểm dừng: lần chạy nào cũng tạm dừng ngay trước bước này. Bấm để gỡ (F9).",
     "waited": "đã chờ {time}",
     "frame-count": "Số bước: {count}",
     "note": "Ghi chú (N)",

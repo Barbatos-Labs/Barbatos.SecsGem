@@ -12,6 +12,8 @@
     "theirs": "another value for this customer",
     "map": "Where you are. Drag to go somewhere else, and turn the wheel to come nearer.",
     "left": "{time} left",
+    "stands": "stopped here",
+    "breakpoint": "Breakpoint: every run pauses before this step. Click to remove it (F9).",
     "waited": "waiting {time}",
     "frame-count": "Steps: {count}",
     "note": "Note (N)",

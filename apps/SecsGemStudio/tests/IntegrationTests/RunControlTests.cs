@@ -144,11 +144,8 @@ public sealed class RunControlTests : IAsyncLifetime
 
         try
         {
-            while (await machine.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken) is { } line && !line.Contains("Listening for a SECS connection", StringComparison.Ordinal))
-            {
-            }
-
-            var reading = machine.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+            await SaysAsync("Listening for a SECS connection");
+            var hearing = SaysAsync("Separate.req");
             var start = Control.Start(new("s"));
             Assert.True(start.IsStarted, string.Join('\n', start.Refusals));
             var result = await start.Run.Completion.WaitAsync(TestContext.Current.CancellationToken);
@@ -159,13 +156,26 @@ public sealed class RunControlTests : IAsyncLifetime
             Assert.Contains("BRBTOS-1", messages["S1F2"].Single(), StringComparison.Ordinal);
             Assert.Contains("LOT-7", messages["S6F11"].Last(), StringComparison.Ordinal);
 
-            // It hears that the run is over, and waits for the next.
-            machine.Kill();
-            Assert.Contains("Separate.req", await reading, StringComparison.Ordinal);
+            // It hears that the run is over, and is given the time to say so before somebody ends it.
+            await hearing;
         }
         finally
         {
             machine.Kill();
+        }
+
+        async Task SaysAsync(string what)
+        {
+            while (true)
+            {
+                var line = await machine.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken);
+                Assert.True(line is not null, $"The machine ended and never said '{what}'.");
+
+                if (line.Contains(what, StringComparison.Ordinal))
+                {
+                    return;
+                }
+            }
         }
     }
 
@@ -199,6 +209,48 @@ public sealed class RunControlTests : IAsyncLifetime
             return start.Run.Trace.Read().OfType<FrameSent>().Where(frame => frame.Kind == FrameKind.Data)
                 .GroupBy(frame => frame.Name).ToDictionary(frames => frames.Key, frames => string.Join('\n', frames.Select(reader.ToSml)));
         }
+    }
+
+    /// <summary>They are of whoever looks for something, so every run goes by them, and the one that goes on does so at once.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task EveryRunStandsStillAtTheBreakpoints()
+    {
+        var breakpoints = _services.GetRequiredService<IBreakpoints>();
+        var told = 0;
+        breakpoints.Changed += (_, _) => told++;
+        NodeRef connect = new(LotStart.Scenario, new("connect")), hello = new(LotStart.Scenario, new("hello")), send = new(LotStart.Scenario, new("send"));
+        breakpoints.Set([connect, hello], isSet: true);
+        breakpoints.Set([hello], isSet: true);
+        Assert.Equal(1, told);
+
+        var run = Control.Start(LotStart.Scenario, RunRequest.FastestSpeed).Run!;
+        await run.StandAsync(["connect"], TestContext.Current.CancellationToken);
+        breakpoints.Set([hello], isSet: false);
+        breakpoints.Set([send], isSet: true);
+        Assert.Equal(3, told);
+        run.Resume();
+        await run.StandAsync(["send"], TestContext.Current.CancellationToken);
+        run.Stop();
+        await run.Completion.WaitAsync(TestContext.Current.CancellationToken);
+
+        run = Control.Start(LotStart.Scenario, RunRequest.FastestSpeed, until: hello).Run!;
+        await run.StandAsync(["connect"], TestContext.Current.CancellationToken);
+        run.Stop();
+        await run.Completion.WaitAsync(TestContext.Current.CancellationToken);
+
+        breakpoints.Clear();
+        breakpoints.Clear();
+        Assert.Equal(4, told);
+        run = Control.Start(LotStart.Scenario, RunRequest.FastestSpeed, until: hello).Run!;
+        await run.StandAsync(["hello"], TestContext.Current.CancellationToken);
+        run.Stop();
+
+        // They are gone with the project, but not when it is saved.
+        breakpoints.Set([connect], isSet: true);
+        await Session.SaveAsync(Path.Combine(_folder.Path, "again"), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal([connect], breakpoints.All);
+        await Session.OpenAsync(Path.Combine(_folder.Path, "again"), TestContext.Current.CancellationToken);
+        Assert.Empty(breakpoints.All);
     }
 
     [Fact(Timeout = 30_000)]

@@ -40,6 +40,7 @@ Cứ nói như nói với một đồng nghiệp, kèm những con số quan tr�
 - Mọi việc agent yêu cầu đều có một dòng ở trang **AI agent**.
 - Trong lúc kịch bản chạy, bạn có thể nhờ agent làm ngay một việc: “Bật alarm trên ETCH-01 đi”. Trace ghi rõ đó là
   việc làm bằng tay, còn project không đổi gì.
+- Agent cũng cho được lần chạy tạm dừng trước một bước, như bạn làm bằng F9, và bạn thấy cả chấm đỏ của nó.
 - Mỗi lần agent sửa là một bước, dù sửa nhiều đến đâu, và chỗ vừa sửa sáng lên vài giây. Ctrl+Z để hoàn tác.
 - Agent không ghi đè lên những gì bạn vừa sửa. Nó được báo, và phải xem lại.
 

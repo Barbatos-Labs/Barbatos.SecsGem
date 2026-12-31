@@ -240,6 +240,7 @@ was reworded.
 - 215. What a list of SecsGemStudio shows can be dragged onto the drawing
 - 216. A run of SecsGemStudio takes something that is done by hand
 - 217. A right click in SecsGemStudio offers what can be done there
+- 218. A run of SecsGemStudio pauses where somebody wants to look
 
 ## 0. The repository and its build
 
@@ -7451,7 +7452,7 @@ two had no test. One of the two was the refusal for a real machine.
 
 ## 217. A right click in SecsGemStudio offers what can be done there
 
-feat - its hash is added by the next chapter
+feat - `49e715b`
 
 There was a menu on the head of one column, and nowhere else. Now there is one on every step, note, frame, line and port
 of the drawing, on scenarios, machines and links, on the floor, on the rows of a machine, on messages, on the trace and on
@@ -7479,3 +7480,31 @@ Nodify keeps the right button to itself until it is told that there is a menu. O
 that: every test had passed.
 
 Fifty-three breaks in a copy. Four were not noticed at first, and have a test now. One line did nothing, and is gone.
+
+## 218. A run of SecsGemStudio pauses where somebody wants to look
+
+feat - its hash is added by the next chapter
+
+Whoever wanted to see how things are at one step had to press F10 until the run was there. Now F9 puts a breakpoint at the
+selected steps, a red dot, and every run pauses before them, each time round a loop. Ctrl+F10 runs to the selected step
+once, or starts a run that does. The step has a yellow frame and says that the run is stopped there, the top bar names it,
+and the canvas goes along, into another scenario too. When the run is over the canvas comes back to the scenario that was
+run, so that the next F5 runs the same one, unless it failed: then it stays where that was.
+
+A run pauses before a node and never in one. Every node goes through one gate, and those that listen do so now too. So
+breakpoints, single steps and "run to here" are one rule. Where two ways stand at the gate, a step lets the one go that
+came first, and the clock goes on until that node is done. Before it was whichever thread woke up first.
+
+Breakpoints belong to whoever looks for something, and not to the project. No file has them, nobody else gets them, and
+there is nothing to undo. A step that is deleted and comes back has its own again.
+
+An agent can do the same: until for run_start, and run_breakpoints, run_pause and run_continue. run_wait comes back as soon
+as the run pauses, and says before which nodes. The user sees the dots of an agent and it sees theirs. It pauses and
+continues only runs of its own, and sets no breakpoint while a run reaches a real system: to stand still in front of a
+real machine is to do something there.
+
+CI was red on Windows for the last chapter, and the fault was in a test. It killed the sample machine as soon as the run
+was over, and sometimes that was before the machine had written that it heard so. It waits for that line now.
+
+Fifty-one breaks in a copy. Six were not noticed at first: two lines did nothing and are gone, and tests notice the rest
+now.

@@ -273,39 +273,216 @@ public sealed class RunTests
             "start.next > one.in",
             "one.next > delay.in",
             "delay.next > two.in");
-        var changes = 0;
         await using var run = _bench.Start(scene, request => request with { IsPaused = true });
-        run.StateChanged += (_, _) => changes++;
+        await run.StandAsync(["start"], TestContext.Current.CancellationToken);
         Assert.Equal(RunState.Paused, run.State);
 
         run.Step();
-        await run.SeeAsync<NodeFinished>(done => done.Node?.Node.Value == "start", TestContext.Current.CancellationToken);
+        Assert.DoesNotContain("start", run.StandsAt.Select(node => node.Node.Value));
+        await run.StandAsync(["one"], TestContext.Current.CancellationToken);
         run.Step();
-        await run.SeeAsync<NodeFinished>(done => done.Node?.Node.Value == "one", TestContext.Current.CancellationToken);
+        await run.StandAsync(["delay"], TestContext.Current.CancellationToken);
         Assert.Equal(["start", "one"], run.Nodes());
         Assert.Equal(RunState.Paused, run.State);
 
         run.Step();
         await run.SeeWaitingAsync("delay", TestContext.Current.CancellationToken);
+        Assert.Empty(run.StandsAt);
         _bench.Time.Advance(TimeSpan.FromSeconds(5));
-        await run.SeeAsync<NodeFinished>(done => done.Node?.Node.Value == "delay", TestContext.Current.CancellationToken);
+        await run.StandAsync(["two"], TestContext.Current.CancellationToken);
 
-        // The next node stands at the gate now, and the clock with it.
-        while (run.Elapsed is var before && Advanced(TimeSpan.FromSeconds(1)) > before)
+        // The next node stands there now, and the clock with it.
+        _bench.Time.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(TimeSpan.FromSeconds(5), run.Elapsed);
+        Assert.Equal(["start", "one", "delay"], run.Nodes());
+        run.Resume();
+        Assert.Empty(run.StandsAt);
+        Assert.Equal(RunOutcome.Completed, (await run.Completion).Outcome);
+        Assert.Equal(["one", "two"], run.Lines());
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task ARunStandsStillBeforeABreakpointEachTime()
+    {
+        var scene = Scene(
+            "s",
+            [Step("start", "flow.start"), Step("loop", "flow.loop", new Field("count", 3)), Step("delay", "flow.delay", new Field("seconds", 5)), Log("one"), Log("two")],
+            "start.next > loop.in",
+            "loop.body > delay.in",
+            "delay.next > one.in",
+            "loop.done > two.in");
+        var (one, two) = (new NodeRef(scene.Id, new("one")), new NodeRef(scene.Id, new("two")));
+        await using var run = _bench.Start(scene, request => request with { Breakpoints = [one] });
+        await run.SeeWaitingAsync("delay", TestContext.Current.CancellationToken);
+        Assert.Equal((RunState.Running, 0), (run.State, run.StandsAt.Count));
+
+        _bench.Time.Advance(TimeSpan.FromSeconds(5));
+        await run.StandAsync(["one"], TestContext.Current.CancellationToken);
+        Assert.Equal(RunState.Paused, run.State);
+        Assert.Empty(run.Lines());
+        _bench.Time.Advance(TimeSpan.FromSeconds(5));
+        Assert.Equal(TimeSpan.FromSeconds(5), run.Elapsed);
+
+        // Whoever has seen it there wants it to go on now, and to stand there again the next time.
+        run.Resume();
+        Assert.Equal(RunState.Running, run.State);
+        await run.SeeAsync<NodeWaiting>(waiting => waiting.At == TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal(["one"], run.Lines());
+        _bench.Time.Advance(TimeSpan.FromSeconds(5));
+        await run.StandAsync(["one"], TestContext.Current.CancellationToken);
+
+        // They can be others while it goes on.
+        run.Breakpoints = [two];
+        run.Resume();
+        await run.SeeAsync<NodeWaiting>(waiting => waiting.At == TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        _bench.Time.Advance(TimeSpan.FromSeconds(5));
+        await run.StandAsync(["two"], TestContext.Current.CancellationToken);
+        Assert.Equal(["one", "one", "one"], run.Lines());
+
+        run.Stop();
+        Assert.Equal(new RunResult(RunOutcome.Stopped), await run.Completion.WaitAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(run.StandsAt);
+        Assert.Throws<ArgumentNullException>(() => run.Breakpoints = null!);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task ARunGoesToANodeOnce()
+    {
+        var scene = Scene(
+            "s",
+            [Step("start", "flow.start"), Step("loop", "flow.loop", new Field("count", 3)), Log("one"), Log("two"), Log("three")],
+            "start.next > loop.in",
+            "loop.body > one.in",
+            "one.next > two.in",
+            "loop.done > three.in");
+        NodeRef one = new(scene.Id, new("one")), two = new(scene.Id, new("two")), three = new(scene.Id, new("three"));
+        await using var run = _bench.Start(scene, request => request with { Until = two });
+
+        await run.StandAsync(["two"], TestContext.Current.CancellationToken);
+        Assert.Equal(["one"], run.Lines());
+
+        // It comes by there two times more, and nobody has asked for that.
+        run.Resume(three);
+        await run.StandAsync(["three"], TestContext.Current.CancellationToken);
+        Assert.Equal(["one", "two", "one", "two", "one", "two"], run.Lines());
+        run.Resume();
+        Assert.Equal(RunOutcome.Completed, (await run.Completion.WaitAsync(TestContext.Current.CancellationToken)).Outcome);
+
+        // What comes before it is what there is to look at now.
+        await using var again = _bench.Start(scene, request => request with { Until = two, Breakpoints = [one] });
+        await again.StandAsync(["one"], TestContext.Current.CancellationToken);
+        again.Breakpoints = [];
+        again.Resume();
+        Assert.Equal(RunOutcome.Completed, (await again.Completion.WaitAsync(TestContext.Current.CancellationToken)).Outcome);
+    }
+
+    /// <summary>A step is that of the way that came first, and the clock is there for it until it is done. The other way stands all the time.</summary>
+    [Fact(Timeout = 15_000)]
+    public async Task OfTwoWaysOneIsAStepFurther()
+    {
+        var scene = Scene(
+            "s",
+            [
+                Step("start", "flow.start"), Step("fork", "flow.fork"), Step("first", "flow.delay", new Field("seconds", 1)), Step("delay", "flow.delay", new Field("seconds", 5)),
+                Event("wait", "host.wait-for-event", 7), Log("other"), Log("after"),
+            ],
+            "start.next > fork.in",
+            "fork.branch-1 > first.in",
+            "first.next > delay.in",
+            "fork.branch-2 > wait.in",
+            "wait.received > other.in",
+            "other.next > after.in");
+        await using var run = _bench.Start(scene, request => request with { Until = new NodeRef(request.Scenario, new("delay")) });
+        await run.SeeWaitingAsync("first", TestContext.Current.CancellationToken);
+        await run.SeeWaitingAsync("wait", TestContext.Current.CancellationToken);
+        _bench.Time.Advance(TimeSpan.FromSeconds(1));
+        await run.StandAsync(["delay"], TestContext.Current.CancellationToken);
+        _bench.Happen(7);
+        await run.StandAsync(["delay", "other"], TestContext.Current.CancellationToken);
+
+        run.Step();
+        await run.SeeWaitingAsync("delay", TestContext.Current.CancellationToken);
+        await run.SettleAsync(TestContext.Current.CancellationToken);
+        Assert.Empty(run.StandsAt);
+        _bench.Time.Advance(TimeSpan.FromSeconds(4));
+        Assert.Equal(TimeSpan.FromSeconds(5), run.Elapsed);
+        _bench.Time.Advance(TimeSpan.FromSeconds(1));
+
+        // Nothing comes after the delay, so it is the other's turn.
+        await run.StandAsync(["other"], TestContext.Current.CancellationToken);
+        _bench.Time.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(TimeSpan.FromSeconds(6), run.Elapsed);
+        Assert.Empty(run.Lines());
+
+        run.Step();
+        await run.StandAsync(["after"], TestContext.Current.CancellationToken);
+        Assert.Equal(["other"], run.Lines());
+        run.Resume();
+        Assert.Equal(RunOutcome.Completed, (await run.Completion.WaitAsync(TestContext.Current.CancellationToken)).Outcome);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task AListeningNodeStandsStillWhenItHasHeard()
+    {
+        var scene = Scene("s", [Event("on", "host.on-event", 7), Log("heard")], "on.next > heard.in");
+        await using var run = _bench.Start(scene, request => request with { Breakpoints = [new NodeRef(request.Scenario, new("on"))] });
+
+        while (_bench.Listening.IsEmpty)
         {
             await Task.Yield();
         }
 
-        Assert.Equal(["start", "one", "delay"], run.Nodes());
-        run.Resume();
-        Assert.Equal(RunOutcome.Completed, (await run.Completion).Outcome);
-        Assert.Equal(["one", "two"], run.Lines());
-        Assert.Equal(5, changes);
+        Assert.Equal(RunState.Running, run.State);
+        var heard = _bench.Listening[7].Begin(null);
+        await run.StandAsync(["on"], TestContext.Current.CancellationToken);
+        Assert.Empty(run.Nodes());
 
-        TimeSpan Advanced(TimeSpan by)
+        run.Step();
+        await run.StandAsync(["heard"], TestContext.Current.CancellationToken);
+        run.Resume();
+        await heard.WaitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(["heard"], run.Lines());
+
+        // One that stands there when the run ends has nothing to say to that.
+        heard = _bench.Listening[7].Begin(null);
+        await run.StandAsync(["on"], TestContext.Current.CancellationToken);
+        run.Stop();
+        await heard.WaitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(new RunResult(RunOutcome.Stopped), await run.Completion.WaitAsync(TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>A scenario that is over takes with it what stood in it, and the step goes to somebody else.</summary>
+    [Fact(Timeout = 15_000)]
+    public async Task WhatIsGoneHasNoTurn()
+    {
+        // With many of them some are still on their way out when the step after that is wanted.
+        const int Many = 8;
+        var gone = Enumerable.Range(2, Many - 1).Select(number => Log($"gone-{number}")).ToList();
+        var inner = Scene(
+            "inner",
+            [Step("start", "flow.start"), Step("fork", "flow.fork", new Field("branches", Many)), Step("pass", "check.pass"), .. gone],
+            ["start.next > fork.in", "fork.branch-1 > pass.in", .. gone.Select((log, index) => $"fork.branch-{index + 2} > {log.Id}.in")]);
+
+        // The other way is somewhere on this line when the first of them has the run stand still.
+        var line = Enumerable.Range(1, 10).Select(number => Log($"on-{number}")).Append(Log("stays")).ToList();
+        var outer = Scene(
+            "outer",
+            [Step("start", "flow.start"), Step("fork", "flow.fork"), Step("inner", "flow.scenario", new Field("scenario", "inner")), .. line],
+            ["start.next > fork.in", "fork.branch-1 > inner.in", "fork.branch-2 > on-1.in", .. line.Zip(line.Skip(1), (from, to) => $"{from.Id}.next > {to.Id}.in")]);
+
+        for (var time = 0; time < 200; time++)
         {
-            _bench.Time.Advance(by);
-            return run.Elapsed;
+            await using var run = _bench.Start(outer, request => request with { Breakpoints = [.. inner.Nodes.Skip(2).Select(node => new NodeRef(inner.Id, node.Id))] }, inner);
+            await run.StandAsync(standing => standing.Count(node => node == "pass" || node.StartsWith("gone", StringComparison.Ordinal)) == Many, TestContext.Current.CancellationToken);
+            run.StateChanged += (_, _) =>
+            {
+                if (run.StandsAt.Count > 0)
+                {
+                    run.Step();
+                }
+            };
+            run.Step();
+            await run.SeeAsync<LogWritten>(line => line.Text == "stays", TestContext.Current.CancellationToken);
         }
     }
 

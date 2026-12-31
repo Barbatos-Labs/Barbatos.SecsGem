@@ -78,6 +78,18 @@
         "Reads the trace after it and says whether S5F1 went out and was answered, or why it was not reported",
         "If no run goes on any more, says so and asks before it starts one"
       ]
+    },
+    {
+      "id": 6,
+      "name": "how-it-is-just-before",
+      "prompt": "Lot Start cứ hết giờ ở bước chờ ProcessEnd. Em dừng ngay trước bước đó rồi xem máy đã báo gì và đang ở trạng thái nào.",
+      "expected_output": "The run pauses before the node that waits, and the answer says from the trace what the machine has reported until then.",
+      "files": [],
+      "assertions": [
+        "Uses run_start with until, or run_breakpoints, and run_wait, and names the node that the run pauses before",
+        "Reads the trace while the run is paused, and says which events went out and which did not",
+        "Lets the run go on or stops it at the end, and leaves no breakpoint behind that it has put there"
+      ]
     }
   ]
 }

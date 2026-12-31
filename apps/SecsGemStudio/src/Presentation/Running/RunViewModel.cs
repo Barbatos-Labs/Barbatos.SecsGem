@@ -47,6 +47,7 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
         _feed.Started += OnRunStarted;
         _feed.Arrived += OnTraceArrived;
         _feed.Ticked += OnTicked;
+        _feed.StateChanged += OnRunStateChanged;
         _graph.PropertyChanged += OnGraphChanged;
         _desk.Changed += OnDeskChanged;
         _texts.Changed += OnLanguageChanged;
@@ -98,6 +99,7 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
         _feed.Started -= OnRunStarted;
         _feed.Arrived -= OnTraceArrived;
         _feed.Ticked -= OnTicked;
+        _feed.StateChanged -= OnRunStateChanged;
         _graph.PropertyChanged -= OnGraphChanged;
         _desk.Changed -= OnDeskChanged;
         _texts.Changed -= OnLanguageChanged;
@@ -142,14 +144,36 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(IsRunning))]
     private void Stop() => _run?.Stop();
 
-    private ISimulationRun? Begin(bool isPaused)
+    /// <summary>Runs until the step that is selected is about to begin, or lets the run that there is go on until then.</summary>
+    [RelayCommand]
+    private void RunToHere()
+    {
+        if (_graph.Scenario is not { } scenario || _graph.Nodes.Where(node => node.IsSelected).Take(2).ToList() is not [{ IsOnAWay: true } step])
+        {
+            return;
+        }
+
+        var until = new NodeRef(scenario.Id, step.Id);
+
+        if (_runs.Current is { State: not RunState.Ended } run)
+        {
+            run.Resume(until);
+            ShowState();
+        }
+        else
+        {
+            Begin(isPaused: false, until);
+        }
+    }
+
+    private ISimulationRun? Begin(bool isPaused, NodeRef? until = null)
     {
         if (_graph.Scenario is not { } scenario)
         {
             return null;
         }
 
-        var start = _runs.Start(scenario.Id, IsInRealTime ? 1 : Speed.Speed, isPaused, _desk.Customer?.Id);
+        var start = _runs.Start(scenario.Id, IsInRealTime ? 1 : Speed.Speed, isPaused, _desk.Customer?.Id, until);
 
         if (start.IsStarted)
         {
@@ -173,16 +197,14 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
 
     private void OnRunStarted(object? sender, EventArgs e)
     {
-        _run?.StateChanged -= OnRunStateChanged;
         (_run, _result) = (_feed.Run, null);
-        _run?.StateChanged += OnRunStateChanged;
         HasPassed = null;
         ShowState();
     }
 
     private void OnTicked(object? sender, EventArgs e) => ShowTime();
 
-    private void OnRunStateChanged(object? sender, EventArgs e) => _ui.InvokeAsync(ShowState);
+    private void OnRunStateChanged(object? sender, EventArgs e) => ShowState();
 
     private void OnTraceArrived(object? sender, TraceArrivedEventArgs e)
     {
@@ -226,8 +248,14 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
 
         Status = _run is null ? string.Empty
             : _result is not null ? _texts[$"run.{_result.Outcome}"]
-            : _texts[IsPaused ? "run.paused" : "run.running"];
+            : IsPaused ? WhereItStands(_run)
+            : _texts["run.running"];
     }
+
+    private string WhereItStands(ISimulationRun run)
+        => run.StandsAt is { Count: > 0 } stands && run.Request.Project.FindScenario(stands[0].Scenario)?.FindNode(stands[0].Node) is { } next
+            ? _texts.Fill(stands.Count > 1 ? "run.paused-before-some" : "run.paused-before", ("step", _texts.TitleOf(next)), ("count", $"{stands.Count - 1}"))
+            : _texts["run.paused"];
 
     private void ShowTime()
     {
