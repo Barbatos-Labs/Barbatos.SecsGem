@@ -100,6 +100,9 @@ public sealed record Link
     /// <summary>Gets how long a frame is on its way, each way. Only a cable inside Studio can be made slow.</summary>
     public TimeSpan Delay { get; init; }
 
+    /// <summary>Gets a value indicating whether it goes over a network, where anybody may be at the other end.</summary>
+    public bool IsOutside => Transport is TcpTransport;
+
     /// <summary>Asks whether somebody is at one of its ends.</summary>
     public bool Joins(Id<Endpoint> endpoint) => Host.Endpoint == endpoint || Equipment.Endpoint == endpoint;
 }

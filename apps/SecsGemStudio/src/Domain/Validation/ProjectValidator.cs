@@ -332,8 +332,10 @@ public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCh
                 // It is skipped when it runs, so what is wrong with it does not matter.
                 if (!node.IsDisabled)
                 {
+                    var machine = CheckMachine(node, type, where);
                     CheckPorts(node, type, where);
-                    CheckFields(node, type, where, CheckMachine(node, type, where));
+                    CheckFields(node, type, where, machine);
+                    CheckActor(node, type, where, machine);
                 }
             }
         }
@@ -402,6 +404,24 @@ public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCh
             }
 
             return machine;
+        }
+
+        /// <summary>Looks whether whoever has to do it is in Studio, where somebody can be told to.</summary>
+        private void CheckActor(Node node, NodeType type, IssueLocation where, Endpoint? machine)
+        {
+            var host = machine is not null && project.Links.Find(link => link.Equipment.Endpoint == machine.Id) is { } link ? project.FindEndpoint(link.Host.Endpoint) : null;
+            var (actor, other) = type.ActorOf(node) switch
+            {
+                EndpointRole.Equipment => (machine, host),
+                EndpointRole.Host => (host, machine),
+                _ => (null, null),
+            };
+
+            // If neither is, the link is what is wrong, and it says so once.
+            if (actor is { Drive: EndpointDrive.External } && other is not { Drive: EndpointDrive.External })
+            {
+                found.Add(IssueKinds.NotOurs.At(where, ("endpoint", actor.Name)));
+            }
         }
 
         private void CheckFields(Node node, NodeType type, IssueLocation where, Endpoint? machine)

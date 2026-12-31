@@ -306,6 +306,39 @@ public sealed class RunTests
         Assert.Equal(["heard"], run.Lines());
     }
 
+    [Fact(Timeout = 15_000)]
+    public async Task ARunThatLeavesStudioStandsStillWithoutItsClock()
+    {
+        var scene = Scene("s", [Step("start", "flow.start"), Ask("one"), Log("two")], "start.next > one.in", "one.done > two.in");
+
+        await using var run = _bench.Start(scene, request => request with
+        {
+            IsPaused = true,
+            MayLeaveStudio = true,
+            Project = request.Project with { Links = request.Project.Links.Map(link => link with { Transport = new TcpTransport { Address = "127.0.0.1", Port = 5000 } }) },
+        });
+
+        // Somebody out there has begun to wait for T3, and does so whether anybody looks at this window or not.
+        _bench.Time.Advance(TimeSpan.FromSeconds(5));
+        Assert.Equal((RunState.Paused, TimeSpan.FromSeconds(5)), (run.State, run.Elapsed));
+        Assert.Empty(run.Nodes());
+
+        run.Step();
+        await run.SeeAsync<NodeFinished>(finished => finished.Node?.Node.Value == "start", TestContext.Current.CancellationToken);
+        await run.SettleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(["start"], run.Nodes());
+        _bench.Time.Advance(TimeSpan.FromSeconds(5));
+        Assert.Equal(TimeSpan.FromSeconds(10), run.Elapsed);
+
+        // A second is a second there.
+        Assert.Throws<InvalidOperationException>(() => run.Speed = 2);
+        run.Speed = 1;
+
+        run.Resume();
+        Assert.Equal(RunOutcome.Completed, (await run.Completion.WaitAsync(TestContext.Current.CancellationToken)).Outcome);
+        Assert.Equal(["start", "one", "two"], run.Nodes());
+    }
+
     [Fact]
     public void AScenarioThatIsNotThereIsNotStarted()
     {

@@ -17,31 +17,21 @@ internal sealed class SecsGemKit(ILoggerFactory? loggers = null) : INodeKit
 {
     public IEnumerable<Issue> WhyNot(RunRequest request)
     {
-        foreach (var link in LinksOf(request.Project, request.Scenario))
+        foreach (var link in request.Project.LinksFrom(request.Scenario).Where(link => link.IsOutside))
         {
             var where = new IssueLocation { Link = link.Id };
 
-            if (link.Transport is TcpTransport && request.Speed != 1)
+            if (request.Speed != 1)
             {
                 yield return IssueKinds.SpeedWithTcp.At(where, ("speed", request.Speed.Invariant()));
             }
 
-            // Until there is a way to allow it, nothing leaves this program.
-            if (link.Transport is TcpTransport || IsOutside(link.Host) || IsOutside(link.Equipment))
+            if (!request.MayLeaveStudio)
             {
                 yield return IssueKinds.OutsideNotAllowed.At(where);
             }
         }
-
-        bool IsOutside(LinkEnd end) => request.Project.FindEndpoint(end.Endpoint) is { Drive: EndpointDrive.External };
     }
 
     public INodeSet Open(RunSetup setup) => new SecsGemNodes(setup, loggers);
-
-    /// <summary>Finds the links that a scenario and those inside it are about.</summary>
-    private static IEnumerable<Link> LinksOf(SimulationProject project, Id<Scenario> scenario)
-    {
-        var machines = project.ScenariosFrom(scenario).SelectMany(found => found.Nodes).Select(node => node.Endpoint).ToHashSet();
-        return project.Links.Where(link => machines.Contains(link.Equipment.Endpoint));
-    }
 }

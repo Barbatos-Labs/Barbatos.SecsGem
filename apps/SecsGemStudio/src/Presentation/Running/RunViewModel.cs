@@ -29,6 +29,7 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
 {
     private static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(100);
 
+    private readonly ProjectDesk _desk;
     private readonly IRunControl _runs;
     private readonly RunFeed _feed;
     private readonly ScenarioGraphViewModel _graph;
@@ -40,9 +41,9 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
     private RunResult? _result;
 
     /// <summary>Makes it.</summary>
-    public RunViewModel(IRunControl runs, RunFeed feed, ScenarioGraphViewModel graph, Notice notice, IStudioTexts texts, IUiThread ui, TimeProvider? time = null)
+    public RunViewModel(ProjectDesk desk, IRunControl runs, RunFeed feed, ScenarioGraphViewModel graph, Notice notice, IStudioTexts texts, IUiThread ui, TimeProvider? time = null)
     {
-        (_runs, _feed, _graph, _notice, _texts, _ui) = (runs, feed, graph, notice, texts, ui);
+        (_desk, _runs, _feed, _graph, _notice, _texts, _ui) = (desk, runs, feed, graph, notice, texts, ui);
         Speed = Speeds.First(choice => choice.Speed == 1);
 
         _feed.Started += OnRunStarted;
@@ -140,7 +141,9 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        var start = _runs.Start(scenario.Id, Speed.Speed, isPaused);
+        // Where somebody outside has a part in it, a second is a second, whatever was chosen.
+        var speed = _desk.Project?.LeadsOutside(scenario.Id) == true ? 1 : Speed.Speed;
+        var start = _runs.Start(scenario.Id, speed, isPaused);
 
         if (start.IsStarted)
         {
@@ -156,7 +159,7 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
 
     partial void OnSpeedChanged(SpeedChoice value)
     {
-        if (_run is { State: not RunState.Ended } run)
+        if (_run is { State: not RunState.Ended, Request.LeavesStudio: false } run)
         {
             run.Speed = value.Speed;
         }

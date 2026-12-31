@@ -11,8 +11,8 @@ and the plan in phases.
 Phase 5 is done: there is a window, in English and Vietnamese, where a scenario is drawn, run and read, the
 factory from above with its messages on their way, and a way in for an AI agent. Phase 6 is customers and links
 to real machines, and has begun: what is different for a customer is in the data, the files and the tools of the
-agent, and not in the window yet. The code under `spikes/` is what phase 0 tried before, and is thrown away when
-nothing needs it any more.
+agent, and a scenario works with a real machine over TCP, but the window has neither yet. The code under
+`spikes/` is what phase 0 tried before, and is thrown away when nothing needs it any more.
 
 On Windows, with the .NET 10 SDK:
 
@@ -66,6 +66,9 @@ Which may refer to which is a table in
   protocol in `SecsGem`. A test holds that somebody does the work of every row of `StandardNodes.cs`.
 - **What goes wrong on purpose is done to the wire**, in `Links/Wire.cs`: a `fault.*` node says what is to happen to
   which message, and it happens when that message is sent. The two ends are the library as it is, and know nothing.
+- **An end that is outside Studio is not made.** A link over TCP has one end here, or both, and nothing knows the
+  other but `Links/SocketCable.cs`, which writes down what arrives from there. A step that such an end would have to
+  do is an error before anything runs.
 - **A run has a copy of the project and a clock of its own.** What is changed meanwhile is not in it, and
   every timer of the protocol goes by that clock: paused, step by step, or up to 20 times as fast.
 - **A customer is what is different for them**, in `Domain/Customers`, and no copy. `ProjectState.For(customer)`
@@ -118,7 +121,12 @@ if (start.Run is { } run)
 `Start(..., customer: new("borealis"))` runs the same scenario as that customer has it.
 
 What does not run says why, in `start.Refusals`: a project with an error in that scenario, a run that is still
-going on, or a link that leads out of Studio, which is phase 6.
+going on, or a link that leads out of Studio.
+
+A link over TCP is one that does, and it needs somebody's word: `IOutsideAccess.IsAllowed` is off until a person
+turns it on, is kept nowhere, and stops what is out there when it is turned off. Such a run goes by a real clock, so
+its speed is 1, and it goes on while the scenario is paused. `RunControlTests` has one that works with the
+[sample machine](../../samples/Barbatos.SecsGem.Samples.Equipment) of the libraries.
 
 ## The window
 
@@ -182,7 +190,8 @@ is something to ask for.
   lit for four seconds.
 - **It does not overwrite what somebody has just changed**: a batch for an older revision is refused.
 - **Only a person says what the agents may do**: nothing, read, or change and run. It is kept.
-- **It cannot make a link that leaves Studio.** An order that goes to a real machine by mistake is an accident.
+- **It cannot make a link that leaves Studio, or start a scenario that uses one.** An order that goes to a real
+  machine by mistake is an accident. It can read the trace of one that a person started.
 - Nothing listens on the network. The pipe can be opened by the same user of the same computer only, and by one
   Studio: a second one has no agents until the first is closed.
 

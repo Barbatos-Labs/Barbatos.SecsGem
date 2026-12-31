@@ -29,6 +29,7 @@ public static class EditingServiceCollectionExtensions
     /// <summary>Adds what runs the scenarios of the open project. It needs an <see cref="ISimulationEngine"/>.</summary>
     public static IServiceCollection AddStudioRunning(this IServiceCollection services)
     {
+        services.TryAddSingleton<IOutsideAccess, OutsideAccess>();
         services.TryAddSingleton<IRunControl, RunControl>();
         return services.AddStudioEditing();
     }

@@ -12,12 +12,8 @@ using Barbatos.SecsGemStudio.Simulation;
 namespace Barbatos.SecsGemStudio.SecsGem.Links;
 
 /// <summary>A cable between a host and a machine that are both in Studio.</summary>
-/// <remarks>
-/// Both ends run from the beginning, as they do in a factory, and nothing comes of it until the cable is
-/// plugged in. What goes over it is seen in its <see cref="Wire"/>s: a frame when it is sent, and not when it
-/// arrives.
-/// </remarks>
-internal sealed class Cable(Link link, TimeProvider clock, FrameTap tap) : IDisposable
+/// <remarks>What goes over it is seen in its <see cref="Wire"/>s: a frame when it is sent, and not when it arrives.</remarks>
+internal sealed class Cable(Link link, TimeProvider clock, FrameTap tap) : ICable
 {
     private readonly Lock _gate = new();
     private readonly Signal _changed = new();
@@ -25,13 +21,25 @@ internal sealed class Cable(Link link, TimeProvider clock, FrameTap tap) : IDisp
     private Line? _line;
     private bool _isPlugged;
 
-    /// <summary>Gets one end of it.</summary>
-    public ISecsTransport End(EndpointRole side, bool isActive) => new CableEnd(this, side, isActive);
-
-    /// <summary>Gets what is to go wrong on it.</summary>
+    /// <inheritdoc/>
     public Faults Faults { get; } = new();
 
-    /// <summary>Lets the two ends meet, or meet again.</summary>
+    /// <inheritdoc/>
+    public string? Trouble => null;
+
+    /// <summary>Makes a frame that the library does not send by itself.</summary>
+    public static byte[] ControlFrame(MessageType type)
+    {
+        var frame = new byte[FrameTap.LengthBytes + MessageHeader.Length];
+        frame[FrameTap.LengthBytes - 1] = MessageHeader.Length;
+        new MessageHeader { SessionId = 0xFFFF, MessageType = type, SystemBytes = Random.Shared.Next() }.WriteTo(frame.AsSpan(FrameTap.LengthBytes));
+        return frame;
+    }
+
+    /// <inheritdoc/>
+    public ISecsTransport End(EndpointRole side, SecsGemOptions options) => new CableEnd(this, side, options.Mode == HsmsConnectionMode.Active);
+
+    /// <inheritdoc/>
     public void Plug()
     {
         lock (_gate)
@@ -44,9 +52,7 @@ internal sealed class Cable(Link link, TimeProvider clock, FrameTap tap) : IDisp
         _changed.Pulse();
     }
 
-    /// <summary>Ends the connection, and keeps the two apart until the cable is plugged in again.</summary>
-    /// <param name="by">Who ends it. What that side has sent still arrives, and what is on its way to it does not.</param>
-    /// <param name="separate">Whether it says so first.</param>
+    /// <inheritdoc/>
     public void Unplug(EndpointRole by, bool separate)
     {
         Line? line;
@@ -75,11 +81,7 @@ internal sealed class Cable(Link link, TimeProvider clock, FrameTap tap) : IDisp
         inward.Cut();
     }
 
-    /// <summary>Has something happen to the cable, and keeps the two apart until it is plugged in again.</summary>
-    /// <param name="isNoticed">
-    /// Whether both ends know at once. If they do not, what they send is on its way until the cable is back, and
-    /// each of them believes in the connection for as long as its timers do.
-    /// </param>
+    /// <inheritdoc/>
     public void Pull(bool isNoticed)
     {
         Line? line;
@@ -109,22 +111,15 @@ internal sealed class Cable(Link link, TimeProvider clock, FrameTap tap) : IDisp
     }
 
     /// <inheritdoc/>
-    public void Dispose()
+    public ValueTask DisposeAsync()
     {
         lock (_gate)
         {
             _line?.Cut();
             _line = null;
         }
-    }
 
-    /// <summary>Makes a frame that the library does not send by itself.</summary>
-    private static byte[] ControlFrame(MessageType type)
-    {
-        var frame = new byte[FrameTap.LengthBytes + MessageHeader.Length];
-        frame[FrameTap.LengthBytes - 1] = MessageHeader.Length;
-        new MessageHeader { SessionId = 0xFFFF, MessageType = type, SystemBytes = Random.Shared.Next() }.WriteTo(frame.AsSpan(FrameTap.LengthBytes));
-        return frame;
+        return ValueTask.CompletedTask;
     }
 
     private async ValueTask<ISecsTransportConnection> ListenAsync(CancellationToken cancellationToken)

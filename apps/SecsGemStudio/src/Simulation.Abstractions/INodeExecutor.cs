@@ -130,7 +130,8 @@ public sealed class NodeFailedException(Issue issue, Exception? inner = null) : 
 /// <param name="Project">The project.</param>
 /// <param name="Clock">The simulated clock.</param>
 /// <param name="Trace">The trace.</param>
-public sealed record RunSetup(SimulationProject Project, TimeProvider Clock, ITraceSink Trace);
+/// <param name="MayLeaveStudio">Whether they may reach real systems.</param>
+public sealed record RunSetup(SimulationProject Project, TimeProvider Clock, ITraceSink Trace, bool MayLeaveStudio = false);
 
 /// <summary>Makes what does the work of some kinds of node.</summary>
 public interface INodeKit

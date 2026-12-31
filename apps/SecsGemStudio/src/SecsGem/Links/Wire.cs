@@ -5,6 +5,7 @@
 
 using System.Buffers;
 using System.IO.Pipelines;
+using System.Net.Sockets;
 using System.Threading.Channels;
 using Barbatos.SecsGem;
 using Barbatos.SecsGemStudio.Domain;
@@ -26,7 +27,7 @@ internal sealed class Wire
     private readonly FrameTap _tap;
     private readonly Faults _faults;
     private readonly int _connection;
-    private TaskCompletionSource _passage = Passage(isOpen: true);
+    private readonly Passage _passage = new();
     private bool _isComplete;
     private bool _isStuck;
 
@@ -43,9 +44,15 @@ internal sealed class Wire
 
         using (ExecutionContext.SuppressFlow())
         {
-            _ = Task.Run(DeliverAsync);
+            Delivered = Task.Run(DeliverAsync);
         }
     }
+
+    /// <summary>Gets what completes when it takes no more and all of it has been handed over, or was cut.</summary>
+    public Task Delivered { get; }
+
+    /// <summary>Gets a value indicating whether nothing gets through at present.</summary>
+    public bool IsHeld => _passage.IsHeld;
 
     /// <summary>Makes what the library writes into.</summary>
     public PipeWriter Writer() => new FrameWriter(this);
@@ -116,37 +123,10 @@ internal sealed class Wire
     }
 
     /// <summary>Lets nothing arrive any more, not even that this end has gone, and tells nobody.</summary>
-    public void Hold()
-    {
-        lock (_gate)
-        {
-            if (_passage.Task.IsCompleted)
-            {
-                _passage = Passage(isOpen: false);
-            }
-        }
-    }
+    public void Hold() => _passage.Hold();
 
     /// <summary>Lets arrive what was held back, as TCP does it when a cable is put back in time.</summary>
-    public void Release()
-    {
-        lock (_gate)
-        {
-            _passage.TrySetResult();
-        }
-    }
-
-    private static TaskCompletionSource Passage(bool isOpen)
-    {
-        var passage = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        if (isOpen)
-        {
-            passage.SetResult();
-        }
-
-        return passage;
-    }
+    public void Release() => _passage.Release();
 
     private Task Travel() => _delay > TimeSpan.Zero ? Task.Delay(_delay, _clock, _cut.Token) : Task.CompletedTask;
 
@@ -185,26 +165,22 @@ internal sealed class Wire
             await foreach (var (frame, travel) in _onTheWay.Reader.ReadAllAsync(_cut.Token).ConfigureAwait(false))
             {
                 await travel.ConfigureAwait(false);
-                await PassAsync().ConfigureAwait(false);
+                await _passage.PassAsync(_cut.Token).ConfigureAwait(false);
                 await _farEnd.WriteAsync(frame, _cut.Token).ConfigureAwait(false);
             }
 
-            await PassAsync().ConfigureAwait(false);
+            await _passage.PassAsync(_cut.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             // It was cut.
         }
+        catch (Exception exception) when (exception is SocketException or InvalidOperationException)
+        {
+            // There is nobody at the other end any more, and this end hears that on the way in.
+        }
 
         await _farEnd.CompleteAsync().ConfigureAwait(false);
-    }
-
-    private Task PassAsync()
-    {
-        lock (_gate)
-        {
-            return _passage.Task.WaitAsync(_cut.Token);
-        }
     }
 
     /// <summary>What the library writes into. It writes a frame and flushes it, one at a time.</summary>

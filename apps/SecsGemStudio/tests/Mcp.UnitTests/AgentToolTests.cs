@@ -61,6 +61,16 @@ public sealed class AgentToolTests
     }
 
     [Fact(Timeout = 30_000)]
+    public async Task AnAgentStartsNothingThatReachesARealMachine()
+    {
+        await using var studio = new Studio(LotStart.With((Link link) => link with { Delay = TimeSpan.Zero, Transport = new TcpTransport { Address = "127.0.0.1", Port = 5000 } }));
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+
+        Assert.Contains("only a person", ErrorOf(await agent.RefusedAsync("run_start", """{ "scenario": "lot-start", "speed": 1 }""")), StringComparison.Ordinal);
+        Assert.Null(studio.Runs.Current);
+    }
+
+    [Fact(Timeout = 30_000)]
     public async Task WhatSomebodyElseHasChangedIsNotOverwritten()
     {
         await using var studio = new Studio(LotStart.Project);

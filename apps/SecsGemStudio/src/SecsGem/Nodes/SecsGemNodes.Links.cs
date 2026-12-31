@@ -3,7 +3,10 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Globalization;
 using Barbatos.SecsGem;
+using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Simulation;
 
 namespace Barbatos.SecsGemStudio.SecsGem.Nodes;
@@ -26,7 +29,23 @@ internal sealed partial class SecsGemNodes
         // After a connection has ended, the active end waits T5 before the next. Then it selects, for which it
         // has T6 and the other end T7.
         var limit = timers.T5 + timers.T6 + timers.T7;
-        return await session.ConnectAsync(limit, () => context.Waiting(limit), cancellationToken).ConfigureAwait(false) ? "selected" : "failed";
+
+        if (await session.ConnectAsync(limit, () => context.Waiting(limit), cancellationToken).ConfigureAwait(false))
+        {
+            return "selected";
+        }
+
+        if (session.Link.Transport is TcpTransport tcp)
+        {
+            // Inside Studio it is what the project says. Out there it can be a plug, a firewall or a wrong number.
+            context.Trace.Add(stamp => new IssueNoted(stamp, IssueKinds.NoConnection.At(
+                context.Where,
+                ("address", tcp.Address),
+                ("port", tcp.Port.ToString(CultureInfo.InvariantCulture)),
+                ("error", session.WhyNotConnected))));
+        }
+
+        return "failed";
     }
 
     private async ValueTask<string?> LinkTestAsync(IStepContext context, CancellationToken cancellationToken)

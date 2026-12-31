@@ -410,6 +410,12 @@ internal sealed class AgentTools(
     {
         var state = Open(what.Customer);
         var scenario = Find(state, what.Scenario);
+
+        if (state.Project.LeadsOutside(scenario.Id))
+        {
+            throw new AgentRefusal("This scenario reaches a real system over TCP, and only a person starts one that does. Ask the user to run it, and read its trace.");
+        }
+
         var start = runs.Start(scenario.Id, what.Speed, customer: state.Customer?.Id);
 
         if (!start.IsStarted)

@@ -23,6 +23,11 @@
     <ProjectReference Include="..\..\src\Simulation\Barbatos.SecsGemStudio.Simulation.csproj" />
   </ItemGroup>
 
+  <!-- A program that is started, and not a library that is called: the machine at the other end of a TCP link. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\samples\Barbatos.SecsGem.Samples.Equipment\Barbatos.SecsGem.Samples.Equipment.csproj" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
     <Using Include="Xunit" />

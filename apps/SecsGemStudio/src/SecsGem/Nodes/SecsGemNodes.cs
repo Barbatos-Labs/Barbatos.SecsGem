@@ -47,6 +47,12 @@ internal sealed partial class SecsGemNodes : INodeSet
         var link = _setup.Project.Links.Find(link => link.Equipment.Endpoint == machine.Id)
             ?? throw context.Fail(IssueKinds.LinkDown, null, ("endpoint", machine.Name), ("error", "there is no link to it."));
 
+        if (link.IsOutside && !_setup.MayLeaveStudio)
+        {
+            // Nobody comes here without having been asked before the run. This is the last door, and it is locked too.
+            throw context.Fail(IssueKinds.OutsideNotAllowed, null);
+        }
+
         return _sessions.GetOrAdd(link.Id, _ => new Lazy<LinkSession>(() => new LinkSession(_setup, link, machine, _loggers))).Value;
     }
 
@@ -54,6 +60,12 @@ internal sealed partial class SecsGemNodes : INodeSet
     private LinkSession Selected(INodeContext context, EndpointRole from)
     {
         var session = SessionOf(context);
+
+        if (!session.Side(from).IsOurs)
+        {
+            var end = from == EndpointRole.Host ? session.Link.Host : session.Link.Equipment;
+            throw context.Fail(IssueKinds.NotOurs, null, ("endpoint", context.Project.FindEndpoint(end.Endpoint)?.Name ?? end.Endpoint.Value));
+        }
 
         return session.Side(from).Connection.IsSelected
             ? session

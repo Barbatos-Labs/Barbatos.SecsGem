@@ -159,6 +159,28 @@ public sealed class WindowTests
         Assert.Equal(("Passed", true, false), (desk.Run.Status, desk.Run.HasPassed, desk.Run.IsRunning));
     });
 
+    /// <summary>Somebody outside has a clock of their own, and no choice in this window changes it.</summary>
+    [Theory(Timeout = 15_000)]
+    [InlineData(false, 5, 2)]
+    [InlineData(true, 1, 1)]
+    public Task OnlyWhatStaysInsideRunsFaster(bool isOutside, double begins, double goesOn) => Desk.ScriptedAsync((desk, runs) =>
+    {
+        var link = desk.Project.Project!.Links[0];
+
+        if (isOutside)
+        {
+            desk.Project.Apply("edit.link", new ChangeLink(link with { Delay = TimeSpan.Zero, Transport = new TcpTransport { Address = "10.0.0.7", Port = 5000 } }));
+        }
+
+        desk.Run.Speed = desk.Run.Speeds.Single(choice => choice.Speed == 5);
+        desk.Run.StartCommand.Execute(null);
+        Assert.Equal(begins, runs.Last!.Speed);
+
+        desk.Run.Speed = desk.Run.Speeds.Single(choice => choice.Speed == 2);
+        Assert.Equal(goesOn, runs.Last.Speed);
+        return Task.CompletedTask;
+    });
+
     [Fact(Timeout = 30_000)]
     public Task AnotherRunBeginsWithAnEmptyTrace() => Desk.SampleAsync(async desk =>
     {

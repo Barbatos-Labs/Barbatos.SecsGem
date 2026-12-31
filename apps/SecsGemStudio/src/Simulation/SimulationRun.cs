@@ -19,6 +19,7 @@ internal sealed partial class SimulationRun : ISimulationRun
     private readonly CancellationTokenSource _ending = new();
     private readonly ConcurrentDictionary<Id<Scenario>, ScenarioMap?> _maps = [];
     private readonly Lock _gate = new();
+    private readonly bool _isReal;
     private RunResult? _result;
     private bool _isOver;
 
@@ -27,9 +28,10 @@ internal sealed partial class SimulationRun : ISimulationRun
         _catalog = catalog;
         _logger = logger;
         Request = request;
-        Clock = new SimulationClock(time, request.Speed, request.IsPaused);
+        _isReal = request.LeavesStudio;
+        Clock = new SimulationClock(time, request.Speed, request.IsPaused && !_isReal);
         Trace = new TraceLog(Clock);
-        Gate = new RunGate(Clock, request.IsPaused);
+        Gate = new RunGate(Clock, request.IsPaused, holdsClock: !_isReal);
         Completion = Task.Run(() => RunAsync(kits));
     }
 
@@ -55,7 +57,7 @@ internal sealed partial class SimulationRun : ISimulationRun
     public double Speed
     {
         get => Clock.Speed;
-        set => Clock.Speed = value;
+        set => Clock.Speed = !_isReal || value == 1 ? value : throw new InvalidOperationException("The run leaves Studio, so its clock is a real one.");
     }
 
     /// <inheritdoc/>
@@ -138,7 +140,7 @@ internal sealed partial class SimulationRun : ISimulationRun
 
         try
         {
-            var setup = new RunSetup(Request.Project, Clock, Trace);
+            var setup = new RunSetup(Request.Project, Clock, Trace, Request.MayLeaveStudio);
 
             foreach (var kit in kits)
             {

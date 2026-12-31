@@ -6,7 +6,10 @@
 namespace Barbatos.SecsGemStudio.Simulation;
 
 /// <summary>What every node goes through before it begins, so that a run can stand still between two of them.</summary>
-internal sealed class RunGate(SimulationClock clock, bool isPaused)
+/// <param name="clock">The clock of the run.</param>
+/// <param name="isPaused">Whether it stands still at first.</param>
+/// <param name="holdsClock">Whether the clock stands still with it.</param>
+internal sealed class RunGate(SimulationClock clock, bool isPaused, bool holdsClock)
 {
     private readonly Lock _gate = new();
     private TaskCompletionSource? _opened;
@@ -46,7 +49,7 @@ internal sealed class RunGate(SimulationClock clock, bool isPaused)
                     return;
                 }
 
-                clock.IsPaused = true;
+                clock.IsPaused = holdsClock;
                 opened = (_opened ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
             }
 
@@ -67,7 +70,7 @@ internal sealed class RunGate(SimulationClock clock, bool isPaused)
         lock (_gate)
         {
             (_isPaused, _mayPass) = (isPaused, mayPass);
-            clock.IsPaused = isPaused && !mayPass;
+            clock.IsPaused = holdsClock && isPaused && !mayPass;
 
             if (!isPaused || mayPass)
             {

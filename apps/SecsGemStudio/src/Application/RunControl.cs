@@ -13,10 +13,19 @@ using Barbatos.SecsGemStudio.Simulation;
 namespace Barbatos.SecsGemStudio.Running;
 
 /// <summary>Runs the scenarios of the open project, one at a time.</summary>
-internal sealed class RunControl(IProjectSession session, ISimulationEngine engine) : IRunControl, IAsyncDisposable, IDisposable
+internal sealed class RunControl : IRunControl, IAsyncDisposable, IDisposable
 {
     private readonly Lock _gate = new();
+    private readonly IProjectSession _session;
+    private readonly ISimulationEngine _engine;
+    private readonly IOutsideAccess _outside;
     private volatile ISimulationRun? _current;
+
+    public RunControl(IProjectSession session, ISimulationEngine engine, IOutsideAccess outside)
+    {
+        (_session, _engine, _outside) = (session, engine, outside);
+        outside.Changed += OnOutsideChanged;
+    }
 
     /// <inheritdoc/>
     public event EventHandler? Changed;
@@ -27,7 +36,7 @@ internal sealed class RunControl(IProjectSession session, ISimulationEngine engi
     /// <inheritdoc/>
     public RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false, Id<CustomerProfile>? customer = null)
     {
-        if (session.Current is not { } current)
+        if (_session.Current is not { } current)
         {
             return Refuse(IssueKinds.NoProject.At(IssueLocation.Project));
         }
@@ -48,15 +57,15 @@ internal sealed class RunControl(IProjectSession session, ISimulationEngine engi
                 return Refuse(IssueKinds.StillRunning.At(IssueLocation.Project));
             }
 
-            var request = new RunRequest(state.Project, scenario) { Speed = speed, IsPaused = isPaused };
-            var refusals = errors.Concat(engine.WhyNot(request)).ToValueList();
+            var request = new RunRequest(state.Project, scenario) { Speed = speed, IsPaused = isPaused, MayLeaveStudio = _outside.IsAllowed };
+            var refusals = errors.Concat(_engine.WhyNot(request)).ToValueList();
 
             if (refusals.Count > 0)
             {
                 return new RunStart(null, refusals);
             }
 
-            start = new RunStart(_current = engine.Start(request), []);
+            start = new RunStart(_current = _engine.Start(request), []);
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -68,10 +77,30 @@ internal sealed class RunControl(IProjectSession session, ISimulationEngine engi
     /// The container of a WPF application is disposed on the thread of the window, which has to be free for a run
     /// to end on.
     /// </remarks>
-    public void Dispose() => _current?.Stop();
+    public void Dispose()
+    {
+        _outside.Changed -= OnOutsideChanged;
+        _current?.Stop();
+    }
 
     /// <inheritdoc/>
-    public ValueTask DisposeAsync() => _current?.DisposeAsync() ?? ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        Dispose();
+        return _current?.DisposeAsync() ?? ValueTask.CompletedTask;
+    }
+
+    private void OnOutsideChanged(object? sender, EventArgs e)
+    {
+        // Under the lock, so that one that is just starting is not missed.
+        lock (_gate)
+        {
+            if (!_outside.IsAllowed && _current is { State: not RunState.Ended, Request.LeavesStudio: true } run)
+            {
+                run.Stop();
+            }
+        }
+    }
 
     private static RunStart Refuse(Issue why) => new(null, [why]);
 

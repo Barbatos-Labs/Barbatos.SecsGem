@@ -3,8 +3,12 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Customers;
+using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Editing;
@@ -58,6 +62,80 @@ public sealed class RunControlTests : IAsyncLifetime
         Assert.Equal(new RunResult(RunOutcome.Passed), await start.Run.Completion.WaitAsync(TestContext.Current.CancellationToken));
         Assert.Same(start.Run, Control.Current);
         Assert.Equal(1, told);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task OnlyWhoIsLetOutGetsOutAndComesBackWhenItIsOver()
+    {
+        var outside = _services.GetRequiredService<IOutsideAccess>();
+        Session.New(Outside(port: FreePort(), "s", ["connect.selected > done.in"]));
+        Assert.False(outside.IsAllowed);
+        Assert.Equal([IssueKinds.OutsideNotAllowed], Control.Start(new("s")).Refusals.Select(issue => issue.Kind));
+
+        outside.IsAllowed = true;
+        Assert.Equal([IssueKinds.SpeedWithTcp], Control.Start(new("s"), speed: 2).Refusals.Select(issue => issue.Kind));
+        var start = Control.Start(new("s"));
+        Assert.True(start.IsStarted, string.Join('\n', start.Refusals));
+
+        // It would knock for 25 seconds.
+        outside.IsAllowed = false;
+        Assert.Equal(RunOutcome.Stopped, (await start.Run.Completion.WaitAsync(TestContext.Current.CancellationToken)).Outcome);
+
+        // One that stays inside is nobody's business.
+        Session.New(LotStart.Project);
+        outside.IsAllowed = true;
+        var inside = Control.Start(LotStart.Scenario, RunRequest.FastestSpeed);
+        outside.IsAllowed = false;
+        Assert.Equal(new RunResult(RunOutcome.Passed), await inside.Run!.Completion.WaitAsync(TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>The machine of the libraries' own samples, as anybody starts it, and a host of Studio.</summary>
+    [Fact(Timeout = 60_000)]
+    public async Task AHostOfStudioWorksWithTheSampleMachine()
+    {
+        // The port is the sample's, and so is what is asked about: its lot, its event and its command.
+        Session.New(Outside(
+            port: 5000,
+            "s",
+            [
+                "connect.selected > who.in", "who.done > reports.in", "reports.done > events.in", "events.done > enable.in", "enable.done > command.in",
+                "command.done > ended.in", "ended.received > done.in",
+            ],
+            About("who", "host.are-you-there"),
+            About("reports", "host.define-reports", new Field("reports", new ListValue([new GroupValue([new("id", 70), new("variables", new ListValue([10]))])]))),
+            About("events", "host.link-events", new Field("events", new ListValue([new GroupValue([new("event", 1001), new("reports", new ListValue([70]))])]))),
+            About("enable", "host.enable-events", new Field("events", new ListValue([1001])), new Field("enabled", true)),
+            About("command", "host.send-command", new Field("command", "START"), new Field("parameters", new ListValue([new GroupValue([new("name", "LOTID"), new("value", "LOT-7")])]))),
+            About("ended", "host.wait-for-event", new Field("event", 1001), new Field("seconds", 40))));
+        _services.GetRequiredService<IOutsideAccess>().IsAllowed = true;
+
+        using var machine = Process.Start(new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "Barbatos.SecsGem.Samples.Equipment.dll")]) { RedirectStandardOutput = true })!;
+
+        try
+        {
+            while (await machine.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken) is { } line && !line.Contains("Listening for a SECS connection", StringComparison.Ordinal))
+            {
+            }
+
+            var reading = machine.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+            var start = Control.Start(new("s"));
+            Assert.True(start.IsStarted, string.Join('\n', start.Refusals));
+            var result = await start.Run.Completion.WaitAsync(TestContext.Current.CancellationToken);
+            Assert.True(result.Outcome == RunOutcome.Passed, $"{result}\n{string.Join('\n', start.Run.Trace.Read())}");
+
+            var reader = _services.GetRequiredService<IFrameReader>();
+            var messages = start.Run.Trace.Read().OfType<FrameSent>().ToLookup(frame => frame.Name, reader.ToSml);
+            Assert.Contains("BRBTOS-1", messages["S1F2"].Single(), StringComparison.Ordinal);
+            Assert.Contains("LOT-7", messages["S6F11"].Last(), StringComparison.Ordinal);
+
+            // It hears that the run is over, and waits for the next.
+            machine.Kill();
+            Assert.Contains("Separate.req", await reading, StringComparison.Ordinal);
+        }
+        finally
+        {
+            machine.Kill();
+        }
     }
 
     [Fact(Timeout = 60_000)]
@@ -154,6 +232,37 @@ public sealed class RunControlTests : IAsyncLifetime
     }
 
     private EditOutcome Edit(params ValueList<ProjectEdit> edits) => _services.GetRequiredService<IProjectCommandBus>().Apply(new EditRequest(edits)).Outcome;
+
+    /// <summary>Gives the sample with one scenario, in which the machine is somebody else's.</summary>
+    private static SimulationProject Outside(int port, string id, string[] edges, params Node[] nodes) => LotStart.Project with
+    {
+        Endpoints = LotStart.Project.Endpoints.Map(endpoint => endpoint.Id == LotStart.Etcher
+            ? endpoint with { Drive = EndpointDrive.External, Definition = EquipmentDefinition.Empty }
+            : endpoint),
+        Links = LotStart.Project.Links.Map(link => link with
+        {
+            Delay = TimeSpan.Zero,
+            Transport = new TcpTransport { Address = "127.0.0.1", Port = port },
+            Host = link.Host with { DeviceId = 7 },
+            Equipment = link.Equipment with { DeviceId = 7 },
+        }),
+        Scenarios =
+        [
+            LotStart.Draw(
+                id,
+                [LotStart.Step("start", "flow.start"), About("connect", "link.connect"), LotStart.Step("done", "check.pass"), .. nodes],
+                ["start.next > connect.in", .. edges]),
+        ],
+    };
+
+    private static Node About(string id, string type, params ValueList<Field> parameters) => LotStart.Step(id, type, parameters) with { Endpoint = LotStart.Etcher };
+
+    private static int FreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
 
     private sealed class Nowhere : ITraceSink
     {

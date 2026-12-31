@@ -30,6 +30,12 @@ public sealed record RunRequest(SimulationProject Project, Id<Scenario> Scenario
     /// <summary>Gets a value indicating whether it stops before its first node, to go on step by step.</summary>
     public bool IsPaused { get; init; }
 
+    /// <summary>Gets a value indicating whether somebody said that it may reach real systems.</summary>
+    public bool MayLeaveStudio { get; init; }
+
+    /// <summary>Gets a value indicating whether it does. Then its clock is a real one, and never stands still.</summary>
+    public bool LeavesStudio => Project.LeadsOutside(Scenario);
+
     /// <summary>Asks whether a clock can go at a speed.</summary>
     public static bool IsSpeed(double speed) => speed is >= SlowestSpeed and <= FastestSpeed;
 }
@@ -86,6 +92,7 @@ public interface ISimulationRun : IAsyncDisposable
 
     /// <summary>Gets or sets how many simulated seconds one real second is.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The clock cannot go at that speed.</exception>
+    /// <exception cref="InvalidOperationException">The run leaves Studio, where a second is a second.</exception>
     double Speed { get; set; }
 
     /// <summary>Gets how much simulated time has gone by.</summary>
@@ -98,6 +105,7 @@ public interface ISimulationRun : IAsyncDisposable
     Task<RunResult> Completion { get; }
 
     /// <summary>Has it stand still before the next node, and its clock at once.</summary>
+    /// <remarks>If it leaves Studio its clock goes on: the timers at the other end do as well.</remarks>
     void Pause();
 
     /// <summary>Has it go on.</summary>

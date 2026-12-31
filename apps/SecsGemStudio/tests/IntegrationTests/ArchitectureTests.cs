@@ -86,6 +86,20 @@ public sealed class ArchitectureTests
             reference => reference.Split('\\', '/').Contains("apps")));
     }
 
+    /// <summary>A person lets a scenario out to real machines, and what an agent works through does not know how.</summary>
+    [Fact]
+    public void AnAgentDoesNotKnowTheWayOut()
+    {
+        var sources = Projects(Path.Combine(Studio, "src"))
+            .Where(project => File.ReadAllText(project).Contains("ModelContextProtocol", StringComparison.Ordinal) || ShortName(project).StartsWith("Mcp", StringComparison.Ordinal))
+            .SelectMany(Sources)
+            .ToList();
+
+        Assert.NotEmpty(sources);
+        Assert.All(sources, source => Assert.DoesNotContain("IOutsideAccess", File.ReadAllText(source), StringComparison.Ordinal));
+        Assert.All(sources, source => Assert.DoesNotContain("MayLeaveStudio", File.ReadAllText(source), StringComparison.Ordinal));
+    }
+
     [Fact]
     public void NothingIsBuiltOnATrial()
     {

@@ -349,6 +349,7 @@ từ Giai đoạn 2, cùng nhóm `SGS3…` nói vì sao một lần chạy khôn
 | `SGS2001` | Lỗi | CEID, VID hoặc ALID không có trong định nghĩa máy |
 | `SGS2002` | Cảnh báo | Nội dung bản tin lệch với catalogue |
 | `SGS2003` | Cảnh báo | Node Wait For không nối cổng Timeout |
+| `SGS2015` | Lỗi | Bước này do một bên ở ngoài Studio làm |
 | `SGS3001` | Lỗi | Tốc độ khác 1x khi có link TCP |
 
 **Kịch bản mẫu "Lot Start"**
@@ -441,7 +442,8 @@ chừng, làm hỏng nội dung hoặc dừng giữa frame để kiểm tra T8.
 - Bắt được từng frame gửi, kể cả Select và Linktest.
 - Gắn được frame với node đã gửi nó, qua `AsyncLocal`. Reply ghép với request bằng system bytes, **kèm link và
   chiều gửi**: hai đầu cùng đếm từ 1 thì trùng số ngay.
-- Với link TCP ra ngoài, chiều nhận được sao chép và giải mã bằng `HsmsPipeDecoder` công khai.
+- Với link TCP ra ngoài, chiều nhận được cắt thành frame theo 4 byte độ dài ngay khi byte tới, và ghi vào trace
+  trước khi thư viện đọc được trọn frame. Không cần giải mã.
 
 Trace giữ **byte thô** và chỉ dựng SML khi có người xem. Không giữ `SecsMessage`, vì bộ nhớ của nó được trả về
 pool ngay sau khi xử lý.
@@ -671,7 +673,7 @@ dotnet run --project apps/SecsGemStudio/src/App -c Release -- --measure .
 | Bộ node V1 | Cả 45 loại node đều chạy được, trừ nhóm gây lỗi (Giai đoạn 6) |
 | Đồng hồ | Dừng, đi từng bước, 0,1x đến 20x. T3–T8, Linktest, Delay và Wait For cùng theo nó |
 | Trace | Mỗi frame ghi link, chiều, node đã gửi và frame mà nó trả lời. Mỗi node ghi lúc bắt đầu và cổng đi ra |
-| Link TCP, máy ngoài | Chưa có. Lần chạy bị từ chối với `SGS3002`, đến Giai đoạn 6 |
+| Link TCP, máy ngoài | Chưa có ở giai đoạn này, xem 5.10 |
 
 **Các quy tắc của trình chạy**
 
@@ -769,7 +771,7 @@ dưới Wine, sửa và chạy kịch bản mẫu.
 - **Chưa thử với một mô hình thật.** Test đóng vai agent theo một kịch bản cố định, nên nó cho thấy tool đủ dùng,
   chứ chưa cho thấy một mô hình tự tìm được đường.
 - Agent không dừng được lần chạy do người dùng bắt đầu.
-- Đặt link TCP bằng tool bị từ chối hẳn cho tới khi Giai đoạn 6 có công tắc.
+- Đặt link TCP bằng tool bị từ chối hẳn. Từ Giai đoạn 6, bắt đầu một kịch bản có link TCP cũng vậy.
 
 **Những gì phải nhớ**
 
@@ -782,13 +784,14 @@ dưới Wine, sửa và chạy kịch bản mẫu.
 
 ### 5.10 Kết quả Giai đoạn 6
 
-Đang làm. Xong phần dữ liệu của hồ sơ khách hàng và các node gây lỗi.
+Đang làm. Xong phần dữ liệu của hồ sơ khách hàng, các node gây lỗi và link TCP. Giao diện chưa có.
 
 | Việc | Kết quả |
 | --- | --- |
 | Hồ sơ khách hàng | Lớp ghi đè theo mục 3.7, một tệp cho mỗi khách, chỉ ghi phần khác. Project cũ mở được như trước |
 | Chạy | Một project chạy với hai khách hàng trong cùng một test, qua giao thức thật: khác CEID, VID, tên lệnh và tham số lệnh |
 | Agent | Đọc, sửa, kiểm tra và chạy như một khách hàng |
+| Link TCP | HOST của Studio chạy với `Samples.Equipment` thật qua TCP: Select, S1F13, đặt report, `START`, event kết thúc lô |
 | Node gây lỗi | Năm loại: Không trả lời (T3), Trả lời muộn, Làm hỏng nội dung (S9F7), Dừng giữa bản tin (T8), Cắt cáp |
 
 **Node gây lỗi hoạt động thế nào**
@@ -798,6 +801,24 @@ dưới Wine, sửa và chạy kịch bản mẫu.
 - Cắt cáp có hai kiểu. Hai đầu biết ngay, như khi switch tắt; hoặc không ai biết, như khi dây tuột ở giữa: lúc đó chỉ
   Linktest hay T3 mới phát hiện, và cắm lại kịp thì không mất gì, như TCP thật.
 - Trace ghi một dòng riêng cho mỗi lỗi. Bản tin bị giữ lại hay bị dừng giữa chừng thì **không** được tính là đã gửi.
+
+**Link TCP hoạt động thế nào**
+
+- Một đầu, hoặc cả hai đầu, nằm trong Studio. Đầu ở ngoài thì Studio không tạo gì cả. Node nào cần đầu đó làm việc
+  thì là lỗi `SGS2015` ngay khi vẽ, trước khi chạy.
+- **Công tắc cho phép** tắt khi mở app, không lưu ở đâu, và chỉ con người bật. Tắt nó thì lần chạy đang ở ngoài dừng
+  ngay. Không có tool MCP nào biết tới công tắc này, và có test kiểm tra điều đó.
+- **Agent không được bắt đầu** một kịch bản có link TCP, kể cả khi công tắc đang bật: người bật nó cho việc của mình.
+  Agent vẫn đọc được trace của lần chạy đó.
+- Đồng hồ là đồng hồ thật: tốc độ khóa ở 1x, Pause chỉ dừng graph.
+- Hết lần chạy thì Studio gửi `Separate.req` rồi mới đóng. Đang cắt cáp hoặc đã có người kết nối thì ai gọi tới cũng
+  bị từ chối ngay, không phải chờ.
+- Máy ngoài có thể tự mở lời bằng S1F13 hoặc chờ HOST. Studio chờ 2 giây sau khi chọn link rồi đi tiếp.
+- Không kết nối được thì trace nói lý do bằng `SGS3015`: không ai ở đó, không ai gọi tới, hoặc có người nhưng Select
+  không thành.
+
+Trong lúc làm đã tìm ra một lỗi của thư viện: bản tin gửi ngay trước khi đóng kết nối TCP bị mất 9 trên 10 lần. Đã
+sửa ở chương 190.
 
 **Những gì phải nhớ**
 

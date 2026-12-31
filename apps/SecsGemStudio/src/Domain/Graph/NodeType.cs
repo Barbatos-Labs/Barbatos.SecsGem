@@ -158,6 +158,19 @@ public enum NodeSide
     Either,
 }
 
+/// <summary>Which end does the work of a node, where a field of it says from whom a message is.</summary>
+public enum NodeActor
+{
+    /// <summary>The one it is from.</summary>
+    Sender,
+
+    /// <summary>The other one, at which it arrives.</summary>
+    Receiver,
+
+    /// <summary>Neither. It looks at what goes over the link.</summary>
+    Nobody,
+}
+
 /// <summary>A kind of node: its ports, its fields, and what it does in a sentence.</summary>
 /// <remarks>It says nothing about how it is done. That is the engine's.</remarks>
 public sealed class NodeType
@@ -179,6 +192,9 @@ public sealed class NodeType
 
     /// <summary>Gets whose doing it is.</summary>
     public NodeSide Side { get; init; }
+
+    /// <summary>Gets which end does it, for a node that is <see cref="NodeSide.Either"/>'s.</summary>
+    public NodeActor Actor { get; init; }
 
     /// <summary>Gets a value indicating whether it has to know which machine is meant.</summary>
     public bool NeedsEndpoint { get; init; }
@@ -209,6 +225,17 @@ public sealed class NodeType
     public ValueList<PortDefinition> PortsOf(Node node)
         => PortsFromFields is null ? Ports : Ports.AddRange(PortsFromFields(node).DistinctBy(port => (port.Name, port.Direction)));
 
+    /// <summary>Gets who does what one node of this type says, which Studio can only have somebody do who is its own.</summary>
+    /// <returns>The role, or nothing if it takes nobody or both.</returns>
+    public EndpointRole? ActorOf(Node node) => (Side, Actor) switch
+    {
+        (NodeSide.Host, _) => EndpointRole.Host,
+        (NodeSide.Equipment, _) => EndpointRole.Equipment,
+        (NodeSide.Either, NodeActor.Sender) => SenderOf(node),
+        (NodeSide.Either, NodeActor.Receiver) => SenderOf(node) == EndpointRole.Host ? EndpointRole.Equipment : EndpointRole.Host,
+        _ => null,
+    };
+
     /// <summary>Gets the port through which a scenario goes on when the node is as if it were not there.</summary>
     /// <returns>The port, or nothing if every way ends here.</returns>
     public PortDefinition? WayPast(Node node)
@@ -216,4 +243,7 @@ public sealed class NodeType
 
     /// <inheritdoc/>
     public override string ToString() => Key;
+
+    private EndpointRole SenderOf(Node node)
+        => (node["from"] ?? Parameters.Find(parameter => parameter.Name == "from")?.Default) is TextValue { Text: "equipment" } ? EndpointRole.Equipment : EndpointRole.Host;
 }

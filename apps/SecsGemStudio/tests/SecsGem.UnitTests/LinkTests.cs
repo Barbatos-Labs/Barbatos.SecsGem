@@ -190,33 +190,6 @@ public sealed class LinkTests
         Assert.Equal(frames[0].Sequence, frames[1].Answers);
     }
 
-    [Fact]
-    public void ATcpLinkIsNotForNow()
-    {
-        _floor.Link = link => link with { Transport = new TcpTransport { Address = "127.0.0.1", Port = 5000 } };
-        var scenario = Connected("s", [], "connect.selected > done.in");
-        var outer = LotStart.Draw("outer", [LotStart.Step("start", "flow.start"), LotStart.Step("in", "flow.scenario", new Field("scenario", "s"))], "start.next > in.in");
-        var other = LotStart.Draw("other", [LotStart.Step("start", "flow.start")]);
-        var project = _floor.Project(scenario, outer, other);
-
-        Assert.Equal([IssueKinds.OutsideNotAllowed], Why(scenario, 1));
-        Assert.Equal([IssueKinds.SpeedWithTcp, IssueKinds.OutsideNotAllowed], Why(outer, 2));
-        Assert.Empty(Why(other, 2));
-
-        IEnumerable<IssueKind> Why(Scenario what, double speed)
-            => _floor.Engine.WhyNot(new RunRequest(project, what.Id) { Speed = speed }).Select(issue => issue.Kind);
-    }
-
-    [Fact]
-    public void AMachineOutsideStudioIsNotForNow()
-    {
-        var scenario = Connected("s", [], "connect.selected > done.in");
-        var project = _floor.Project(scenario);
-        project = project with { Endpoints = project.Endpoints.Map(endpoint => endpoint with { Drive = endpoint.Id == LotStart.Etcher ? EndpointDrive.External : EndpointDrive.Simulated }) };
-
-        Assert.Equal([IssueKinds.OutsideNotAllowed], _floor.Engine.WhyNot(new RunRequest(project, scenario.Id)).Select(issue => issue.Kind));
-    }
-
     [Fact(Timeout = 15_000)]
     public async Task ARunThatIsStoppedLeavesNothingBehind()
     {

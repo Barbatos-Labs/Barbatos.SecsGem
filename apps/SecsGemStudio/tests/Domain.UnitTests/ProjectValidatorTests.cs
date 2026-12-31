@@ -33,7 +33,7 @@ public sealed class ProjectValidatorTests
         ("an address with a name", With((Link link) => link with { Delay = default, Transport = new TcpTransport { Address = "tool", Port = 5000 } }), ["SGS1006"]),
         ("a port of nothing", With((Link link) => link with { Delay = default, Transport = new TcpTransport { Address = "::1", Port = 0 } }), ["SGS1006"]),
         ("a good address", With((Link link) => link with { Delay = default, Transport = new TcpTransport { Address = "10.0.0.7", Port = 5000 } }), []),
-        ("a real machine on a cable in memory", WithDrive(Etcher), ["SGS1007"]),
+        ("a real machine on a cable in memory", WithDrive(Etcher), ["SGS1007", "SGS2015", "SGS2015"]),
         ("two real systems", WithDrive(Etcher, Mes), ["SGS1008"]),
         ("a device id with sixteen bits", With((Link link) => link with { Host = link.Host with { DeviceId = 0x8000 }, Equipment = link.Equipment with { DeviceId = 0x8000 } }), ["SGS1009"]),
         ("a delay below nothing", With((Link link) => link with { Delay = TimeSpan.FromSeconds(-1) }), ["SGS1010"]),
@@ -71,6 +71,7 @@ public sealed class ProjectValidatorTests
         ("a scenario that is not there", Add("flow.scenario", new Field("scenario", "gone")), ["SGS2013"]),
         ("a template that is not there", Add("message.send", new Field("template", "gone")), ["SGS2013"]),
         ("a template that is there", Add("message.send", new Field("template", "s1f1")), []),
+        ("an alarm of a real machine", With((Link link) => link with { Delay = default, Transport = new TcpTransport { Address = "10.0.0.7", Port = 5000 } }) with { Endpoints = WithDrive(Etcher).Endpoints }, ["SGS2015", "SGS2015"]),
 
         ("a variable twice", With((EquipmentDefinition machine) => machine with { Variables = machine.Variables.Add(machine.Variables[0]) }), ["SGS4001"]),
         ("a command twice", With((EquipmentDefinition machine) => machine with { Commands = machine.Commands.Add(machine.Commands[0]) }), ["SGS4001"]),
@@ -138,7 +139,38 @@ public sealed class ProjectValidatorTests
         var project = WithDrive(Etcher) with { Links = [LotStart.Project.Links[0] with { Delay = default, Transport = new TcpTransport { Address = "10.0.0.7", Port = 5000 } }] };
         project = project with { Endpoints = project.Endpoints.Map(endpoint => endpoint with { Definition = EquipmentDefinition.Empty }) };
 
-        Assert.Empty(Validator.Validate(project));
+        // Only that it is told what to do is wrong: it is not Studio's to tell.
+        Assert.All(Validator.Validate(project), issue => Assert.Equal("SGS2015", issue.Code));
+    }
+
+    [Theory]
+    [InlineData("equipment.trigger-event", null, false, true)]
+    [InlineData("host.are-you-there", null, true, false)]
+    [InlineData("host.wait-for-event", null, true, false)]
+    [InlineData("message.send", "host", true, false)]
+    [InlineData("message.send", "equipment", false, true)]
+    [InlineData("message.send", null, true, false)]
+    [InlineData("message.on", "host", false, true)]
+    [InlineData("message.on", "equipment", true, false)]
+    [InlineData("check.expect-message", "host", true, true)]
+    [InlineData("check.expect-message", "equipment", true, true)]
+    [InlineData("fault.no-reply", null, false, true)]
+    [InlineData("link.linktest", "equipment", false, true)]
+    [InlineData("link.connect", null, true, true)]
+    [InlineData("fault.cut-cable", null, true, true)]
+    public void OnlyWhoIsInStudioCanBeToldWhatToDo(string type, string? from, bool isMachineOutside, bool isHostOutside)
+    {
+        // The last two say whether the step goes with the machine outside, and with the host outside.
+        var node = Step("it", type, from is null ? [] : [new Field("from", from)]) with { Endpoint = Etcher };
+
+        Assert.Equal((isMachineOutside, isHostOutside), (Goes(Etcher), Goes(Mes)));
+        Assert.True(Goes(null));
+
+        bool Goes(Id<Endpoint>? outside)
+        {
+            var project = (outside is { } id ? WithDrive(id) : LotStart.Project).ReplaceScenario(LotStart.Project.Scenarios[0] with { Nodes = [node], Edges = [] });
+            return !Validator.Validate(project).Any(issue => issue.Kind == IssueKinds.NotOurs);
+        }
     }
 
     [Fact]

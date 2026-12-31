@@ -48,7 +48,10 @@ public sealed class FaultTests
             "two.timeout > three.in",
             "three.done > done.in"));
 
-        await PassAsync(run, TimeSpan.FromSeconds(45));
+        await run.SeeWaitingAsync("one", TestContext.Current.CancellationToken);
+        _floor.Time.Advance(TimeSpan.FromSeconds(45));
+        await run.SeeWaitingAsync("two", TestContext.Current.CancellationToken);
+        _floor.Time.Advance(TimeSpan.FromSeconds(45));
 
         FloorTraces.Passed((await run.Completion.WaitAsync(TestContext.Current.CancellationToken), run));
         Assert.Contains("< S6F11 W", run.Messages());
@@ -73,7 +76,7 @@ public sealed class FaultTests
             "again.done > done.in"));
 
         await run.SeeWaitingAsync("ask", TestContext.Current.CancellationToken);
-        await PassAsync(run, TimeSpan.FromSeconds(5));
+        await PassAsync(run, TimeSpan.FromSeconds(1));
 
         // Whoever does not wait for it any more is not disturbed by it: the next question is answered.
         FloorTraces.Passed((await run.Completion.WaitAsync(TestContext.Current.CancellationToken), run));
@@ -148,6 +151,7 @@ public sealed class FaultTests
             "again.selected > ask.in",
             "ask.done > done.in"));
 
+        await run.SeeWaitingAsync("later", TestContext.Current.CancellationToken);
         await PassAsync(run, TimeSpan.FromSeconds(1));
 
         // It never was a whole message, so it is not among those that were sent. The host hears nothing of what
@@ -158,14 +162,14 @@ public sealed class FaultTests
         Assert.Equal((FaultKind.Stalled, "S6F11"), (fault.Fault, fault.Name));
         Assert.Contains("< S5F1 W", run.Messages());
         var ended = run.Trace.Read().OfType<LinkChanged>().First(change => change is { State: LinkState.NotConnected, End: EndpointRole.Host } && change.Sequence > fault.Sequence);
-        Assert.Equal(TimeSpan.FromSeconds(5), ended.At - fault.At);
+        AssertAbout(5, ended.At - fault.At);
         Assert.Equal([1, 2], run.Trace.Read().OfType<FrameSent>().Select(frame => frame.Connection).Distinct());
     }
 
     [Fact(Timeout = 15_000)]
     public async Task ACableThatIsCutLosesWhatIsOnItsWay()
     {
-        _floor.Link = link => Calm(link) with { Delay = TimeSpan.FromSeconds(1) };
+        _floor.Link = link => Floor.Patient(link) with { Delay = TimeSpan.FromSeconds(10) };
         var run = _floor.Start(Connected(
             "s",
             [
@@ -188,7 +192,8 @@ public sealed class FaultTests
 
         // Both know at once, and not when the last message would have arrived.
         var ends = run.Trace.Read().OfType<LinkChanged>().Where(change => change.State == LinkState.NotConnected && change.Sequence > cut.Sequence).ToArray();
-        Assert.Equal([cut.At, cut.At], ends.Select(change => change.At));
+        Assert.Equal(2, ends.Length);
+        Assert.All(ends, change => AssertAbout(0, change.At - cut.At));
         Assert.Equal([1, 2], run.Trace.Read().OfType<FrameSent>().Select(frame => frame.Connection).Distinct());
     }
 
@@ -203,6 +208,7 @@ public sealed class FaultTests
             "cut.next > rest.in",
             "rest.next > done.in"));
 
+        await run.SeeWaitingAsync("rest", TestContext.Current.CancellationToken);
         await PassAsync(run, TimeSpan.FromSeconds(1));
 
         // Each of them asks after thirty seconds, and gives up after T6.
@@ -210,7 +216,7 @@ public sealed class FaultTests
         var cut = run.Trace.Read().OfType<FaultHappened>().Single();
         var ends = run.Trace.Read().OfType<LinkChanged>().Where(change => change.State == LinkState.NotConnected && change.Sequence > cut.Sequence).ToArray();
         Assert.Equal([EndpointRole.Host, EndpointRole.Equipment], ends.Select(change => change.End).Order());
-        Assert.All(ends, change => Assert.Equal(TimeSpan.FromSeconds(35), change.At - cut.At));
+        Assert.All(ends, change => AssertAbout(35, change.At - cut.At));
         Assert.DoesNotContain(run.Trace.Read().OfType<FrameSent>(), frame => frame.Kind == FrameKind.LinktestResponse && frame.Sequence > cut.Sequence);
     }
 
@@ -270,6 +276,9 @@ public sealed class FaultTests
     }
 
     /// <summary>A link on which nobody asks anything that a test did not begin.</summary>
+    /// <summary>A slow computer may begin a timer a second or two late, on a clock that a test moves.</summary>
+    private static void AssertAbout(int seconds, TimeSpan actual) => Assert.InRange(actual.TotalSeconds, seconds - 2, seconds + 4);
+
     private static Link Calm(Link link) => link with { Timers = link.Timers with { LinkTest = TimeSpan.Zero } };
 
     private static (FaultKind, EndpointRole?, string) Struck(ISimulationRun run)

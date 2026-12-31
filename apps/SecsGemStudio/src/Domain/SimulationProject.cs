@@ -84,6 +84,16 @@ public sealed record SimulationProject
         }
     }
 
+    /// <summary>Finds the links to the machines that a scenario and those inside it are about.</summary>
+    public IEnumerable<Link> LinksFrom(Id<Scenario> first)
+    {
+        var machines = ScenariosFrom(first).SelectMany(scenario => scenario.Nodes).Select(node => node.Endpoint).ToHashSet();
+        return Links.Where(link => machines.Contains(link.Equipment.Endpoint));
+    }
+
+    /// <summary>Asks whether a scenario, or one inside it, has to do with somebody outside Studio.</summary>
+    public bool LeadsOutside(Id<Scenario> first) => LinksFrom(first).Any(link => link.IsOutside);
+
     /// <summary>
     /// Takes a host or a machine out, with its links and with what is different about them for whom. The nodes
     /// about it stay and are about none.

@@ -43,6 +43,10 @@ internal sealed class LinkSide(EndpointRole role, TimeProvider clock) : IDisposa
     /// <summary>Gets something that says when the connection of this end is in another state.</summary>
     public Signal Changed { get; } = new();
 
+    /// <summary>Gets a value indicating whether it is in Studio, and has a connection.</summary>
+    public bool IsOurs => Connection is not null;
+
+    /// <summary>Gets its connection. An end outside has one too, but not here.</summary>
     public HsmsConnection Connection { get; private set; } = null!;
 
     public void Attach(HsmsConnection connection)

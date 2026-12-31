@@ -213,6 +213,7 @@ was reworded.
 - 188. SecsGemStudio knows what is different for a customer
 - 189. SecsGemStudio makes a link fail on purpose
 - 190. Closing a TCP connection sends what was written to it first
+- 191. SecsGemStudio reaches a real machine over TCP
 
 ## 0. The repository and its build
 
@@ -6824,7 +6825,7 @@ to be no rule at all and is gone.
 
 ## 190. Closing a TCP connection sends what was written to it first
 
-fix - its hash is added by the next chapter
+fix - `de9f8a9`
 
 Whoever posted a message and closed the connection right after lost it, 9 times in 10: 446 of 500 on the
 loopback address with a message of 50 bytes, 500 of 500 with one of 60,000, of which 4 arrived in part. The
@@ -6840,3 +6841,31 @@ SecsGemStudio found it. A scenario there says goodbye with a Separate.req and ha
 would have heard it.
 
 Five rules were broken one at a time in a copy, and each was noticed.
+
+## 191. SecsGemStudio reaches a real machine over TCP
+
+feat - its hash is added by the next chapter
+
+A link over TCP was refused until now. It works, with a machine of somebody else at the other end, or an MES, or
+with both ends in Studio. A host of Studio selects the link to the sample machine of these libraries, answers its
+S1F13, defines a report, starts a lot and waits for its end. That was one of the two things phase 6 is to reach.
+
+What is outside is not made. A session has one end or two, and what the outside one sends is written down when it
+arrives, cut into frames by their length, before the library can have all of it. So the trace is as complete as
+it is inside: which question an answer belongs to, and what is in it. What Studio sends goes over the same wire
+as inside, so a fault strikes there as well, and a cable to a real machine can be cut on purpose.
+
+A step that somebody outside would have to do is an error when it is drawn, SGS2015. A run that leaves Studio has
+a real clock: its speed is 1, and it goes on while the scenario is paused, because T3 at the other end does too.
+When the run is over the other end gets a Separate.req, and a second caller is refused at once.
+
+An order that goes to a real machine by mistake is an accident. So nothing leaves Studio until a person turns a
+switch on. It is off at every start, it is written down nowhere, and turning it off stops what is out there. An
+agent has no tool for it, cannot make such a link, and cannot start a scenario that uses one even while the
+switch is on: whoever turned it on did so for what they are doing. The window does not have the switch yet.
+
+Some tests of links, of this chapter and the one before, moved the clock while a slow computer was still
+connecting, and failed when they ran alone. They wait for what they are about now. Every test of the links was run
+by itself as well, six of them at a time.
+
+26 rules were broken one at a time in a copy. Three went unnoticed at first, and their tests look closer now.

@@ -134,6 +134,9 @@ public static class IssueKinds
     /// <summary>A text that is no message.</summary>
     public static IssueKind BadSml { get; } = new("SGS2014", IssueSeverity.Error, "This is no message in SML: {error}");
 
+    /// <summary>A step that somebody would have to do whom Studio cannot tell to.</summary>
+    public static IssueKind NotOurs { get; } = new("SGS2015", IssueSeverity.Error, "This is something that {endpoint} does, and that is outside Studio.");
+
     /// <summary>A clock that a real system does not go by.</summary>
     public static IssueKind SpeedWithTcp { get; } = new("SGS3001", IssueSeverity.Error, "A speed of {speed} does not go with a TCP link: the clock at the other end is a real one.");
 
@@ -176,6 +179,9 @@ public static class IssueKinds
     /// <summary>An answer that is no SECS-II.</summary>
     public static IssueKind Unreadable { get; } = new("SGS3014", IssueSeverity.Warning, "The answer cannot be read: {error}");
 
+    /// <summary>Nobody at the other end of a TCP link, or nobody who speaks HSMS.</summary>
+    public static IssueKind NoConnection { get; } = new("SGS3015", IssueSeverity.Warning, "There was no connection over {address} port {port}: {error}");
+
     /// <summary>Two of the same number or name.</summary>
     public static IssueKind DefinedTwice { get; } = new("SGS4001", IssueSeverity.Error, "The machine has {what} {id} more than once.");
 
@@ -199,9 +205,9 @@ public static class IssueKinds
         NothingLeft, NoProject, NoIdentifier, SameVariable, NumberTaken,
         ManyLinks, DeviceIdsDiffer, SameMode, BadEnd, BadTimer, BadAddress, ExternalInMemory, BothExternal, BadDeviceId, BadDelay,
         NotDefined, NoTimeout, UnknownType, NoEndpoint, MissingParameter, BadParameter, BadEdge, Unreachable, RunsItself, NoSuchVariable,
-        MissingInput, NotInProject, DiffersFromCatalogue, BadSml,
+        MissingInput, NotInProject, DiffersFromCatalogue, BadSml, NotOurs,
         SpeedWithTcp, OutsideNotAllowed, Failed, NotAsExpected, LeadsNowhere, NoValue, BadValue, LinkDown, Unexpected, StillRunning,
-        NeverWaits, CannotAnswer, NotReported, Unreadable,
+        NeverWaits, CannotAnswer, NotReported, Unreadable, NoConnection,
         DefinedTwice, PartNotDefined, DoesNotFit, AlarmZero,
         LostOverride,
     ];

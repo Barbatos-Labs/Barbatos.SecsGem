@@ -47,7 +47,7 @@ internal sealed class ScriptedRun(RunRequest request) : ISimulationRun, ITraceLo
 
     public RunState State => RunState.Running;
 
-    public double Speed { get; set; }
+    public double Speed { get; set; } = request.Speed;
 
     public TimeSpan Elapsed => TimeSpan.Zero;
 
