@@ -1,0 +1,125 @@
+{
+  "version": "2.0",
+  "guide": {
+    "place": "{step} of {steps}",
+    "show": "Show me",
+    "back": "Back",
+    "next": "Next",
+    "finish": "Finish",
+    "done": "Done",
+    "to-do": "Your turn",
+    "close": "Put the guide away. It is behind “?” in the top right corner.",
+    "return": "Show the guide again",
+    "lot-start": {
+      "title": "Your first lot",
+      "about": "A host starts a lot on an etcher and waits until it is done. The place to begin.",
+      "look": {
+        "title": "What you see",
+        "text": "On top is the factory floor from above: MES is the host, and ETCH-01 is an etcher. Below it is the scenario, read from left to right. What you select has its details on the right, and what happens is written at the bottom.\n\nNothing here leaves this computer."
+      },
+      "run": {
+        "title": "Run it",
+        "text": "Press **Run** at the top, or F5. The messages move along the cable, and the step that is at work lights up. After a few seconds the bar says **Passed**."
+      },
+      "read": {
+        "title": "Read a message",
+        "text": "Each message has a line on the page **Trace** at the bottom. Click a line S6F11. Beside it is its content in SML, and on the drawing you see the step that sent it."
+      },
+      "single": {
+        "title": "One step at a time",
+        "text": "Press F10 a few times. Each time one step runs, and then the clock stands still, so no timer runs out while you read. With F6 the rest runs by itself."
+      },
+      "refuse": {
+        "title": "Let the machine say no",
+        "text": "Press **Show me**. The step **On remote command** is what the machine does with START. On the right, change **HCACK** from 4 to 2 and run again.\n\nNow the scenario fails, and the last line of the trace says why."
+      },
+      "undo": {
+        "title": "Take it back",
+        "text": "Press Ctrl+Z until **HCACK** is 4 again, and run once more. Whatever is changed in a project can be taken back, also what an AI agent has changed."
+      },
+      "draw": {
+        "title": "Draw a step",
+        "text": "Press **Show me**. Drag a line from the port **Next** of this step to an empty place, and choose **Set alarm**. On the right, choose alarm 9000. Then drag from the port **Next** of the new step to the step **Delay** behind it, and run.\n\nThe machine reports the alarm, and the host sends STOP."
+      },
+      "customer": {
+        "title": "See it as a customer",
+        "text": "At the top right, choose **Customer B** in place of **For all customers**, and run again. The scenario is the same, but START is now called PP-START and ProcessStart has the CEID 30021.\n\nWhat is different is listed on the page **Customers**."
+      },
+      "save": {
+        "title": "Keep it",
+        "text": "Press Ctrl+S and choose a folder. Each machine, scenario and customer is a file of its own there, so that Git can show who has changed what.\n\nThe next sample is behind **?** in the top right corner."
+      }
+    },
+    "two-machines": {
+      "title": "Two machines, one lot",
+      "about": "Two links at once, an alarm in the middle, and a host that has to answer it.",
+      "look": {
+        "title": "Two links",
+        "text": "MES has a link to each machine, DEPO-01 and ETCH-01. The scenario begins with **Fork**, so both links are made ready at the same time. **Join** goes on when both are."
+      },
+      "run": {
+        "title": "Run it",
+        "text": "Press **Run**, or F5. The lot goes into the first machine and then into the second. There ETCH-01 turns red for a while: its pressure is too high."
+      },
+      "alarm": {
+        "title": "Find the alarm",
+        "text": "On the page **Trace**, click a line S5F1. There are two of them for one alarm. The first item, ALCD, tells which is which: it is 0 when the alarm is over."
+      },
+      "answer": {
+        "title": "Who answers it",
+        "text": "Press **Show me**. **On alarm** begins by itself whenever this alarm comes, beside everything else that goes on. When the alarm is over, this way sends RESUME, and only then does the machine work on."
+      },
+      "silent": {
+        "title": "And if nobody answers?",
+        "text": "Press **Show me** and tick **Pass this step over** on the right. Then choose the speed 20× at the top and run.\n\nThe machine waits for RESUME, the host waits for the end of the lot, and after 60 seconds the scenario fails."
+      },
+      "lot": {
+        "title": "Another lot",
+        "text": "Take that back with Ctrl+Z, and press **Show me**. Under **Variables** on the right, change LOT-001 to another name and run. Both machines get the new one, because it stands in one place only."
+      },
+      "next": {
+        "title": "A machine of your own",
+        "text": "On the page **Project** press **Add a machine**. It is on the floor at once, with a link to MES. Its variables, events, alarms and commands go on the page **Machine**, and what happens with it is put together from the page **Steps**."
+      }
+    },
+    "trouble": {
+      "title": "When the link fails",
+      "about": "An answer that never comes, a message that nobody can read, a cable that is cut, and what a host does then.",
+      "look": {
+        "title": "Four scenarios",
+        "text": "On the left, under **Scenarios**, are three kinds of trouble. The fourth scenario prepares the link, and the others begin with it. Click one to see it."
+      },
+      "no-answer": {
+        "title": "The answer never comes",
+        "text": "Press **Show me**, then **Run**. The machine gets START and begins, but its answer is lost. The host waits 10 seconds, which is T3 here. Then it asks what the machine does before it sends START again: a second START could start a second lot."
+      },
+      "fault": {
+        "title": "What was done on purpose",
+        "text": "On the page **Trace**, click the line that says “**is not sent: a fault of the scenario**”. Whatever a scenario makes to go wrong has a line like this, so nobody takes it for a fault of the software."
+      },
+      "spoiled": {
+        "title": "Nobody can read it",
+        "text": "Press **Show me**, then **Run**. START arrives with spoiled content, and the machine answers S9F7. It has done nothing, so this time the host may send the same command again at once."
+      },
+      "cut": {
+        "title": "The cable is cut",
+        "text": "Press **Show me**, then **Run**. The machine works on alone, and its ProcessEnd reaches nobody. After the new connection the host has to ask. If it waited for the event, it would wait forever."
+      },
+      "timer": {
+        "title": "Change a timer",
+        "text": "Press **Show me**: this is the link. On the right, change T3 from 10 to 6. Then click the first scenario on the left and run it. The host gives up sooner.\n\nIn a factory T3 is 45 seconds as a rule. A machine that needs longer looks to the host like one that does not answer."
+      },
+      "own": {
+        "title": "In a scenario of your own",
+        "text": "Press **Show me**. The group **Faults** has everything that can go wrong on a link. Put one of them before the message that it is for, in any scenario."
+      }
+    }
+  },
+  "help": {
+    "button": "?",
+    "title": "Help",
+    "samples": "Samples with a guide",
+    "logs": "Open the folder of the log",
+    "version": "Version {version}"
+  }
+}

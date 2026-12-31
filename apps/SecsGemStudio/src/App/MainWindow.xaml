@@ -97,17 +97,20 @@
           <RowDefinition Height="220" MinHeight="80" />
         </Grid.RowDefinitions>
 
-        <TabControl x:Name="Side" Grid.RowSpan="3" Style="{StaticResource Tabs}">
-          <TabItem Header="{i18n:StringLocalizer Text='shell.tab-project'}">
-            <views:ProjectView Margin="8" />
-          </TabItem>
-          <TabItem x:Name="StepsTab" Header="{i18n:StringLocalizer Text='shell.tab-nodes'}">
-            <graph:PaletteView Margin="8" Chosen="OnStepChosen" />
-          </TabItem>
-          <TabItem x:Name="MessagesTab" Header="{i18n:StringLocalizer Text='shell.tab-messages'}">
-            <views:MessagesView Margin="8" />
-          </TabItem>
-        </TabControl>
+        <DockPanel Grid.RowSpan="3" Background="{StaticResource Look.Panel}">
+          <views:GuideView DockPanel.Dock="Bottom" />
+          <TabControl x:Name="Side" Style="{StaticResource Tabs}">
+            <TabItem Header="{i18n:StringLocalizer Text='shell.tab-project'}">
+              <views:ProjectView Margin="8" />
+            </TabItem>
+            <TabItem x:Name="StepsTab" Header="{i18n:StringLocalizer Text='shell.tab-nodes'}">
+              <graph:PaletteView Margin="8" Chosen="OnStepChosen" />
+            </TabItem>
+            <TabItem x:Name="MessagesTab" Header="{i18n:StringLocalizer Text='shell.tab-messages'}">
+              <views:MessagesView Margin="8" />
+            </TabItem>
+          </TabControl>
+        </DockPanel>
         <GridSplitter Grid.Column="1" Grid.RowSpan="3" HorizontalAlignment="Stretch" Style="{StaticResource Splitter}" />
 
         <Grid Grid.Column="2">
@@ -140,7 +143,7 @@
         </DockPanel>
 
         <GridSplitter Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Rows" Style="{StaticResource Splitter}" />
-        <TabControl Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="3" Style="{StaticResource Tabs}">
+        <TabControl x:Name="Below" Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="3" Style="{StaticResource Tabs}">
           <TabItem Header="{i18n:StringLocalizer Text='shell.tab-trace'}">
             <views:TraceView />
           </TabItem>

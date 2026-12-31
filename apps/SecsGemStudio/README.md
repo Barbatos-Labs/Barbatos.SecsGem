@@ -10,9 +10,10 @@ and the plan in phases.
 
 Phase 6 is done: there is a window, in English and Vietnamese, where a scenario is drawn, run and read, the
 factory from above with its messages on their way, and a way in for an AI agent. A project can have customers, each
-with what is different for them, and a scenario works with a real machine over TCP when a person allows it. What is
-left is phase 7, an installer and guides. The code under `spikes/` is what phase 0 tried before, and is thrown away
-when nothing needs it any more.
+with what is different for them, and a scenario works with a real machine over TCP when a person allows it. Phase 7
+has begun: there are three samples, each with a guide that goes along with it. What is left is an installer, a manual
+and a skill for agents. The code under `spikes/` is what phase 0 tried before, and is thrown away when nothing needs
+it any more.
 
 On Windows, with the .NET 10 SDK:
 
@@ -20,7 +21,7 @@ On Windows, with the .NET 10 SDK:
 dotnet run --project apps/SecsGemStudio/src/App -c Release
 ```
 
-"Open the sample" and then F5 is the shortest way to see it work.
+"The first lot" on the first page and then F5 is the shortest way to see it work.
 
 ```
 dotnet build apps/SecsGemStudio/SecsGemStudio.slnx
@@ -49,7 +50,7 @@ It compiles on Linux as well, and a window runs on Windows only. Nothing under `
 | [`Presentation`](src/Presentation) | Everything that is on the screen, without the screen, and all texts in both languages. No WPF, so its tests run anywhere |
 | [`Presentation.Graph`](src/Presentation.Graph) | The canvas, the list of steps and the inspector, in WPF with Nodify, and how Studio looks |
 | [`Presentation.TopDown`](src/Presentation.TopDown) | The factory from above, in one `Viewport3D`. Where everything is, and what is on its way, is in `Presentation` |
-| [`App`](src/App) | The window, its tables, the dialogs of Windows, and what puts it all together |
+| [`App`](src/App) | The window, its tables, its questions, and what puts it all together |
 
 Which may refer to which is a table in
 [`ArchitectureTests.cs`](tests/IntegrationTests/ArchitectureTests.cs). A new project needs a row there.
@@ -79,6 +80,13 @@ Which may refer to which is a table in
   is missing in one of them, or that the code and the XAML ask for and no file has.
 - **A view has no logic.** What it shows and does is a view model in `Presentation`. The code behind a view is
   for what only WPF knows: a drag, a key, the place that is in sight.
+- **Nothing is asked with a message box of Windows.** `Views/AskWindow` asks, in the language and the looks of Studio.
+  A button says what it does and never "Yes", the last one changes nothing and is what Esc gives, and what cannot be
+  taken back is never what Enter gives.
+- **A guide is a row in `Guides/StudioGuides.cs`** and two texts for each of its steps. A step that has something to do
+  sees that it was done, from the project, the run and what is selected. `GuideTests` does what each guide says, in both
+  languages, so one that no longer fits the window or its sample fails there. A word in `**bold**` has to be a word of
+  the window.
 - **An agent writes what the files have**, and the records of both are in `src/Shared/Shapes`. A tool takes a
   record and says what it takes from the same one, so the two cannot drift apart. What is refused says why, in a
   text for the agent.
@@ -180,11 +188,24 @@ A step that has something wrong says so on the canvas, and a line that does not 
 before it is let go. Warnings and errors of Studio itself are in `%LOCALAPPDATA%\SecsGemStudio\logs`. What went
 over a link is not: that is in the trace.
 
-`SecsGemStudio.exe --self-check <folder>` opens the sample, runs it, writes a picture of each page and ends with
-0 when the scenario passed and nothing went wrong. The workflow does it in both languages on Windows.
+`SecsGemStudio.exe --self-check <folder>` opens the samples, runs them, writes a picture of each page and ends with
+0 when every scenario passed and nothing went wrong. The workflow does it in both languages on Windows.
 
 `SecsGemStudio.exe --measure <folder>` runs a factory with 50 machines and writes to `floor.md` how many
 pictures a second this computer draws of it. It takes half a minute, with the window in front.
+
+### Samples and guides
+
+| Sample | What it is for |
+| --- | --- |
+| The first lot | A host starts a lot, the machine works on it and says that it is done. The guide goes from the first run to a message of its own, a refusal and a customer |
+| Two machines, one lot | Two links at once. An alarm comes in the middle, and the host decides what becomes of the lot |
+| When the line fails | Nothing answers, a message is spoiled, the cable is cut: what a host sees of each, and what it should do |
+
+A sample is a project like any other, and nothing in it is saved until somebody does. Its guide is a card below the
+project. It says what to do, "Show me" selects what it speaks of, and it notices when it is done. It never does the work
+and never holds anybody up: "Continue" goes on in any case. Closed, it comes back from the button with the question mark,
+which also has the keys, the version and the folder of the logs.
 
 ### Customers
 

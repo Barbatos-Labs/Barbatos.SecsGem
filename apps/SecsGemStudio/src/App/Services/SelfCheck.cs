@@ -7,11 +7,13 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Barbatos.SecsGemStudio.App.Views;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Presentation;
 using Barbatos.SecsGemStudio.Presentation.Customers;
 using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Graph;
+using Barbatos.SecsGemStudio.Presentation.Guides;
 using Barbatos.SecsGemStudio.Presentation.Inspector;
 using Barbatos.SecsGemStudio.Presentation.Messages;
 using Barbatos.SecsGemStudio.Presentation.Projects;
@@ -19,9 +21,9 @@ using Barbatos.SecsGemStudio.Presentation.Running;
 
 namespace Barbatos.SecsGemStudio.App.Services;
 
-/// <summary>Opens the sample, runs it and keeps pictures of the window, so that a computer without anybody at it can tell whether Studio works.</summary>
-/// <remarks><c>SecsGemStudio --self-check folder [--language vi-VN]</c> ends with 0 if the scenario passed and nothing went wrong.</remarks>
-internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceViewModel trace, FloorViewModel floor, ScenarioGraphViewModel graph, ProjectTreeViewModel tree, MessagesViewModel messages, CustomersViewModel customers, InspectorViewModel inspector, ISelection selection, FileLoggerProvider log)
+/// <summary>Opens the samples, runs them and keeps pictures of the window, so that a computer without anybody at it can tell whether Studio works.</summary>
+/// <remarks><c>SecsGemStudio --self-check folder [--language vi-VN]</c> ends with 0 if every scenario passed and nothing went wrong.</remarks>
+internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceViewModel trace, FloorViewModel floor, ScenarioGraphViewModel graph, ProjectTreeViewModel tree, MessagesViewModel messages, CustomersViewModel customers, InspectorViewModel inspector, GuideViewModel guide, ISelection selection, IStudioTexts texts, FileLoggerProvider log)
 {
     /// <summary>What Studio ends with when its log has an error.</summary>
     public const int SomethingWentWrong = 3;
@@ -103,6 +105,44 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
             Picture(window, folder, "9-outside");
 
             await File.WriteAllLinesAsync(Path.Combine(folder, "wire.txt"), wire);
+            var hasPassed = run.HasPassed == true && lamps.TrueForAll(lamp => lamp == LampState.Ready);
+
+            // Nobody is there to say whether that may go, and with nothing changed nobody has to.
+            while (shell.CanUndo)
+            {
+                shell.UndoCommand.Execute(null);
+                await SettleAsync();
+            }
+
+            foreach (var sample in shell.Samples.Skip(1))
+            {
+                await shell.OpenSampleCommand.ExecuteAsync(sample);
+                await SettleAsync();
+
+                foreach (var scenario in tree.Scenarios.ToList())
+                {
+                    tree.SelectCommand.Execute(scenario);
+                    await SettleAsync();
+                    run.StartCommand.Execute(null);
+                    await UntilAsync(() => !run.IsRunning, TimeSpan.FromSeconds(30));
+                    hasPassed &= run.HasPassed == true;
+                }
+
+                tree.SelectCommand.Execute(tree.Scenarios[0]);
+                guide.NextCommand.Execute(null);
+                await SettleAsync();
+                Picture(window, folder, $"10-{sample.Key}");
+            }
+
+            // Shown and not asked: nobody is there to answer.
+            foreach (var (name, ask) in Asks())
+            {
+                ask.Owner = window;
+                ask.Show();
+                await SettleAsync();
+                Picture(ask, folder, name);
+                ask.Close();
+            }
 
             // A window that is only half there has said so in the log, and nowhere else.
             if (!log.Errors.IsEmpty)
@@ -111,7 +151,7 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
                 return SomethingWentWrong;
             }
 
-            return run.HasPassed == true && lamps.TrueForAll(lamp => lamp == LampState.Ready) ? 0 : 1;
+            return hasPassed ? 0 : 1;
         }
         catch (Exception exception)
         {
@@ -123,6 +163,25 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
     /// <summary>Gets what comes after an argument, or null if it is not there.</summary>
     public static string? After(string[] arguments, string name)
         => Array.IndexOf(arguments, name) is >= 0 and var at && at + 1 < arguments.Length ? arguments[at + 1] : null;
+
+    private IEnumerable<(string Name, AskWindow Window)> Asks()
+    {
+        yield return ("11-ask-save", AskWindow.Make(
+            AskKind.Question,
+            texts["dialog.save-first.title"],
+            texts.Fill("dialog.save-first.text", ("project", "Lot Start")),
+            string.Empty,
+            new AskAnswer(texts["dialog.save-first.save"], AnswerKind.Good, IsDefault: true),
+            new AskAnswer(texts["dialog.save-first.discard"]),
+            new AskAnswer(texts["dialog.cancel"])));
+        yield return ("11-ask-outside", AskWindow.Make(
+            AskKind.Warning,
+            texts["dialog.go-outside.title"],
+            texts["dialog.go-outside.text"],
+            "192.0.2.10:5000\n192.0.2.11:5000",
+            new AskAnswer(texts["dialog.go-outside.yes"], AnswerKind.Risky),
+            new AskAnswer(texts["dialog.go-outside.no"], IsDefault: true)));
+    }
 
     /// <summary>Waits until the window has nothing left to do, twice: a layout can ask for another.</summary>
     private static async Task SettleAsync()
@@ -145,7 +204,10 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
     private static void Picture(Window window, string folder, string name)
     {
         var content = (FrameworkElement)window.Content;
-        var picture = new RenderTargetBitmap((int)(content.ActualWidth * Scale), (int)(content.ActualHeight * Scale), 96 * Scale, 96 * Scale, PixelFormats.Pbgra32);
+
+        // What is drawn begins where the content does, so its margin is in the picture.
+        var (width, height) = (content.ActualWidth + content.Margin.Left + content.Margin.Right, content.ActualHeight + content.Margin.Top + content.Margin.Bottom);
+        var picture = new RenderTargetBitmap((int)(width * Scale), (int)(height * Scale), 96 * Scale, 96 * Scale, PixelFormats.Pbgra32);
 
         try
         {

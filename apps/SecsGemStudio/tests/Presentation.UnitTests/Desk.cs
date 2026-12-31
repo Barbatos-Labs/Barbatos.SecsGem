@@ -12,6 +12,7 @@ using Barbatos.SecsGemStudio.Presentation.Customers;
 using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Graph;
+using Barbatos.SecsGemStudio.Presentation.Guides;
 using Barbatos.SecsGemStudio.Presentation.Inspector;
 using Barbatos.SecsGemStudio.Presentation.Issues;
 using Barbatos.SecsGemStudio.Presentation.Machines;
@@ -44,7 +45,8 @@ internal sealed class Desk : IAsyncDisposable
             .AddSingleton<TimeProvider>(Time)
             .AddSingleton(thread)
             .AddSingleton<IStudioDialogs>(Dialogs)
-            .AddSingleton<IStudioSettings>(Settings);
+            .AddSingleton<IStudioSettings>(Settings)
+            .AddSingleton<IStudioHelp>(Help);
 
         if (runs is not null)
         {
@@ -61,6 +63,8 @@ internal sealed class Desk : IAsyncDisposable
     public TestSettings Settings { get; } = new();
 
     public TestAgents Agents { get; } = new();
+
+    public TestHelp Help { get; } = new();
 
     public IStudioTexts Texts => Get<IStudioTexts>();
 
@@ -93,6 +97,8 @@ internal sealed class Desk : IAsyncDisposable
     public FloorViewModel Floor => Get<FloorViewModel>();
 
     public ShellViewModel Shell => Get<ShellViewModel>();
+
+    public GuideViewModel Guide => Get<GuideViewModel>();
 
     public CustomersViewModel Customers => Get<CustomersViewModel>();
 
@@ -244,6 +250,15 @@ internal sealed class TestAgents : IAgentHost
     public void Start() => IsListening = true;
 
     public void Tell() => Changed?.Invoke(this, EventArgs.Empty);
+}
+
+internal sealed class TestHelp : IStudioHelp
+{
+    public int Logs { get; private set; }
+
+    public string Version => "1.2.3";
+
+    public void ShowLogs() => Logs++;
 }
 
 internal sealed class TestSettings : IStudioSettings

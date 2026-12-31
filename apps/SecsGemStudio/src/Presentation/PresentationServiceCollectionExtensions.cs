@@ -12,6 +12,7 @@ using Barbatos.SecsGemStudio.Presentation.Customers;
 using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Graph;
+using Barbatos.SecsGemStudio.Presentation.Guides;
 using Barbatos.SecsGemStudio.Presentation.Inspector;
 using Barbatos.SecsGemStudio.Presentation.Issues;
 using Barbatos.SecsGemStudio.Presentation.Machines;
@@ -27,13 +28,13 @@ namespace Barbatos.SecsGemStudio.Presentation;
 /// <summary>Registers what the window does.</summary>
 public static class PresentationServiceCollectionExtensions
 {
-    private static readonly string[] Files = ["Shell", "Graph", "Nodes", "Diagnostics"];
+    private static readonly string[] Files = ["Shell", "Graph", "Nodes", "Diagnostics", "Guides"];
 
     /// <summary>Gets the languages that Studio speaks, the first for whoever has none of them.</summary>
     public static IReadOnlyList<string> Cultures { get; } = ["en-US", "vi-VN"];
 
     /// <summary>Adds the view models and their texts.</summary>
-    /// <remarks>It needs an <see cref="IUiThread"/>, an <see cref="IStudioDialogs"/> and an <see cref="IStudioSettings"/> of whoever has a window, and the door for agents.</remarks>
+    /// <remarks>It needs an <see cref="IUiThread"/>, an <see cref="IStudioDialogs"/>, an <see cref="IStudioSettings"/> and an <see cref="IStudioHelp"/> of whoever has a window, and the door for agents.</remarks>
     /// <param name="services">Where they go.</param>
     /// <param name="culture">The language to begin with, such as "vi-VN", or null for that of the computer.</param>
     public static IServiceCollection AddStudioPresentation(this IServiceCollection services, string? culture = null)
@@ -69,6 +70,8 @@ public static class PresentationServiceCollectionExtensions
         services.TryAddSingleton<RunViewModel>();
         services.TryAddSingleton<OutsideViewModel>();
         services.TryAddSingleton<MessagesViewModel>();
+        services.TryAddSingleton<GuideViewModel>();
+        services.TryAddSingleton<HelpViewModel>();
         services.TryAddSingleton<ShellViewModel>();
         services.TryAddSingleton<AgentsViewModel>();
         services.TryAddSingleton(TimeProvider.System);

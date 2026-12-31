@@ -86,25 +86,45 @@
     <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
   </Style>
 
+  <!-- Where the keyboard is, for whoever goes there with it. -->
+  <Style x:Key="Look.Focus">
+    <Setter Property="Control.Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <Border Margin="-3" BorderBrush="{StaticResource Look.Accent}" BorderThickness="2" CornerRadius="6" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style x:Key="Look.Button" TargetType="Button">
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Look.Focus}" />
     <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
     <Setter Property="Background" Value="{StaticResource Look.Raised}" />
     <Setter Property="BorderBrush" Value="{StaticResource Look.Line}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Padding" Value="10,4" />
     <Setter Property="MinHeight" Value="28" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="Back" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}">
-            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
-          </Border>
+          <Grid>
+            <Border x:Name="Back" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </Border>
+            <!-- Lighter, and still of its own colour: a red button under the mouse is as red as before. -->
+            <Border x:Name="Light" Background="White" CornerRadius="4" IsHitTestVisible="False" Opacity="0" />
+          </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Hover}" />
+              <Setter TargetName="Light" Property="Opacity" Value="0.07" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="Light" Property="Opacity" Value="0.14" />
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
               <Setter TargetName="Back" Property="BorderBrush" Value="{StaticResource Look.Accent}" />

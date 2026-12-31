@@ -9,6 +9,7 @@ using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Presentation.Editing;
+using Barbatos.SecsGemStudio.Presentation.Guides;
 using Barbatos.SecsGemStudio.Presentation.Samples;
 using Barbatos.SecsGemStudio.Presentation.Texts;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -39,11 +40,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private readonly IStudioDialogs _dialogs;
     private readonly IStudioSettings _settings;
     private readonly IProjectPackages _packages;
+    private readonly GuideViewModel _guide;
 
     /// <summary>Makes it.</summary>
-    public ShellViewModel(IProjectSession session, ProjectDesk desk, IStudioTexts texts, IStudioDialogs dialogs, IStudioSettings settings, IProjectPackages packages, Notice notice)
+    public ShellViewModel(IProjectSession session, ProjectDesk desk, IStudioTexts texts, IStudioDialogs dialogs, IStudioSettings settings, IProjectPackages packages, GuideViewModel guide, Notice notice)
     {
-        (_session, _desk, _texts, _dialogs, _settings, _packages, Notice) = (session, desk, texts, dialogs, settings, packages, notice);
+        (_session, _desk, _texts, _dialogs, _settings, _packages, _guide, Notice) = (session, desk, texts, dialogs, settings, packages, guide, notice);
         Languages = [.. texts.Cultures.Select(culture => new LanguageChoice(culture))];
         Language = Languages.FirstOrDefault(choice => choice.Culture.Name == texts.Culture.Name);
         _desk.Changed += OnDeskChanged;
@@ -61,6 +63,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     /// <summary>Gets or sets the language.</summary>
     [ObservableProperty]
     public partial LanguageChoice? Language { get; set; }
+
+    /// <summary>Gets the samples, in the order in which somebody learns from them.</summary>
+    public IReadOnlyList<StudioSample> Samples => StudioSamples.All;
 
     /// <summary>Gets the projects that were open last.</summary>
     public ObservableCollection<string> Recent { get; } = [];
@@ -108,8 +113,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Asks what becomes of what is not saved.</summary>
+    /// <remarks>A sample, a new project or a package in which nobody has changed anything can go: it can be had again.</remarks>
     /// <returns>Whether the project can go.</returns>
     public async Task<bool> CanLeaveAsync() => _session.Current is not { IsDirty: true } state
+        || state is { Location: null, Undo.Count: 0 }
         || _dialogs.AskToSave(state.Project.Name) switch
         {
             SaveAnswer.Save => await WriteAsync(state.Location),
@@ -117,13 +124,14 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             _ => false,
         };
 
-    /// <summary>Opens the sample. Nobody has to save it.</summary>
+    /// <summary>Opens a sample with its guide, the first one if nobody says which. Nobody has to save it.</summary>
     [RelayCommand]
-    private async Task OpenSampleAsync()
+    private async Task OpenSampleAsync(StudioSample? sample)
     {
         if (await CanLeaveAsync())
         {
-            _session.New(LotStartSample.Make(_texts));
+            sample ??= Samples[0];
+            _guide.Begin(sample.Guide, _session.New(sample.Make(_texts)).Project.Id);
         }
     }
 

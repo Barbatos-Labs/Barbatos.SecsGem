@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Input;
 using Barbatos.SecsGemStudio.Presentation;
 using Barbatos.SecsGemStudio.Presentation.Graph;
+using Barbatos.SecsGemStudio.Presentation.Guides;
 using Barbatos.SecsGemStudio.Presentation.Running;
 
 namespace Barbatos.SecsGemStudio.App;
@@ -21,10 +22,12 @@ public partial class MainWindow : Window
     private bool _mayClose;
 
     /// <summary>Makes it.</summary>
-    public MainWindow(ShellViewModel shell, RunViewModel run, ScenarioGraphViewModel graph)
+    public MainWindow(ShellViewModel shell, RunViewModel run, ScenarioGraphViewModel graph, GuideViewModel guide)
     {
+        ArgumentNullException.ThrowIfNull(guide);
         (_shell, _run, _graph) = (shell, run, graph);
         InitializeComponent();
+        guide.PageWanted += OnPageWanted;
 
         // On a small screen all of it is to be seen. "Maximized" from the start would lose the size to go back to.
         (Width, Height) = (Math.Min(Width, SystemParameters.WorkArea.Width), Math.Min(Height, SystemParameters.WorkArea.Height));
@@ -94,6 +97,29 @@ public partial class MainWindow : Window
             }
 
             e.Handled = true;
+        }
+    }
+
+    /// <summary>Goes where the guide points to.</summary>
+    private void OnPageWanted(object? sender, GuidePageEventArgs e)
+    {
+        switch (e.Page)
+        {
+            case GuidePage.Project:
+                Side.SelectedIndex = 0;
+                break;
+
+            case GuidePage.Steps:
+                ShowSteps();
+                break;
+
+            case GuidePage.Scenario:
+                ShowScenario();
+                break;
+
+            case GuidePage.Trace:
+                Below.SelectedIndex = 0;
+                break;
         }
     }
 

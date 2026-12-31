@@ -4,20 +4,19 @@
 // All Rights Reserved.
 
 using System.Windows;
-using Barbatos.SecsGemStudio.Presentation;
+using Barbatos.SecsGemStudio.App.Views;
 using Barbatos.SecsGemStudio.Editing;
+using Barbatos.SecsGemStudio.Presentation;
 using Microsoft.Win32;
 
 namespace Barbatos.SecsGemStudio.App.Services;
 
-/// <summary>Asks with the dialogs of Windows.</summary>
+/// <summary>Asks for files with the dialogs of Windows, and everything else with one of its own.</summary>
 internal sealed class StudioDialogs(IStudioTexts texts) : IStudioDialogs
 {
-    private const string Title = "SecsGemStudio";
-
     private string PackageKind => $"{texts["dialog.package-kind"]} (*{IProjectPackages.Extension})|*{IProjectPackages.Extension}";
 
-    private static Window Owner => System.Windows.Application.Current.MainWindow;
+    private static Window? Owner => System.Windows.Application.Current.MainWindow;
 
     public string? AskWhatToOpen() => Ask(texts["dialog.open-title"], string.Empty);
 
@@ -33,21 +32,45 @@ internal sealed class StudioDialogs(IStudioTexts texts) : IStudioDialogs
         return Ask(new SaveFileDialog { Title = title, Filter = PackageKind, FileName = name, DefaultExt = IProjectPackages.Extension, AddExtension = true });
     }
 
-    public bool AskToGoOutside(string places)
-        => MessageBox.Show(Owner, texts.Fill("dialog.go-outside", ("places", places)), Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+    public bool AskToGoOutside(string places) => AskWindow.Ask(
+        Owner,
+        AskKind.Warning,
+        texts["dialog.go-outside.title"],
+        texts["dialog.go-outside.text"],
+        places,
+        new AskAnswer(texts["dialog.go-outside.yes"], AnswerKind.Risky),
+        new AskAnswer(texts["dialog.go-outside.no"], IsDefault: true)) == 0;
 
-    public SaveAnswer AskToSave(string project)
-        => MessageBox.Show(Owner, texts.Fill("dialog.save-first", ("project", project)), Title, MessageBoxButton.YesNoCancel, MessageBoxImage.Question) switch
-        {
-            MessageBoxResult.Yes => SaveAnswer.Save,
-            MessageBoxResult.No => SaveAnswer.Discard,
-            _ => SaveAnswer.Cancel,
-        };
+    public SaveAnswer AskToSave(string project) => AskWindow.Ask(
+        Owner,
+        AskKind.Question,
+        texts["dialog.save-first.title"],
+        texts.Fill("dialog.save-first.text", ("project", project)),
+        string.Empty,
+        new AskAnswer(texts["dialog.save-first.save"], AnswerKind.Good, IsDefault: true),
+        new AskAnswer(texts["dialog.save-first.discard"]),
+        new AskAnswer(texts["dialog.cancel"])) switch
+    {
+        0 => SaveAnswer.Save,
+        1 => SaveAnswer.Discard,
+        _ => SaveAnswer.Cancel,
+    };
 
-    public bool AskToOverwrite(string files)
-        => MessageBox.Show(Owner, texts.Fill("dialog.overwrite", ("files", files)), Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+    public bool AskToOverwrite(string files) => AskWindow.Ask(
+        Owner,
+        AskKind.Warning,
+        texts["dialog.overwrite.title"],
+        texts["dialog.overwrite.text"],
+        files,
+        new AskAnswer(texts["dialog.overwrite.yes"], AnswerKind.Risky),
+        new AskAnswer(texts["dialog.cancel"], IsDefault: true)) == 0;
 
-    public void Tell(string message) => MessageBox.Show(Owner, message, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+    /// <remarks>What comes after an empty line are the words of whoever refused. Somebody may want to copy them.</remarks>
+    public void Tell(string message)
+    {
+        var parts = message.Split("\n\n", 2);
+        AskWindow.Ask(Owner, AskKind.Trouble, texts["dialog.trouble"], parts[0], parts.Length > 1 ? parts[1] : string.Empty, new AskAnswer(texts["dialog.close"], IsDefault: true));
+    }
 
     private static string? Ask(FileDialog dialog) => dialog.ShowDialog(Owner) == true ? dialog.FileName : null;
 

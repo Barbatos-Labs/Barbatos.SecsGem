@@ -39,6 +39,7 @@ public sealed class WindowTests
     [Fact(Timeout = 15_000)]
     public Task WhatIsNotSavedIsAskedFor() => Desk.SampleAsync(async desk =>
     {
+        desk.Graph.Add(desk.Type("check.log"), new(0, 2000));
         desk.Dialogs.Answer = SaveAnswer.Cancel;
         await desk.Shell.NewCommand.ExecuteAsync(null);
         Assert.Equal("Lot Start", desk.Graph.Scenario?.Name);
@@ -50,6 +51,26 @@ public sealed class WindowTests
 
         desk.Dialogs.Answer = SaveAnswer.Discard;
         Assert.True(await desk.Shell.CanLeaveAsync());
+    });
+
+    /// <summary>A sample that somebody has only looked at can be had again. What is in a folder and is another one there cannot.</summary>
+    [Fact(Timeout = 15_000)]
+    public Task NobodyIsAskedAboutWhatNobodyHasChanged() => Desk.SampleAsync(async desk =>
+    {
+        desk.Dialogs.Answer = SaveAnswer.Cancel;
+        Assert.True(await desk.Shell.CanLeaveAsync());
+
+        desk.Graph.Add(desk.Type("check.log"), new(0, 2000));
+        Assert.False(await desk.Shell.CanLeaveAsync());
+        desk.Shell.UndoCommand.Execute(null);
+        Assert.True(await desk.Shell.CanLeaveAsync());
+
+        using var folder = new TemporaryFolder();
+        desk.Dialogs.Save = folder.Path;
+        desk.Graph.Add(desk.Type("check.log"), new(0, 2000));
+        await desk.Shell.SaveCommand.ExecuteAsync(null);
+        desk.Shell.UndoCommand.Execute(null);
+        Assert.False(await desk.Shell.CanLeaveAsync());
     });
 
     [Fact(Timeout = 15_000)]

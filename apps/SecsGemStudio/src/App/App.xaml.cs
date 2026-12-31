@@ -29,13 +29,14 @@ public partial class App : WpfApplication
     // Asked for once: the container is gone before the last message of the window is.
     private ILogger _logger = NullLogger.Instance;
     private IStudioDialogs? _dialogs;
+    private bool _isTelling;
 
     /// <inheritdoc/>
     protected override WpfApp CreateWpfApp()
     {
         var builder = WpfApp.CreateBuilder();
         var settings = new StudioSettings(Preferences.Default);
-        var log = new FileLoggerProvider(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SecsGemStudio", "logs"));
+        var log = new FileLoggerProvider(StudioHelp.Logs);
 
         builder.Logging.AddProvider(log);
         builder.Services
@@ -48,6 +49,7 @@ public partial class App : WpfApplication
             .AddSingleton(log)
             .AddSingleton<IStudioSettings>(settings)
             .AddSingleton<IStudioDialogs, StudioDialogs>()
+            .AddSingleton<IStudioHelp, StudioHelp>()
             .AddSingleton<IUiThread>(new UiThread(Dispatcher))
             .AddSingleton<MainWindow>()
             .AddSingleton<SelfCheck>()
@@ -101,9 +103,19 @@ public partial class App : WpfApplication
     {
         LogWindowFailed(_logger, e.Exception);
 
-        if (!SelfCheck.IsRunning)
+        // What goes wrong while somebody reads this is in the log, and not in one more window for each time.
+        if (!SelfCheck.IsRunning && !_isTelling)
         {
-            _dialogs?.Tell(e.Exception.Message);
+            _isTelling = true;
+
+            try
+            {
+                _dialogs?.Tell(e.Exception.Message);
+            }
+            finally
+            {
+                _isTelling = false;
+            }
         }
 
         e.Handled = true;

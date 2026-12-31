@@ -7,6 +7,7 @@ using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using static Barbatos.SecsGemStudio.Presentation.Samples.Drawing;
 
 namespace Barbatos.SecsGemStudio.Presentation.Samples;
 
@@ -19,7 +20,9 @@ public static class LotStartSample
 {
     private const string MesId = "mes";
     private const string EtcherId = "etch-01";
-    private const string ScenarioId = "lot-start";
+    /// <summary>What its scenario is called.</summary>
+    internal const string ScenarioId = "lot-start";
+
     private const uint ProcessStart = 101;
     private const uint ProcessEnd = 102;
     private const uint LotId = 2001;
@@ -49,16 +52,7 @@ public static class LotStartSample
                     Definition = Etcher(),
                 },
             ],
-            Links =
-            [
-                new Link
-                {
-                    Id = new($"{MesId}-{EtcherId}"),
-                    Host = new LinkEnd { Endpoint = new(MesId), DeviceId = 1, Mode = ConnectionMode.Active },
-                    Equipment = new LinkEnd { Endpoint = new(EtcherId), DeviceId = 1, Mode = ConnectionMode.Passive },
-                    Delay = TimeSpan.FromMilliseconds(20),
-                },
-            ],
+            Links = [Cable(MesId, EtcherId)],
             Scenarios = [Draw(texts)],
             Customers = [WithAnOperator(texts), WithNumbersOfTheirOwn(texts)],
         };
@@ -133,8 +127,8 @@ public static class LotStartSample
             Id = new(ScenarioId),
             Name = "Lot Start",
             Variables = [new ScenarioVariable("lot", "LOT-001")],
-            Nodes =
-            [
+            Nodes = On(
+                EtcherId,
                 Step(0, 0, "start", "flow.start"),
                 Step(1, 0, "connect", "link.connect", comment: texts["sample.connect"]),
                 Step(2, 0, "hello", "host.establish-communications"),
@@ -161,8 +155,7 @@ public static class LotStartSample
                 Step(4, 2.6, "say-ended", "equipment.trigger-event", fields: [("event", ProcessEnd), ("values", value)]),
 
                 Step(0, 3.45, "alarm", "host.on-alarm", comment: texts["sample.alarm"], fields: ("alarm", DoorOpen)),
-                Step(1, 3.45, "stop", "host.send-command", fields: ("command", "STOP")),
-            ],
+                Step(1, 3.45, "stop", "host.send-command", fields: ("command", "STOP"))),
             Edges =
             [
                 Join("start.next", "connect.in"),
@@ -197,52 +190,4 @@ public static class LotStartSample
             ],
         };
     }
-
-    private static Node Step(double column, double row, string id, string type, string comment = "", params ReadOnlySpan<(string Name, ParameterValue Value)> fields)
-    {
-        List<Field> values = [];
-
-        foreach (var (name, value) in fields)
-        {
-            values.Add(new Field(name, value));
-        }
-
-        return new Node
-        {
-            Id = new(id),
-            Type = type,
-            Endpoint = StandardNodes.Catalog.Find(type)?.NeedsEndpoint == true ? new Id<Endpoint>(EtcherId) : null,
-            Parameters = [.. values],
-            Comment = comment,
-            Position = new CanvasPoint(column * 290, row * 320),
-        };
-    }
-
-    private static Edge Join(string from, string to)
-    {
-        return new Edge(Port(from), Port(to));
-
-        static PortRef Port(string text)
-        {
-            var parts = text.Split('.');
-            return new PortRef(new(parts[0]), parts[1]);
-        }
-    }
-
-    private static NodeGroup Frame(string id, string title, params ReadOnlySpan<string> nodes)
-    {
-        List<Id<Node>> inside = [];
-
-        foreach (var node in nodes)
-        {
-            inside.Add(new(node));
-        }
-
-        return new NodeGroup { Id = new(id), Title = title, Nodes = [.. inside] };
-    }
-
-    private static ListValue List(params ReadOnlySpan<ParameterValue> items) => new([.. items]);
-
-    private static GroupValue Group((string Name, ParameterValue Value) one, (string Name, ParameterValue Value) other)
-        => new([new Field(one.Name, one.Value), new Field(other.Name, other.Value)]);
 }

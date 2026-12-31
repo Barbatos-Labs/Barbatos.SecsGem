@@ -615,7 +615,7 @@ Mỗi giai đoạn kết thúc bằng thứ chạy được và một điểm du
 
 **Giai đoạn 7. Phát hành**
 - Bộ cài, ba kịch bản mẫu có hướng dẫn, tài liệu người dùng song ngữ, skill cho AI agent.
-- *Đạt khi:* cài trên máy sạch và làm theo hướng dẫn được mà không cần hỗ trợ.
+- *Đạt khi:* cài trên máy sạch và làm theo hướng dẫn được mà không cần hỗ trợ. Đang làm, xem mục 5.11.
 
 ### 5.4 Kết quả Giai đoạn 0
 
@@ -857,6 +857,28 @@ sửa ở chương 190.
   sách lỗi riêng.
 - Một test sửa ngẫu nhiên 300 lần cho một khách, và làm y như vậy trên một bản sao không có khách nào. Hai bên phải
   luôn giống nhau. Test này đã tìm ra lỗi khi lưu một ô mà khách để trống.
+
+### 5.11 Kết quả Giai đoạn 7
+
+| Việc | Kết quả |
+| --- | --- |
+| Ba kịch bản mẫu có hướng dẫn | Xong |
+| Bộ cài | Chưa làm |
+| Tài liệu người dùng song ngữ | Chưa làm |
+| Skill cho AI agent | Chưa làm |
+
+**Kịch bản mẫu và hướng dẫn**
+
+- "Lô đầu tiên": chạy, đọc trace, chạy từng bước, làm máy từ chối, hoàn tác, vẽ thêm một alarm, xem như một khách,
+  lưu.
+- "Hai máy, một lô": hai link cùng lúc, alarm giữa chừng, HOST quyết định lô đi tiếp hay dừng.
+- "Khi đường truyền có sự cố": không trả lời (T3), nội dung hỏng (S9F7), đứt cáp giữa lô, và HOST nên làm gì.
+- Hướng dẫn là một thẻ ở cột trái, đi cùng project mẫu. Nó chỉ chỗ và **tự biết khi nào bước đó đã làm xong**. Nó
+  không làm thay và không chặn ai: "Tiếp tục" lúc nào cũng bấm được.
+- Test làm theo từng hướng dẫn, đúng từng chữ, bằng cả hai ngôn ngữ. Chữ in đậm phải là chữ có thật trên cửa sổ. Test
+  này đã tìm ra một chỗ sai: hướng dẫn bảo đặt T3 bằng 3 giây, trong khi Studio đòi T3 phải lớn hơn T6.
+- Hộp hỏi là của Studio, không phải của Windows: đúng ngôn ngữ đang chọn, nút ghi rõ việc sẽ làm. Việc không lấy lại
+  được có nút đỏ và không bao giờ là nút mặc định.
 
 ---
 

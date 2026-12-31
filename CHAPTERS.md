@@ -218,6 +218,7 @@ was reworded.
 - 193. SecsGemStudio goes into one file, and runs without its window
 - 194. SecsGemStudio shows customers, packages and real machines
 - 195. A link that closes under a handler is no error of the handler
+- 196. SecsGemStudio teaches itself, with three samples and a guide for each
 
 ## 0. The repository and its build
 
@@ -6942,7 +6943,7 @@ What goes wrong on purpose is seen on the floor. Before, a test of T3 was a pict
 
 ## 195. A link that closes under a handler is no error of the handler
 
-fix - its hash is added by the next chapter
+fix - `ff7fb5c`
 
 SecsGemStudio's own check failed now and then: its log had an error, and nothing was wrong. One of its samples cuts
 the cable while a lot is worked on. The host had just taken an S6F11 and wanted to answer it, and the log said that
@@ -6959,3 +6960,23 @@ known to whoever asks.
 
 A test of the events of a machine failed once on the way, and it was the test. It listened while the event of the
 control state was still coming. With that event made late in a copy, the old test fails and the new one does not.
+
+## 196. SecsGemStudio teaches itself, with three samples and a guide for each
+
+feat - its hash is added by the next chapter
+
+Whoever opened Studio saw one sample and had to know what to do with it. Now there are three. A lot on one machine,
+a lot through two of them with an alarm in the middle, and what happens when the line fails: nothing answers, a
+message is spoiled, the cable is cut. A guide goes with each. It says what to do, shows where, and notices by itself
+that it was done, from the project, the run and what is selected. It never does the work and never holds anybody up.
+
+A guide is wrong as soon as the window changes, and nobody notices. So the tests do what each one says, word for word
+and in both languages, and a word in bold has to be a word of the window. The first time they did, the guide asked for
+a T3 of 3 seconds, which Studio refuses because T6 is longer.
+
+The owner found the questions of Studio ugly, and they were: message boxes of Windows, with buttons in the language of
+Windows. They are Studio's own now. A button says what it does, the red one is never what Enter gives, and Esc changes
+nothing. A sample that nobody has changed no longer asks to be saved.
+
+22 rules were broken in a copy. A test noticed 17, and 5 have stricter tests now. The window was tried at 1440 and at
+1024 points. The check of Studio runs all three samples.

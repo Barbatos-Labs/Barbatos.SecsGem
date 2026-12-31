@@ -54,6 +54,16 @@ public interface IStudioDialogs
     void Tell(string message);
 }
 
+/// <summary>What Studio is, and where it says more about itself than its window does.</summary>
+public interface IStudioHelp
+{
+    /// <summary>Gets the version, as somebody would report it.</summary>
+    string Version { get; }
+
+    /// <summary>Opens the folder in which Studio writes what went wrong.</summary>
+    void ShowLogs();
+}
+
 /// <summary>What Studio remembers from one time to the next.</summary>
 public interface IStudioSettings
 {

@@ -5,6 +5,7 @@
 
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Validation;
+using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Presentation.Running;
 using Barbatos.SecsGemStudio.Presentation.Samples;
 using Barbatos.SecsGemStudio.Simulation;
@@ -36,6 +37,55 @@ public sealed class SampleTests
             Assert.Equal(["S1F18", "S2F34", "S2F36", "S2F38", "S2F42", "S6F11", "S6F11"], Said(fromHost: false).Where(name => !name.StartsWith("S1F1", StringComparison.Ordinal) || name == "S1F18"));
 
             IEnumerable<string> Said(bool fromHost) => desk.Trace.Rows.Where(row => row.Kind == TraceKind.Message && row.IsFromHost == fromHost).Select(row => row.Name);
+        },
+        culture);
+
+    /// <summary>A lot through two machines. The alarm is what the second one waits with, so without the answer to it nothing ends.</summary>
+    [Theory(Timeout = 30_000)]
+    [MemberData(nameof(Cultures))]
+    public Task TheLotGoesThroughBothMachines(string culture) => Desk.EmptyAsync(
+        async desk =>
+        {
+            desk.Session.New(TwoMachinesSample.Make(desk.Texts));
+            await PassAsync(desk, "line");
+
+            string[] said = [.. desk.Trace.Rows.Where(row => row.Name is "S2F41" or "S6F11" or "S5F1" or "S1F3").Select(row => $"{row.Name} {row.From}")];
+            Assert.Equal(["S2F41 MES", "S6F11 DEPO-01", "S2F41 MES", "S5F1 ETCH-01", "S5F1 ETCH-01", "S2F41 MES", "S6F11 ETCH-01", "S1F3 MES"], said);
+        },
+        culture);
+
+    /// <summary>Its comment says so, and whoever tries it has to see that.</summary>
+    [Fact(Timeout = 30_000)]
+    public Task TheLotDoesNotEndWithoutTheAnswerToTheAlarm() => Desk.EmptyAsync(async desk =>
+    {
+        desk.Session.New(TwoMachinesSample.Make(desk.Texts));
+        desk.Project.Apply("edit.disable", new ChangeNode(desk.Scenario.Id, desk.Scenario.Nodes.Single(node => node.Id.Value == "resume") with { IsDisabled = true }));
+
+        desk.Run.StartCommand.Execute(null);
+        await desk.FinishAsync();
+
+        Assert.False(desk.Run.HasPassed);
+        Assert.EndsWith("was not done within 60 seconds", desk.Trace.Rows[^1].Text, StringComparison.Ordinal);
+    });
+
+    /// <summary>Each of them passes, because the host does what is right for that trouble.</summary>
+    [Theory(Timeout = 30_000)]
+    [InlineData("1-no-answer", "en-US", "S1F13 S1F17 S2F41 S1F3")]
+    [InlineData("1-no-answer", "vi-VN", "S1F13 S1F17 S2F41 S1F3")]
+    [InlineData("2-spoiled", "en-US", "S1F13 S1F17 S2F41 S2F41")]
+    [InlineData("2-spoiled", "vi-VN", "S1F13 S1F17 S2F41 S2F41")]
+    [InlineData("3-cut", "en-US", "S1F13 S1F17 S2F41 S1F13 S1F3")]
+    [InlineData("3-cut", "vi-VN", "S1F13 S1F17 S2F41 S1F13 S1F3")]
+    public Task TheHostDoesWhatIsRightForEachTrouble(string scenario, string culture, string asked) => Desk.EmptyAsync(
+        async desk =>
+        {
+            desk.Session.New(TroubleSample.Make(desk.Texts));
+            desk.Selection.Select(new SelectedScenario(new(scenario)));
+            await PassAsync(desk, scenario);
+
+            var said = desk.Trace.Rows.Where(row => row.Kind == TraceKind.Message && row.IsFromHost == true && row.Name is "S1F13" or "S1F17" or "S2F41" or "S1F3");
+            Assert.Equal(asked, string.Join(' ', said.Where(row => row.IsFromHost == true).Select(row => row.Name)));
+            Assert.Single(desk.Trace.Rows, row => row.Kind == TraceKind.Fault);
         },
         culture);
 
@@ -94,4 +144,16 @@ public sealed class SampleTests
         await desk.FinishAsync();
         Assert.Equal(128, desk.Floor.MostPackets);
     });
+
+    private static async Task PassAsync(Desk desk, string scenario)
+    {
+        await Desk.UntilAsync(() => desk.Project.State is not null && desk.Graph.Scenario?.Id.Value == scenario);
+        Assert.Empty(desk.Project.State!.Issues);
+
+        desk.Run.StartCommand.Execute(null);
+        Assert.True(desk.Run.IsRunning, desk.Notice.Text);
+        await desk.FinishAsync();
+
+        Assert.True(desk.Run.HasPassed, string.Join('\n', desk.Trace.Rows.Select(row => $"{row.Time} {row.From} {row.Name} {row.Text}")));
+    }
 }

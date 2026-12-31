@@ -1,0 +1,125 @@
+{
+  "version": "2.0",
+  "guide": {
+    "place": "{step}/{steps}",
+    "show": "Chỉ cho tôi",
+    "back": "Quay lại",
+    "next": "Tiếp tục",
+    "finish": "Kết thúc",
+    "done": "Đã xong",
+    "to-do": "Tới lượt bạn",
+    "close": "Cất hướng dẫn. Muốn xem lại thì bấm “?” ở góc trên bên phải.",
+    "return": "Hiện lại hướng dẫn",
+    "lot-start": {
+      "title": "Lô đầu tiên",
+      "about": "HOST cho máy khắc chạy một lô rồi chờ tới khi xong. Nên bắt đầu từ đây.",
+      "look": {
+        "title": "Cửa sổ có những gì?",
+        "text": "Phía trên là mặt bằng nhà máy nhìn từ trên xuống: MES là HOST, ETCH-01 là máy khắc. Bên dưới là kịch bản, đọc từ trái sang phải. Chọn thứ gì thì chi tiết của nó hiện ở cột phải, còn mọi việc xảy ra được ghi lại ở dưới cùng.\n\nKhông có gì ở đây được gửi ra khỏi máy tính này."
+      },
+      "run": {
+        "title": "Chạy thử",
+        "text": "Bấm **Chạy** ở phía trên, hoặc F5. Bản tin chạy dọc theo dây cáp, bước nào đang làm việc thì sáng lên. Sau vài giây, thanh phía trên báo **Đạt**."
+      },
+      "read": {
+        "title": "Đọc một bản tin",
+        "text": "Mỗi bản tin có một dòng ở trang **Trace** phía dưới. Bấm vào một dòng S6F11: nội dung bằng SML hiện bên cạnh, còn trên bản vẽ là bước đã gửi nó."
+      },
+      "single": {
+        "title": "Đi từng bước",
+        "text": "Bấm F10 vài lần. Mỗi lần chỉ chạy đúng một bước rồi đồng hồ dừng lại, nên không có timer nào hết giờ trong lúc bạn đang đọc. Bấm F6 thì phần còn lại tự chạy tiếp."
+      },
+      "refuse": {
+        "title": "Cho máy từ chối lệnh",
+        "text": "Bấm **Chỉ cho tôi**. Bước **Khi nhận lệnh từ xa** là việc máy làm khi nhận START. Ở cột phải, sửa **HCACK** từ 4 thành 2 rồi chạy lại.\n\nLần này kịch bản không đạt, và dòng cuối của trace cho biết lý do."
+      },
+      "undo": {
+        "title": "Hoàn tác",
+        "text": "Bấm Ctrl+Z cho tới khi **HCACK** trở lại 4, rồi chạy lại lần nữa. Mọi thay đổi trong project đều hoàn tác được, kể cả thay đổi do AI agent làm."
+      },
+      "draw": {
+        "title": "Tự vẽ một bước",
+        "text": "Bấm **Chỉ cho tôi**. Kéo dây từ cổng **Tiếp** của bước này ra chỗ trống rồi chọn **Báo alarm**. Ở cột phải, chọn alarm 9000. Sau đó kéo dây từ cổng **Tiếp** của bước mới tới bước **Chờ một lúc** ngay phía sau, rồi chạy.\n\nMáy sẽ báo alarm, và HOST gửi lệnh STOP."
+      },
+      "customer": {
+        "title": "Xem theo từng khách hàng",
+        "text": "Ở góc trên bên phải, chọn **Khách hàng B** thay cho **Chung cho mọi khách**, rồi chạy lại. Vẫn là kịch bản đó, nhưng START nay có tên PP-START, còn ProcessStart có CEID 30021.\n\nNhững chỗ khác nhau được liệt kê ở trang **Khách hàng**."
+      },
+      "save": {
+        "title": "Lưu lại",
+        "text": "Bấm Ctrl+S rồi chọn một thư mục. Mỗi máy, kịch bản và khách hàng là một tệp riêng, nên dùng Git sẽ thấy rõ ai đã sửa gì.\n\nMẫu tiếp theo nằm trong nút **?** ở góc trên bên phải."
+      }
+    },
+    "two-machines": {
+      "title": "Hai máy, một lô",
+      "about": "Hai link cùng lúc, một alarm xảy ra giữa chừng, và HOST phải xử lý alarm đó.",
+      "look": {
+        "title": "Hai đường truyền",
+        "text": "MES có một link tới mỗi máy, DEPO-01 và ETCH-01. Kịch bản bắt đầu bằng **Chia nhánh song song**, nên hai link được chuẩn bị cùng lúc. **Chờ các nhánh** chỉ đi tiếp khi cả hai đã sẵn sàng."
+      },
+      "run": {
+        "title": "Chạy thử",
+        "text": "Bấm **Chạy**, hoặc F5. Lô vào máy thứ nhất rồi sang máy thứ hai. Tại đó ETCH-01 chuyển sang đỏ một lúc vì áp suất quá cao."
+      },
+      "alarm": {
+        "title": "Tìm alarm",
+        "text": "Ở trang **Trace**, bấm vào một dòng S5F1. Một alarm có hai dòng như vậy. Phân biệt bằng phần tử đầu tiên, ALCD: bằng 0 nghĩa là alarm đã hết."
+      },
+      "answer": {
+        "title": "Ai xử lý alarm?",
+        "text": "Bấm **Chỉ cho tôi**. **Khi có alarm** tự bắt đầu mỗi khi alarm này tới, song song với những việc khác. Khi alarm đã hết, nhánh này gửi RESUME, và lúc đó máy mới chạy tiếp."
+      },
+      "silent": {
+        "title": "Nếu không ai xử lý?",
+        "text": "Bấm **Chỉ cho tôi** rồi đánh dấu **Bỏ qua bước này** ở cột phải. Sau đó chọn tốc độ 20× ở phía trên và chạy.\n\nMáy chờ RESUME, HOST chờ lô xong, và sau 60 giây kịch bản không đạt."
+      },
+      "lot": {
+        "title": "Đổi mã lô",
+        "text": "Hoàn tác thay đổi vừa rồi bằng Ctrl+Z, rồi bấm **Chỉ cho tôi**. Ở mục **Biến của kịch bản** bên phải, đổi LOT-001 thành tên khác rồi chạy. Cả hai máy đều nhận mã mới, vì mã lô chỉ khai báo ở một chỗ."
+      },
+      "next": {
+        "title": "Thêm máy của bạn",
+        "text": "Ở trang **Project**, bấm **Thêm máy**. Máy mới hiện ngay trên mặt bằng, có sẵn link tới MES. Biến, event, alarm và lệnh của máy khai báo ở trang **Máy**, còn kịch bản thì ghép từ trang **Các bước**."
+      }
+    },
+    "trouble": {
+      "title": "Khi đường truyền có sự cố",
+      "about": "Không có trả lời, bản tin bị hỏng, đứt cáp, và HOST nên làm gì trong từng trường hợp.",
+      "look": {
+        "title": "Bốn kịch bản",
+        "text": "Ở cột trái, mục **Kịch bản** có ba loại sự cố. Kịch bản thứ tư chuẩn bị đường truyền, và ba kịch bản kia đều bắt đầu bằng nó. Bấm vào kịch bản nào thì xem kịch bản đó."
+      },
+      "no-answer": {
+        "title": "Không có trả lời",
+        "text": "Bấm **Chỉ cho tôi**, rồi **Chạy**. Máy nhận START và bắt đầu chạy, nhưng bản tin trả lời bị mất. HOST chờ 10 giây, tức là T3 ở đây. Sau đó HOST hỏi máy đang làm gì rồi mới tính chuyện gửi lại START, vì START thứ hai có thể làm máy chạy thêm một lô."
+      },
+      "fault": {
+        "title": "Lỗi do kịch bản gây ra",
+        "text": "Ở trang **Trace**, bấm vào dòng ghi “**không được gửi: lỗi do kịch bản gây ra**”. Lỗi nào do kịch bản cố ý gây ra cũng có một dòng như vậy, để không ai nhầm với lỗi của phần mềm."
+      },
+      "spoiled": {
+        "title": "Bản tin không đọc được",
+        "text": "Bấm **Chỉ cho tôi**, rồi **Chạy**. START tới nơi nhưng nội dung bị hỏng, và máy trả lời S9F7. Máy chưa làm gì cả, nên lần này HOST được phép gửi lại đúng lệnh đó ngay."
+      },
+      "cut": {
+        "title": "Đứt cáp",
+        "text": "Bấm **Chỉ cho tôi**, rồi **Chạy**. Máy vẫn tự chạy tiếp, nhưng ProcessEnd không tới được ai. Sau khi kết nối lại, HOST phải hỏi máy. Nếu cứ chờ event đó thì sẽ chờ mãi."
+      },
+      "timer": {
+        "title": "Sửa timer",
+        "text": "Bấm **Chỉ cho tôi**: đây là link. Ở cột phải, sửa T3 từ 10 thành 6. Sau đó bấm vào kịch bản đầu tiên ở cột trái rồi chạy. HOST sẽ hết giờ chờ sớm hơn.\n\nTrong nhà máy, T3 thường là 45 giây. Máy nào trả lời lâu hơn thế thì HOST xem như không trả lời."
+      },
+      "own": {
+        "title": "Trong kịch bản của bạn",
+        "text": "Bấm **Chỉ cho tôi**. Nhóm **Gây lỗi** có đủ các sự cố có thể xảy ra trên đường truyền. Đặt một bước lỗi trước bản tin cần gây lỗi, trong bất kỳ kịch bản nào."
+      }
+    }
+  },
+  "help": {
+    "button": "?",
+    "title": "Trợ giúp",
+    "samples": "Kịch bản mẫu có hướng dẫn",
+    "logs": "Mở thư mục nhật ký",
+    "version": "Phiên bản {version}"
+  }
+}

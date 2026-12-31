@@ -122,6 +122,16 @@ public sealed partial class TextTests
         Assert.Empty(asked.Where(use => !known.ContainsKey(use.Key.ToLowerInvariant())).Select(use => $"{use.File}: {use.Key}").Distinct());
     }
 
+    /// <summary>What Windows asks with has buttons in the language of Windows, whatever the one of Studio is.</summary>
+    [Fact]
+    public void NothingIsAskedInTheLanguageOfWindows()
+    {
+        var files = Directory.EnumerateFiles(Path.Combine(Folder(), "src", "App"), "*.cs", SearchOption.AllDirectories).ToList();
+
+        Assert.Contains(files, file => Path.GetFileName(file) == "StudioDialogs.cs");
+        Assert.Empty(files.Where(file => File.ReadAllText(file).Contains("MessageBox", StringComparison.Ordinal)).Select(Path.GetFileName));
+    }
+
     [Theory(Timeout = 15_000)]
     [InlineData("vi-VN", "GEM Host has no event 7.")]
     [InlineData("en-US", "GEM Host has no event 7.")]
@@ -166,7 +176,7 @@ public sealed partial class TextTests
     private static void Has(Desk desk, string key) => Assert.True(desk.Texts.Find(key) is not null, key);
 
     /// <summary>Reads the files as they are in the assembly, with the keys as somebody asks for them.</summary>
-    private static Dictionary<string, string> Read(string culture)
+    internal static Dictionary<string, string> Read(string culture)
     {
         var assembly = typeof(PresentationServiceCollectionExtensions).Assembly;
         var texts = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -216,6 +226,6 @@ public sealed partial class TextTests
     private static partial Regex Brace();
 
     // A key of ours begins with one of the names below, which no other text in the code does.
-    [GeneratedRegex(@"[""'](?<!\$[""'])((?:shell|run|dialog|project|sample|edit|messages|machine|link|graph|palette|inspector|trace|column|issues)\.[a-z0-9]+(?:-[a-z0-9]+)*)[""']")]
+    [GeneratedRegex(@"[""'](?<!\$[""'])((?:shell|run|dialog|project|sample|edit|messages|machine|link|graph|palette|inspector|trace|column|issues|guide|help)\.[a-z0-9]+(?:-[a-z0-9]+)*)[""']")]
     private static partial Regex Key();
 }
