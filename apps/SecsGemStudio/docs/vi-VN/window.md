@@ -32,6 +32,8 @@ Menu **Xem** còn có ba bố cục làm sẵn. **Vẽ kịch bản** dành gầ
 bằng thật lớn, trace nằm ngay dưới. **Gỡ lỗi** đặt trace ngay cạnh bản vẽ. Đã có bố cục vừa ý thì chọn **Lưu bố
 cục này…** và đặt tên cho nó, từ đó nó nằm trong cùng menu.
 
+![Bố cục Theo dõi sản xuất: mặt bằng lớn, trace ở dưới, các danh sách bên trái chỉ còn tên](layout.png)
+
 Đóng Studio rồi mở lại, mọi panel vẫn ở chỗ bạn đã đặt. Bố cục là của riêng bạn trên máy này chứ không nằm trong
 project, nên người khác mở cùng project thì thấy bố cục của họ. Ctrl+K cũng tìm được mọi panel và mọi bố cục.
 

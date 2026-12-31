@@ -245,6 +245,7 @@ was reworded.
 - 220. A lot in SecsGemStudio is drawn by dragging alone, which ends phase 9
 - 221. A test of the data sets waits for what is said after the answer
 - 222. The panels of SecsGemStudio are where somebody wants them
+- 223. The manual of SecsGemStudio shows panels that were moved, which ends phase 10
 
 ## 0. The repository and its build
 
@@ -7599,7 +7600,7 @@ none of the new.
 
 ## 222. The panels of SecsGemStudio are where somebody wants them
 
-feat - its hash is added by the next chapter
+feat - `d761d4f`
 
 The window was a fixed grid: nothing in it could be moved, and nothing closed. Now each of its twelve panels has a
 name to take it by. It goes beside another, shares a place with it, or gets a window of its own for a second
@@ -7635,3 +7636,15 @@ do not know where their lines end.
 
 Seen under Wine: every kind of drop, the menus, a layout kept under a name, a run started from the
 trace's own window, and Studio opened again with that window.
+
+## 223. The manual of SecsGemStudio shows panels that were moved, which ends phase 10
+
+docs - its hash is added by the next chapter
+
+The pictures of the manual are new, taken on Windows by the run of CI for the chapter before: all of them have the
+heads of the panels and the menu **View**. One was added, the layout **Watch production** with the lists on the left
+tucked away.
+
+Phase 10 was to be done when Studio is closed and opened again with the same layout. On Windows the self-check
+does the same with each of the three layouts and with a panel in a window of its own, in both languages, and every
+line of the drawing knows where it ends.

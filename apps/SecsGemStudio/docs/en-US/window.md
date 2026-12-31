@@ -32,6 +32,8 @@ The menu **View** also has three layouts that are ready. **Draw scenarios** give
 **Watch production** has a large floor, with the trace right below it. **Find a fault** has the trace right beside
 the drawing. When one suits you, **Keep this layout…** and give it a name, and it is in the same menu from then on.
 
+![Watch production: a large floor, the trace below it, and the lists on the left with only their names](layout.png)
+
 Close Studio and open it again, and every panel is where you put it. A layout is yours on this computer and no part
 of the project: whoever else opens the project sees their own. Ctrl+K finds every panel and every layout as well.
 

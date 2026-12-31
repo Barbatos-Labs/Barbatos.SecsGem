@@ -155,4 +155,5 @@ they delivered. What a version brings to somebody who uses it is in [`CHANGELOG.
 | 220 | **A lot in SecsGemStudio is drawn by dragging alone.** A test goes from an empty project to a lot that passes, in both languages. A link can be dragged, an event takes the reports that are about it, and phase 9 is done. | Done |
 | 221 | **A test of the data sets waits for what is said after the answer.** The event that a data set is done with comes after the answer, on purpose, and three tests looked before it. CI of `main` had failed by it once. | Done |
 | 222 | **The panels of SecsGemStudio are where somebody wants them.** Moved, closed, tucked away or in a window of their own, three layouts that are ready and those that somebody keeps, and all of it is there the next time. | Done |
+| 223 | **The manual of SecsGemStudio shows panels that were moved.** Its pictures are new, one has a layout with the lists tucked away, and phase 10 is done. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
