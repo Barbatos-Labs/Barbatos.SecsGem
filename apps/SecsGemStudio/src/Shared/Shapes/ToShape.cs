@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
 
@@ -109,6 +110,60 @@ internal static class ToShape
         IsDisabled = node.IsDisabled ? true : null,
         Comment = OrNothing(node.Comment),
     };
+
+    public static CustomerFile Of(CustomerProfile customer) => new()
+    {
+        Name = customer.Name,
+        Endpoints = OrNothing(customer.Endpoints.ToDictionary(change => change.Endpoint.Value, change => new EndpointOverrideFile
+        {
+            Drive = change.Drive,
+            Model = change.Model,
+            Revision = change.Revision,
+            Variables = Of(change.Numbers.Variables),
+            Constants = Of(change.Numbers.Constants),
+            Events = Of(change.Numbers.Events),
+            Reports = Of(change.Numbers.Reports),
+            Alarms = Of(change.Numbers.Alarms),
+            Commands = Of(change.Numbers.Commands),
+        })),
+        Links = OrNothing(customer.Links.ToDictionary(change => change.Link.Value, change => new LinkOverrideFile
+        {
+            HostMode = change.HostMode,
+            EquipmentMode = change.EquipmentMode,
+            HostDeviceId = change.HostDeviceId,
+            EquipmentDeviceId = change.EquipmentDeviceId,
+            Tcp = change.Transport is TcpTransport tcp ? new TcpFile { Address = tcp.Address, Port = tcp.Port } : null,
+            IsInMemory = change.Transport is InMemoryTransport ? true : null,
+            Timers = (change.T3 ?? change.T5 ?? change.T6 ?? change.T7 ?? change.T8 ?? change.LinkTest) is null ? null : new TimersFile
+            {
+                T3 = Seconds(change.T3),
+                T5 = Seconds(change.T5),
+                T6 = Seconds(change.T6),
+                T7 = Seconds(change.T7),
+                T8 = Seconds(change.T8),
+                LinkTest = Seconds(change.LinkTest),
+            },
+            DelaySeconds = Seconds(change.Delay),
+        })),
+        Scenarios = OrNothing(customer.Nodes.GroupBy(change => change.Scenario).ToDictionary(scenario => scenario.Key.Value, scenario => scenario.ToDictionary(
+            change => change.Node.Value,
+            change => new NodeOverrideFile
+            {
+                IsDisabled = change.IsDisabled,
+                Parameters = OrNothing(change.Fields.Where(field => field.Value is not null).ToDictionary(field => field.Name, field => field.Value!)),
+                Emptied = change.Fields.Where(field => field.Value is null).Select(field => field.Name).ToArray() is { Length: > 0 } emptied ? emptied : null,
+            }))),
+    };
+
+    private static Dictionary<T, T>? Of<T>(ValueList<Renamed<T>> changes)
+        where T : IComparable<T>, IEquatable<T>
+        => OrNothing(changes.ToDictionary(change => change.From, change => change.To));
+
+    private static Dictionary<TKey, TValue>? OrNothing<TKey, TValue>(Dictionary<TKey, TValue> items)
+        where TKey : notnull
+        => items.Count == 0 ? null : items;
+
+    private static decimal? Seconds(TimeSpan? time) => time is { } given ? Seconds(given) : null;
 
     private static decimal Seconds(TimeSpan time) => (decimal)time.Ticks / TimeSpan.TicksPerSecond;
 

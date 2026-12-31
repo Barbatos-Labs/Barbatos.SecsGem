@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Editing;
@@ -57,6 +58,7 @@ internal sealed class ProjectReader(IReadOnlyDictionary<string, byte[]> files)
         });
 
         var scenarios = new List<Scenario>();
+        var customers = new List<CustomerProfile>();
         var messages = new List<MessageTemplate>();
 
         foreach (var path in files.Keys.Order(StringComparer.Ordinal))
@@ -72,6 +74,15 @@ internal sealed class ProjectReader(IReadOnlyDictionary<string, byte[]> files)
                         scenarios.Add(FromShape.Scenario(id, file, layout.Scenarios.GetValueOrDefault(id.Value) ?? []));
                     }
                 }
+                else if (path.StartsWith($"{ProjectFiles.CustomerFolder}/", StringComparison.Ordinal))
+                {
+                    var id = FromFileName<CustomerProfile>(path);
+
+                    if (Parse<CustomerFile>(path) is { } file)
+                    {
+                        customers.Add(FromShape.Customer(id, file));
+                    }
+                }
                 else if (path.StartsWith($"{ProjectFiles.MessageFolder}/", StringComparison.Ordinal))
                 {
                     messages.Add(new MessageTemplate { Id = FromFileName<MessageTemplate>(path), Sml = ReadText(path) });
@@ -81,7 +92,7 @@ internal sealed class ProjectReader(IReadOnlyDictionary<string, byte[]> files)
 
         return _problems.Count > 0 || project is null
             ? throw new ProjectFormatException(_problems.ToValueList())
-            : project with { Scenarios = scenarios.ToValueList(), Messages = messages.ToValueList() };
+            : project with { Scenarios = scenarios.ToValueList(), Messages = messages.ToValueList(), Customers = customers.ToValueList() };
     }
 
     private static ProjectFormatException Problem(string path, string message) => new([new FileProblem(path, message)]);

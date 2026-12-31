@@ -5,6 +5,7 @@
 
 using System.Globalization;
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
 
@@ -127,6 +128,57 @@ internal static class FromShape
         Position = layout.GetValueOrDefault(file.Id) is { } point ? new CanvasPoint(point.X, point.Y) : default,
     };
 
+    public static CustomerProfile Customer(Id<CustomerProfile> id, CustomerFile file) => new()
+    {
+        Id = id,
+        Name = Name(file.Name),
+        Endpoints = Map(file.Endpoints, (endpoint, change) => new EndpointOverride
+        {
+            Endpoint = Id<Endpoint>(endpoint),
+            Drive = change.Drive,
+            Model = change.Model,
+            Revision = change.Revision,
+            Numbers = new Renumbering
+            {
+                Variables = Renamed(change.Variables),
+                Constants = Renamed(change.Constants),
+                Events = Renamed(change.Events),
+                Reports = Renamed(change.Reports),
+                Alarms = Renamed(change.Alarms),
+                Commands = Renamed(change.Commands),
+            },
+        }),
+        Links = Map(file.Links, (link, change) => new LinkOverride
+        {
+            Link = Id<Link>(link),
+            HostMode = change.HostMode,
+            EquipmentMode = change.EquipmentMode,
+            HostDeviceId = change.HostDeviceId,
+            EquipmentDeviceId = change.EquipmentDeviceId,
+            Transport = (change.Tcp, change.IsInMemory) switch
+            {
+                ({ } tcp, null or false) => new TcpTransport { Address = tcp.Address, Port = tcp.Port },
+                (null, true) => new InMemoryTransport(),
+                (null, null) => null,
+                _ => throw new FormatException($"The link '{link}' is a TCP connection or a cable in memory, and not both or neither."),
+            },
+            T3 = Time(change.Timers?.T3),
+            T5 = Time(change.Timers?.T5),
+            T6 = Time(change.Timers?.T6),
+            T7 = Time(change.Timers?.T7),
+            T8 = Time(change.Timers?.T8),
+            LinkTest = Time(change.Timers?.LinkTest),
+            Delay = Time(change.DelaySeconds),
+        }),
+        Nodes = Map(file.Scenarios, (scenario, nodes) => (Id: Id<Scenario>(scenario), Nodes: nodes)).SelectMany(scenario => Map(scenario.Nodes, (node, change) => new NodeOverride
+        {
+            Scenario = scenario.Id,
+            Node = Id<Node>(node),
+            IsDisabled = change.IsDisabled,
+            Fields = [.. (change.Parameters ?? []).Select(field => new FieldOverride(field.Key, field.Value)), .. (change.Emptied ?? []).Select(name => new FieldOverride(name, null))],
+        })).ToValueList(),
+    };
+
     public static PortRef Port(string text)
     {
         var dot = text.IndexOf('.', StringComparison.Ordinal);
@@ -141,6 +193,15 @@ internal static class FromShape
 
     public static string Name(string text)
         => SimulationProject.IsName(text) ? text : throw new FormatException($"'{text}' is not a name: 1 to 120 letters in one line.");
+
+    private static ValueList<Renamed<T>> Renamed<T>(Dictionary<T, T>? changes)
+        where T : IComparable<T>, IEquatable<T>
+        => (changes ?? []).Select(change => new Renamed<T>(change.Key, change.Value ?? throw new FormatException($"There is no name for '{change.Key}'."))).ToValueList();
+
+    private static ValueList<TResult> Map<T, TResult>(Dictionary<string, T>? items, Func<string, T, TResult> read)
+        => (items ?? []).Select(item => item.Value is null ? throw new FormatException($"There is nothing about '{item.Key}'.") : read(item.Key, item.Value)).ToValueList();
+
+    private static TimeSpan? Time(decimal? seconds) => seconds is null ? null : Seconds(seconds, default);
 
     private static TimeSpan Seconds(decimal? seconds, TimeSpan otherwise)
     {

@@ -5,6 +5,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Simulation;
@@ -39,6 +40,7 @@ public interface IRunControl
     /// <param name="scenario">The scenario.</param>
     /// <param name="speed">How many simulated seconds one real second is.</param>
     /// <param name="isPaused">Whether it stops before its first node.</param>
+    /// <param name="customer">Whose it is, or nothing for what all have.</param>
     /// <returns>The run, or why there is none: errors in what it would run, or another that goes on.</returns>
-    RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false);
+    RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false, Id<CustomerProfile>? customer = null);
 }

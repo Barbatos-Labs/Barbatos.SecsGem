@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
@@ -41,12 +42,17 @@ internal static class ProjectEditor
             : WithEnds(project, change.Link, () => project with { Links = project.Links.Map(link => link.Id == change.Link.Id ? change.Link : link) }),
         RemoveLink remove => project.FindLink(remove.Link) is null
             ? NotFound("link", remove.Link.Value)
-            : project with { Links = project.Links.RemoveAll(link => link.Id == remove.Link) },
+            : project with
+            {
+                Links = project.Links.RemoveAll(link => link.Id == remove.Link),
+                Customers = project.Customers.Map(customer => customer with { Links = customer.Links.RemoveAll(change => change.Link == remove.Link) }),
+            },
 
         AddScenario add => AddScenario(project, add),
         RemoveScenario remove => InScenario(project, remove.Scenario, _ => project with
         {
             Scenarios = project.Scenarios.RemoveAll(scenario => scenario.Id == remove.Scenario),
+            Customers = project.Customers.Map(customer => customer with { Nodes = customer.Nodes.RemoveAll(change => change.Scenario == remove.Scenario) }),
         }),
         RenameScenario rename => Change(project, rename.Scenario, scenario => SimulationProject.IsName(rename.Name)
             ? scenario with { Name = rename.Name }
@@ -56,9 +62,15 @@ internal static class ProjectEditor
         AddNode add => Change(project, add.Scenario, scenario => AddNode(project, scenario, add.Node, catalog)),
         ChangeNode change => Change(project, change.Scenario, scenario => ChangeNode(project, scenario, change.Node, catalog)),
         MoveNodes move => Change(project, move.Scenario, scenario => MoveNodes(scenario, move.Moves)),
-        RemoveNodes remove => Change(project, remove.Scenario, scenario => Missing(scenario, remove.Nodes) is { } missing
+        RemoveNodes remove => InScenario(project, remove.Scenario, scenario => Missing(scenario, remove.Nodes) is { } missing
             ? missing
-            : scenario.RemoveNodes(remove.Nodes.ToHashSet())),
+            : project.ReplaceScenario(scenario.RemoveNodes(remove.Nodes.ToHashSet())) with
+            {
+                Customers = project.Customers.Map(customer => customer with
+                {
+                    Nodes = customer.Nodes.RemoveAll(change => change.Scenario == remove.Scenario && remove.Nodes.Contains(change.Node)),
+                }),
+            }),
         Connect connect => Change(project, connect.Scenario, scenario => scenario.WhyNotJoin(connect.Edge, catalog) is { } reason
             ? reason
             : scenario with { Edges = scenario.Edges.Add(connect.Edge) }),
@@ -77,6 +89,18 @@ internal static class ProjectEditor
         RemoveMessage remove => project.FindMessage(remove.Message) is null
             ? NotFound("message template", remove.Message.Value)
             : project with { Messages = project.Messages.RemoveAll(message => message.Id == remove.Message) },
+
+        AddCustomer add => Add(project.Customers, add.Customer, customer => customer.Id, "customer", IssueLocation.Project)
+            ?? WithName(add.Customer.Name, () => project with { Customers = project.Customers.Add(add.Customer) }),
+        RenameCustomer rename => project.FindCustomer(rename.Customer) is not { } known
+            ? NotFound("customer", rename.Customer.Value)
+            : WithName(rename.Name, () => project.ReplaceCustomer(known with { Name = rename.Name })),
+        ChangeCustomer change => project.FindCustomer(change.Customer.Id) is null
+            ? NotFound("customer", change.Customer.Id.Value)
+            : WithName(change.Customer.Name, () => project.ReplaceCustomer(change.Customer)),
+        RemoveCustomer remove => project.FindCustomer(remove.Customer) is null
+            ? NotFound("customer", remove.Customer.Value)
+            : project with { Customers = project.Customers.RemoveAll(customer => customer.Id == remove.Customer) },
 
         _ => throw new ArgumentOutOfRangeException(nameof(edit), edit, "Nobody wrote what this change does."),
     };

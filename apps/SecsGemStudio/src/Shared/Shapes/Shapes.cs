@@ -242,6 +242,71 @@ internal sealed record GroupFile
     public string[] Nodes { get; init; } = [];
 }
 
+/// <summary><c>customers/&lt;id&gt;.json</c>: only what is different, by the identifiers that the project has.</summary>
+internal sealed record CustomerFile
+{
+    public required string Name { get; init; }
+
+    public Dictionary<string, EndpointOverrideFile>? Endpoints { get; init; }
+
+    public Dictionary<string, LinkOverrideFile>? Links { get; init; }
+
+    /// <summary>Gets the steps that are different, by scenario and step.</summary>
+    public Dictionary<string, Dictionary<string, NodeOverrideFile>>? Scenarios { get; init; }
+}
+
+/// <summary>Numbers and names from what the project has to what the customer has.</summary>
+internal sealed record EndpointOverrideFile
+{
+    public EndpointDrive? Drive { get; init; }
+
+    public string? Model { get; init; }
+
+    public string? Revision { get; init; }
+
+    public Dictionary<uint, uint>? Variables { get; init; }
+
+    public Dictionary<uint, uint>? Constants { get; init; }
+
+    public Dictionary<uint, uint>? Events { get; init; }
+
+    public Dictionary<uint, uint>? Reports { get; init; }
+
+    public Dictionary<ulong, ulong>? Alarms { get; init; }
+
+    public Dictionary<string, string>? Commands { get; init; }
+}
+
+internal sealed record LinkOverrideFile
+{
+    public ConnectionMode? HostMode { get; init; }
+
+    public ConnectionMode? EquipmentMode { get; init; }
+
+    public ushort? HostDeviceId { get; init; }
+
+    public ushort? EquipmentDeviceId { get; init; }
+
+    public TcpFile? Tcp { get; init; }
+
+    /// <summary>Gets whether it is a cable inside Studio for the customer, where all others have TCP.</summary>
+    public bool? IsInMemory { get; init; }
+
+    public TimersFile? Timers { get; init; }
+
+    public decimal? DelaySeconds { get; init; }
+}
+
+internal sealed record NodeOverrideFile
+{
+    public bool? IsDisabled { get; init; }
+
+    public Dictionary<string, ParameterValue>? Parameters { get; init; }
+
+    /// <summary>Gets the fields that hold something for all others and nothing for the customer.</summary>
+    public string[]? Emptied { get; init; }
+}
+
 /// <summary><c>layout.json</c>: where things are, apart from what they are.</summary>
 /// <remarks>
 /// Somebody who only tidies up changes this file and no other, and two people who did so can take either.

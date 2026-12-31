@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
@@ -71,6 +72,82 @@ public sealed class RandomEditTests
 
         await session.SaveAsync(folder.Path, cancellationToken: token);
         Assert.Equal(files, folder.Files);
+    }
+
+    /// <summary>
+    /// Whoever changes the project of a customer sees the change that they made and no other, wherever each part of it
+    /// went. So the same changes are made to a copy that knows of no customers.
+    /// </summary>
+    [Theory(Timeout = 60_000)]
+    [MemberData(nameof(Seeds))]
+    public async Task WhatIsChangedForACustomerIsWhatTheySee(int seed)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var folder = new TemporaryFolder();
+        await using var studio = new ServiceCollection().AddStudioEditing().AddStudioPersistence().BuildServiceProvider();
+        await using var copy = new ServiceCollection().AddStudioEditing().AddStudioPersistence().BuildServiceProvider();
+        var session = studio.GetRequiredService<IProjectSession>();
+        var plain = copy.GetRequiredService<IProjectSession>();
+        var random = new RandomEdits(seed);
+        var (mine, other) = (new Id<CustomerProfile>("mine"), new Id<CustomerProfile>("other"));
+        session.New(LotStart.Project with { Customers = [new() { Id = mine, Name = "Mine" }, new() { Id = other, Name = "Other" }] });
+        var (made, own) = (0, 0);
+
+        for (var count = 0; count < 300; count++)
+        {
+            var before = session.Current!;
+            var seen = before.For(mine)!.Project;
+            var edits = Enumerable.Range(0, random.Next(1, 3)).Select(_ => random.Edit(seen)).ToValueList();
+            plain.New(seen);
+
+            var expected = copy.GetRequiredService<IProjectCommandBus>().Apply(new EditRequest(edits));
+            var result = studio.GetRequiredService<IProjectCommandBus>().Apply(new EditRequest(edits) { Customer = mine });
+
+            if (result.Outcome == EditOutcome.Refused)
+            {
+                Assert.True(expected.Outcome == EditOutcome.Refused || result.Refusal!.Kind == IssueKinds.NumberTaken, $"{count}: {result.Refusal}");
+                Assert.Same(before, session.Current);
+                continue;
+            }
+
+            var now = session.Current!;
+            var after = now.For(mine)!.Project;
+            AssertSame(expected.Project!, after, $"{count}: {string.Join(", ", edits)}");
+            Assert.Equal(after, result.Project);
+            made += result.Outcome == EditOutcome.Applied ? 1 : 0;
+            own += now.Project.FindCustomer(mine) != before.Project.FindCustomer(mine) ? 1 : 0;
+
+            // Nobody else is asked, and nobody else has anything of their own.
+            Assert.True(now.Project.FindCustomer(other)!.IsEmpty);
+        }
+
+        Assert.True(made > 30 && own > 0, $"{made} changes, {own} of them for the customer");
+        await session.SaveAsync(folder.Path, cancellationToken: token);
+        Assert.Equal(session.Current!.Project, (await studio.GetRequiredService<IProjectStore>().LoadAsync(folder.Path, token)).Project);
+    }
+
+    /// <summary>Compares them part by part, because nobody finds a difference in two whole projects.</summary>
+    private static void AssertSame(SimulationProject expected, SimulationProject actual, string after)
+    {
+        Same(expected.Endpoints, actual.Endpoints);
+        Same(expected.Links, actual.Links);
+
+        foreach (var (one, other) in expected.Scenarios.Zip(actual.Scenarios))
+        {
+            Same(one.Nodes.Map(InOrder), other.Nodes.Map(InOrder));
+            Same(one.Edges, other.Edges);
+        }
+
+        Assert.Equal(Whole(expected), Whole(actual));
+
+        SimulationProject Whole(SimulationProject project)
+            => project with { Id = actual.Id, Scenarios = project.Scenarios.Map(scenario => scenario with { Nodes = scenario.Nodes.Map(InOrder) }) };
+
+        // A field that is the customer's own stands behind the others, and where it stands means nothing.
+        static Node InOrder(Node node) => node with { Parameters = node.Parameters.OrderBy(field => field.Name, StringComparer.Ordinal).ToValueList() };
+
+        void Same<T>(ValueList<T> ones, ValueList<T> others)
+            => Assert.True(ones == others, $"{after}\n{string.Join('\n', ones.Zip(others).Where(pair => !pair.First!.Equals(pair.Second)))}");
     }
 
     private sealed class RandomEdits(int seed)
@@ -153,6 +230,9 @@ public sealed class RandomEditTests
         {
             ParameterKind.Texts => new ListValue(new[] { "a", "b", "c" }.Where(_ => Next(0, 1) == 0).Select(text => new TextValue(text)).ToValueList<ParameterValue>()),
             ParameterKind.Count => Next(0, 5),
+            ParameterKind.Event => Next(101, 103),
+            ParameterKind.Events => new ListValue([Next(101, 103), Next(101, 103)]),
+            ParameterKind.Variables => new ListValue([Next(0, 9), Next(0, 9)]),
             _ => parameter.Default ?? Value(),
         };
 
@@ -185,8 +265,8 @@ public sealed class RandomEditTests
             Placement = new(_random.NextDouble(), Next(-9, 9)),
             Definition = new()
             {
-                Variables = [new() { Id = (uint)Next(0, 2), Name = Name(), Units = Name(), Format = (ItemFormat)Next(0, 12), Value = Value() }],
-                Events = [new() { Id = 101, Name = Name(), Variables = [(uint)Next(0, 2)] }],
+                Variables = [.. Enumerable.Range(0, Next(1, 3)).Select(_ => new VariableDefinition { Id = (uint)Next(0, 9), Name = Name(), Units = Name(), Format = (ItemFormat)Next(0, 12), Value = Value() })],
+                Events = [new() { Id = (uint)Next(101, 103), Name = Name(), Variables = [(uint)Next(0, 9)] }],
                 Alarms = [new() { Id = (ulong)Next(0, 2), Text = Name(), SetEvent = (uint)Next(100, 101) }],
             },
         };

@@ -9,8 +9,9 @@ first.
 and the plan in phases.
 
 Phase 5 is done: there is a window, in English and Vietnamese, where a scenario is drawn, run and read, the
-factory from above with its messages on their way, and a way in for an AI agent. Profiles of customers and links
-to real machines are phase 6. The code under `spikes/` is what phase 0 tried before, and is thrown away when
+factory from above with its messages on their way, and a way in for an AI agent. Phase 6 is customers and links
+to real machines, and has begun: what is different for a customer is in the data, the files and the tools of the
+agent, and not in the window yet. The code under `spikes/` is what phase 0 tried before, and is thrown away when
 nothing needs it any more.
 
 On Windows, with the .NET 10 SDK:
@@ -65,6 +66,9 @@ Which may refer to which is a table in
   protocol in `SecsGem`. A test holds that somebody does the work of every row of `StandardNodes.cs`.
 - **A run has a copy of the project and a clock of its own.** What is changed meanwhile is not in it, and
   every timer of the protocol goes by that clock: paused, step by step, or up to 20 times as fast.
+- **A customer is what is different for them**, in `Domain/Customers`, and no copy. `ProjectState.For(customer)`
+  is an ordinary project with it in place, and everything reads that one. A change with `EditRequest.Customer` is
+  written against it: what can be one customer's own stays with them, and the rest is for all.
 - **What an engine says is a code and its arguments.** The sentence is the window's, in its language.
 - **A text on the screen is a key** in `src/Presentation/Locales`, in both languages. A test finds a key that
   is missing in one of them, or that the code and the XAML ask for and no file has.
@@ -83,6 +87,7 @@ Fab12.sgs/
   project.json             the schema, who is there and what joins them
   equipment/etch-01.json   what a machine has
   scenarios/lot-start.json
+  customers/borealis.json  only what is different for them
   messages/s1f1.sml
   layout.json              where things are, on the floor and on the canvas
 ```
@@ -107,6 +112,8 @@ if (start.Run is { } run)
     var trace = run.Trace.Read();               // every node, frame, state and line, numbered and timed
 }
 ```
+
+`Start(..., customer: new("borealis"))` runs the same scenario as that customer has it.
 
 What does not run says why, in `start.Refusals`: a project with an error in that scenario, a run that is still
 going on, or a link that leads out of Studio, which is phase 6.

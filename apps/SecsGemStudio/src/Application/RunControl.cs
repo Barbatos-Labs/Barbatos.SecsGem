@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Editing;
@@ -24,11 +25,16 @@ internal sealed class RunControl(IProjectSession session, ISimulationEngine engi
     public ISimulationRun? Current => _current;
 
     /// <inheritdoc/>
-    public RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false)
+    public RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false, Id<CustomerProfile>? customer = null)
     {
-        if (session.Current is not { } state)
+        if (session.Current is not { } current)
         {
             return Refuse(IssueKinds.NoProject.At(IssueLocation.Project));
+        }
+
+        if ((customer is { } id ? current.For(id) : current) is not { } state)
+        {
+            return Refuse(IssueKinds.NotFound.At(IssueLocation.Project, ("what", $"customer {customer}")));
         }
 
         // Before the lock, because it can take a while the first time somebody asks.

@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
 
@@ -27,6 +28,55 @@ internal static class LotStart
         Scenarios = [Scene()],
         Messages = [new MessageTemplate { Id = Message, Sml = "AreYouThere: S1F1 W .\n" }],
     };
+
+    /// <summary>Gets one who sends another parameter with the command, and otherwise has it as everybody.</summary>
+    public static CustomerProfile Acme { get; } = new()
+    {
+        Id = new("acme"),
+        Name = "Acme Fab 3",
+        Nodes =
+        [
+            new()
+            {
+                Scenario = Scenario,
+                Node = new("send"),
+                Fields =
+                [
+                    new("parameters", new ListValue(
+                    [
+                        new GroupValue([new("name", "LOTID"), new("value", new VariableValue("lot"))]),
+                        new GroupValue([new("name", "OPERATOR"), new("value", "OP-7")]),
+                    ])),
+                ],
+            },
+        ],
+    };
+
+    /// <summary>Gets one with other numbers, another name for the command and a longer T3.</summary>
+    public static CustomerProfile Borealis { get; } = new()
+    {
+        Id = new("borealis"),
+        Name = "Borealis",
+        Endpoints =
+        [
+            new()
+            {
+                Endpoint = Etcher,
+                Model = "ETCH-3000B",
+                Numbers = new()
+                {
+                    Events = [new(101, 30021)],
+                    Variables = [new(2001, 7001)],
+                    Commands = [new("START", "PP-START")],
+                },
+            },
+        ],
+        Links = [new() { Link = Cable, T3 = TimeSpan.FromSeconds(120) }],
+        Nodes = [new() { Scenario = Scenario, Node = new("warm-up"), IsDisabled = true }],
+    };
+
+    /// <summary>Gets the sample with both customers.</summary>
+    public static SimulationProject ForTwo { get; } = Project with { Customers = [Acme, Borealis] };
 
     /// <summary>Gives the sample with its only scenario changed.</summary>
     public static SimulationProject With(Func<Scenario, Scenario> change)

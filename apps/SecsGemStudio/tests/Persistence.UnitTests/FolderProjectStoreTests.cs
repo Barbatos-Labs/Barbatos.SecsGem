@@ -5,6 +5,7 @@
 
 using System.Text;
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Editing;
@@ -110,6 +111,127 @@ public sealed class FolderProjectStoreTests : IDisposable
             Assert.DoesNotContain('\r', written);
             Assert.EndsWith("\n", written, StringComparison.Ordinal);
         }
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task ACustomerIsAFileOfWhatIsDifferent()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var everything = new CustomerProfile
+        {
+            Id = new("everything"),
+            Name = "Mọi thứ",
+            Endpoints =
+            [
+                new()
+                {
+                    Endpoint = LotStart.Etcher,
+                    Drive = EndpointDrive.External,
+                    Model = string.Empty,
+                    Revision = "9",
+                    Numbers = new()
+                    {
+                        Variables = [new(1, uint.MaxValue)],
+                        Constants = [new(0, 1)],
+                        Events = [new(1, 2), new(2, 1)],
+                        Reports = [new(7, 8)],
+                        Alarms = [new(1, ulong.MaxValue)],
+                        Commands = [new("a", "A")],
+                    },
+                },
+            ],
+            Links =
+            [
+                new()
+                {
+                    Link = LotStart.Cable,
+                    HostMode = ConnectionMode.Passive,
+                    EquipmentMode = ConnectionMode.Active,
+                    HostDeviceId = 0,
+                    EquipmentDeviceId = 1,
+                    Transport = new TcpTransport { Address = "10.0.0.7", Port = 5000 },
+                    T3 = TimeSpan.FromSeconds(1),
+                    T5 = TimeSpan.FromSeconds(2),
+                    T6 = TimeSpan.FromSeconds(3),
+                    T7 = TimeSpan.FromSeconds(4),
+                    T8 = TimeSpan.FromSeconds(5),
+                    LinkTest = TimeSpan.Zero,
+                    Delay = TimeSpan.Zero,
+                },
+                new() { Link = new("other"), Transport = new InMemoryTransport(), LinkTest = TimeSpan.FromSeconds(1) },
+            ],
+            Nodes = [new() { Scenario = new("s"), Node = new("n"), IsDisabled = false, Fields = [new("gone", null), new("list", new ListValue([1])), new("$name", "x")] }],
+        };
+        var project = LotStart.ForTwo with { Customers = LotStart.ForTwo.Customers.Add(everything) };
+
+        var stamp = await _store.SaveAsync(project, _folder.Path, stamp: null, cancellationToken: token);
+        Assert.Equal(project, (await _store.LoadAsync(_folder.Path, token)).Project);
+        Assert.Equal(["customers/acme.json", "customers/borealis.json", "customers/everything.json", .. SampleFiles], _folder.Files);
+
+        // Nothing in it but what is different, so that whoever reads the file sees that at once.
+        Assert.Equal(
+            """
+            {
+              "name": "Borealis",
+              "endpoints": {
+                "etch-01": {
+                  "model": "ETCH-3000B",
+                  "variables": {
+                    "2001": 7001
+                  },
+                  "events": {
+                    "101": 30021
+                  },
+                  "commands": {
+                    "START": "PP-START"
+                  }
+                }
+              },
+              "links": {
+                "mes-etch-01": {
+                  "timers": {
+                    "t3": 120
+                  }
+                }
+              },
+              "scenarios": {
+                "lot-start": {
+                  "warm-up": {
+                    "isDisabled": true
+                  }
+                }
+              }
+            }
+
+            """.ReplaceLineEndings("\n"),
+            await ReadAsync("customers/borealis.json"));
+
+        // One who goes takes their file along.
+        await _store.SaveAsync(project with { Customers = [LotStart.Borealis] }, _folder.Path, stamp, cancellationToken: token);
+        Assert.Equal(["customers/borealis.json", .. SampleFiles], _folder.Files);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("""{ "name": "C", "links": { "a": { "isInMemory": false } } }""")]
+    [InlineData("""{ "name": "C", "links": { "a": { "isInMemory": true, "tcp": { "address": "::1", "port": 1 } } } }""")]
+    [InlineData("""{ "name": "C", "links": { "a": null } }""")]
+    [InlineData("""{ "name": "C", "endpoints": { "a": { "events": { "one": 2 } } } }""")]
+    [InlineData("""{ "name": "C", "endpoints": { "a": { "commands": { "one": null } } } }""")]
+    [InlineData("""{ "name": "C", "scenarios": { "s": { "n": { "parameters": { "a": 1 }, "emptied": ["a"] } } } }""")]
+    [InlineData("""{ "name": "C", "scenarios": { "s": { "n": { "parameters": { "a": null } } } } }""")]
+    [InlineData("""{ "name": "C", "scenarios": { "Not An Id": {} } }""")]
+    [InlineData("""{ "name": "C", "numbers": {} }""")]
+    [InlineData("""{ }""")]
+    public async Task AFileOfACustomerThatMeansNothingIsNamed(string text)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await SaveSampleAsync();
+        Directory.CreateDirectory(_folder["customers"]);
+        await File.WriteAllTextAsync(_folder["customers/c.json"], text, token);
+
+        var error = await Assert.ThrowsAsync<ProjectFormatException>(() => _store.LoadAsync(_folder.Path, token));
+
+        Assert.Equal("customers/c.json", Assert.Single(error.Problems).File);
     }
 
     [Fact(Timeout = 15_000)]

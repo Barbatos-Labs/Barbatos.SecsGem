@@ -58,6 +58,10 @@ public static class IssueKinds
     /// <summary>Two variables of a scenario with one name.</summary>
     public static IssueKind SameVariable { get; } = new("SGS0015", IssueSeverity.Error, "Two variables have the name '{name}'.");
 
+    /// <summary>A change that would give two things of a machine the same number for a customer.</summary>
+    /// <remarks>It keeps the change from being made: nobody could say afterwards which of the two somebody means.</remarks>
+    public static IssueKind NumberTaken { get; } = new("SGS0016", IssueSeverity.Error, "{customer} would have one number or name for two things of {machine}.");
+
     /// <summary>A machine at the ends of more than one link.</summary>
     public static IssueKind ManyLinks { get; } = new("SGS1001", IssueSeverity.Error, "{endpoint} has {count} links. HSMS-SS allows a machine one.");
 
@@ -181,16 +185,21 @@ public static class IssueKinds
     /// <summary>The alarm that means all alarms.</summary>
     public static IssueKind AlarmZero { get; } = new("SGS4004", IssueSeverity.Error, "Alarm 0 stands for all alarms in S5F3, so none may have that number.");
 
+    /// <summary>Something is different for a customer that is not there for anybody.</summary>
+    /// <remarks>No more than a warning: it does nothing, and the scenarios of that customer still run.</remarks>
+    public static IssueKind LostOverride { get; } = new("SGS5001", IssueSeverity.Warning, "Something is different for {customer} about {what} {id}, which the project does not have.");
+
     /// <summary>Gets all of them.</summary>
     public static ValueList<IssueKind> All { get; } =
     [
         Stale, Exists, NotFound, BadName, KindsDiffer, PortTaken, NoSuchPort, JoinedToItself, GoesInACircle, CannotMake, TypeChanged,
-        NothingLeft, NoProject, NoIdentifier, SameVariable,
+        NothingLeft, NoProject, NoIdentifier, SameVariable, NumberTaken,
         ManyLinks, DeviceIdsDiffer, SameMode, BadEnd, BadTimer, BadAddress, ExternalInMemory, BothExternal, BadDeviceId, BadDelay,
         NotDefined, NoTimeout, UnknownType, NoEndpoint, MissingParameter, BadParameter, BadEdge, Unreachable, RunsItself, NoSuchVariable,
         MissingInput, NotInProject, DiffersFromCatalogue, BadSml,
         SpeedWithTcp, OutsideNotAllowed, Failed, NotAsExpected, LeadsNowhere, NoValue, BadValue, LinkDown, Unexpected, StillRunning,
         NeverWaits, CannotAnswer, NotReported,
         DefinedTwice, PartNotDefined, DoesNotFit, AlarmZero,
+        LostOverride,
     ];
 }

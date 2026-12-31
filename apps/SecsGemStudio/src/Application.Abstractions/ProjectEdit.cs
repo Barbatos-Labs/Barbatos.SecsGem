@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
 
 namespace Barbatos.SecsGemStudio.Editing;
@@ -85,3 +86,16 @@ public sealed record PutMessage(MessageTemplate Message) : ProjectEdit;
 
 /// <summary>Takes a message away.</summary>
 public sealed record RemoveMessage(Id<MessageTemplate> Message) : ProjectEdit;
+
+/// <summary>Adds a customer, for whom nothing is different unless it says so.</summary>
+public sealed record AddCustomer(CustomerProfile Customer) : ProjectEdit;
+
+/// <summary>Gives a customer another name.</summary>
+public sealed record RenameCustomer(Id<CustomerProfile> Customer, string Name) : ProjectEdit;
+
+/// <summary>Puts a customer in the place of the one with the same identifier, with all that is different for them.</summary>
+/// <remarks>To change what one of them has, make the change <see cref="EditRequest.Customer">as theirs</see>.</remarks>
+public sealed record ChangeCustomer(CustomerProfile Customer) : ProjectEdit;
+
+/// <summary>Takes a customer away, with all that is different for them.</summary>
+public sealed record RemoveCustomer(Id<CustomerProfile> Customer) : ProjectEdit;

@@ -44,10 +44,10 @@ internal sealed class Studio : IDisposable
 
     public static Studio Empty() => new();
 
-    public static async Task<Studio> OpenAsync(CancellationToken cancellationToken)
+    public static async Task<Studio> OpenAsync(CancellationToken cancellationToken, SimulationProject? project = null)
     {
         var studio = new Studio();
-        studio.Store.Projects["sample"] = LotStart.Project;
+        studio.Store.Projects["sample"] = project ?? LotStart.Project;
         await studio.Session.OpenAsync("sample", cancellationToken);
         studio.Told.Clear();
         return studio;

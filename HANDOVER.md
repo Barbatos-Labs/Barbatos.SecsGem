@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 187. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 188. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -134,7 +134,8 @@ An application under `apps/`, begun with chapter 177. [Its README](apps/SecsGemS
 phase 0 asked and found, and [its design](apps/SecsGemStudio/DESIGN.md) the plan in phases. The code under
 `spikes/` is thrown away when nothing needs it any more. Phases 1 to 5 are done: the data, the changes, the
 files, the engine, a window to draw and run a scenario in, the factory from above, and an MCP server for agents.
-Phase 6 is customers and links to real machines. Open:
+Phase 6 is customers and links to real machines. What is different for a customer is in the data, the files, a run
+and the tools; the window does not show it yet. Open:
 
 - **The frame rate on an office machine.** `SecsGemStudio.exe --measure <folder>` writes it down in half a
   minute. If 60 is not reached, the messages become a 2D layer over the scene. Where they are is known without

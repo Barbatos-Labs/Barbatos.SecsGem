@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Editing;
@@ -57,6 +58,38 @@ public sealed class RunControlTests : IAsyncLifetime
         Assert.Equal(new RunResult(RunOutcome.Passed), await start.Run.Completion.WaitAsync(TestContext.Current.CancellationToken));
         Assert.Same(start.Run, Control.Current);
         Assert.Equal(1, told);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task OneProjectRunsForTwoCustomers()
+    {
+        Session.New(LotStart.ForTwo);
+
+        var acme = await MessagesAsync(LotStart.Acme.Id, TestContext.Current.CancellationToken);
+        var borealis = await MessagesAsync(LotStart.Borealis.Id, TestContext.Current.CancellationToken);
+
+        // What the machine of each says and is told, with the sample as it is and with nothing done to it.
+        Assert.Contains("OPERATOR", acme["S2F41"], StringComparison.Ordinal);
+        Assert.Contains("'START'", acme["S2F41"], StringComparison.Ordinal);
+        Assert.Contains("101", acme["S6F11"], StringComparison.Ordinal);
+        Assert.Contains("ETCH-3000'", acme["S1F13"], StringComparison.Ordinal);
+
+        Assert.DoesNotContain("OPERATOR", borealis["S2F41"], StringComparison.Ordinal);
+        Assert.Contains("'PP-START'", borealis["S2F41"], StringComparison.Ordinal);
+        Assert.Contains("30021", borealis["S6F11"], StringComparison.Ordinal);
+        Assert.Contains("7001", borealis["S2F33"], StringComparison.Ordinal);
+        Assert.Contains("ETCH-3000B'", borealis["S1F13"], StringComparison.Ordinal);
+        Assert.Equal([IssueKinds.NotFound], Control.Start(LotStart.Scenario, customer: new("gone")).Refusals.Select(issue => issue.Kind));
+
+        async Task<Dictionary<string, string>> MessagesAsync(Id<CustomerProfile> customer, CancellationToken cancellationToken)
+        {
+            var start = Control.Start(LotStart.Scenario, RunRequest.FastestSpeed, customer: customer);
+            Assert.True(start.IsStarted, string.Join('\n', start.Refusals));
+            Assert.Equal(new RunResult(RunOutcome.Passed), await start.Run.Completion.WaitAsync(cancellationToken));
+            var reader = _services.GetRequiredService<IFrameReader>();
+            return start.Run.Trace.Read().OfType<FrameSent>().Where(frame => frame.Kind == FrameKind.Data)
+                .GroupBy(frame => frame.Name).ToDictionary(frames => frames.Key, frames => string.Join('\n', frames.Select(reader.ToSml)));
+        }
     }
 
     [Fact(Timeout = 30_000)]

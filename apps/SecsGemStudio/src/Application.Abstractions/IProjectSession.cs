@@ -3,7 +3,9 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Collections.Concurrent;
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Validation;
 
 namespace Barbatos.SecsGemStudio.Editing;
@@ -19,20 +21,43 @@ public sealed record HistoryEntry(string? Label, EditOrigin Origin, SimulationPr
 public sealed class ProjectState
 {
     private readonly Lazy<ValueList<Issue>> _issues;
+    private readonly Func<SimulationProject, ValueList<Issue>> _validate;
+    private readonly Func<SimulationProject, CustomerProfile, SimulationProject> _show;
+    private readonly ConcurrentDictionary<Id<CustomerProfile>, ProjectState> _customers = [];
+    private readonly ProjectState? _ofAll;
 
     /// <summary>Makes one.</summary>
     /// <param name="project">The project.</param>
     /// <param name="revision">Its revision.</param>
     /// <param name="validate">Finds what is wrong with it. It is called once, when somebody asks.</param>
-    public ProjectState(SimulationProject project, long revision, Func<SimulationProject, ValueList<Issue>> validate)
+    /// <param name="show">Shows it as a customer has it.</param>
+    public ProjectState(
+        SimulationProject project,
+        long revision,
+        Func<SimulationProject, ValueList<Issue>> validate,
+        Func<SimulationProject, CustomerProfile, SimulationProject> show)
     {
-        Project = project;
-        Revision = revision;
+        (Project, Revision, _validate, _show) = (project, revision, validate, show);
         _issues = new Lazy<ValueList<Issue>>(() => validate(project));
+    }
+
+    private ProjectState(ProjectState ofAll, CustomerProfile customer)
+        : this(ofAll._show(ofAll.Project, customer), ofAll.Revision, ofAll._validate, ofAll._show)
+    {
+        (_ofAll, Customer) = (ofAll, customer);
+
+        // What is different about nothing can only be seen where the differences are.
+        _issues = new Lazy<ValueList<Issue>>(() => _validate(Project).AddRange(ofAll.Issues.Where(issue => issue.Where.Customer == customer.Id)));
     }
 
     /// <summary>Gets the project.</summary>
     public SimulationProject Project { get; }
+
+    /// <summary>Gets the customer who has it like this, or nothing if it is what all have.</summary>
+    public CustomerProfile? Customer { get; }
+
+    /// <summary>Gets the state in which nothing is different for anybody, and in which the customers are.</summary>
+    public ProjectState OfAll => _ofAll ?? this;
 
     /// <summary>Gets a number that goes up with every change, taking one back included.</summary>
     /// <remarks>
@@ -59,6 +84,13 @@ public sealed class ProjectState
     /// another thread than its own.
     /// </remarks>
     public ValueList<Issue> Issues => _issues.Value;
+
+    /// <summary>Gets the same moment as a customer has it: the same steps, and the project with their differences in it.</summary>
+    /// <returns>The state, or nothing if there is no such customer.</returns>
+    public ProjectState? For(Id<CustomerProfile> customer)
+        => OfAll is var all && all.Project.FindCustomer(customer) is { } found
+            ? all._customers.GetOrAdd(customer, _ => new ProjectState(all, found) { Location = all.Location, IsDirty = all.IsDirty, Undo = all.Undo, Redo = all.Redo })
+            : null;
 }
 
 /// <summary>Why the open project is another.</summary>

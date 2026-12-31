@@ -6,6 +6,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
 using Microsoft.Extensions.Logging;
@@ -178,7 +179,9 @@ internal sealed partial class ProjectSession(
 
         for (var index = 0; index < request.Edits.Count; index++)
         {
-            var step = ProjectEditor.Apply(after, request.Edits[index], catalog);
+            var step = request.Customer is { } customer
+                ? CustomerEditor.Apply(after, customer, request.Edits[index], catalog)
+                : ProjectEditor.Apply(after, request.Edits[index], catalog);
 
             if (step.Project is null)
             {
@@ -190,12 +193,12 @@ internal sealed partial class ProjectSession(
 
         if (after == before)
         {
-            return Result(EditOutcome.Unchanged, before);
+            return Result(EditOutcome.Unchanged, Shown(before));
         }
 
         if (request.IsDryRun)
         {
-            return Result(EditOutcome.WouldApply, after);
+            return Result(EditOutcome.WouldApply, Shown(after));
         }
 
         var entry = new HistoryEntry(request.Label, request.Origin, before, after);
@@ -209,7 +212,11 @@ internal sealed partial class ProjectSession(
         }
 
         Publish(ProjectChangeKind.Edited, entry, isAnother: true);
-        return Result(EditOutcome.Applied, after);
+        return Result(EditOutcome.Applied, Shown(after));
+
+        // Whoever changed what a customer has wants to see that.
+        SimulationProject Shown(SimulationProject project)
+            => request.Customer is { } id && project.FindCustomer(id) is { } customer ? project.For(customer, catalog) : project;
     }
 
     private EditResult Step(ProjectChangeKind kind, string what)
@@ -274,7 +281,7 @@ internal sealed partial class ProjectSession(
 
         var before = _current;
 
-        _current = _document is not { } document ? null : new ProjectState(document.Project, _revision, validator.Validate)
+        _current = _document is not { } document ? null : new ProjectState(document.Project, _revision, validator.Validate, (project, customer) => project.For(customer, catalog))
         {
             Location = document.Stamp?.Location,
             IsDirty = !ReferenceEquals(document.Project, document.Saved) && document.Project != document.Saved,

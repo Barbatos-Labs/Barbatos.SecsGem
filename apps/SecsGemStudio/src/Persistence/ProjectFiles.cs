@@ -31,6 +31,8 @@ internal static class ProjectFiles
     /// <summary>The folder with the messages.</summary>
     public const string MessageFolder = "messages";
 
+    public const string CustomerFolder = "customers";
+
     /// <summary>Gets how JSON is written, and how strictly it is read.</summary>
     /// <remarks>
     /// A name that nobody knows is refused. It is a slip of the pen or the work of a newer Studio, and either
@@ -59,6 +61,8 @@ internal static class ProjectFiles
     public static string Scenario(string id) => $"{ScenarioFolder}/{id}.json";
 
     /// <summary>Names the file of a message.</summary>
+    public static string Customer(string id) => $"{CustomerFolder}/{id}.json";
+
     public static string Message(string id) => $"{MessageFolder}/{id}.sml";
 
     /// <summary>Finds the files in a folder that belong to a project there, whatever is in them.</summary>
@@ -72,7 +76,7 @@ internal static class ProjectFiles
             }
         }
 
-        foreach (var (folder, extension) in new[] { (EquipmentFolder, ".json"), (ScenarioFolder, ".json"), (MessageFolder, ".sml") })
+        foreach (var (folder, extension) in new[] { (EquipmentFolder, ".json"), (ScenarioFolder, ".json"), (CustomerFolder, ".json"), (MessageFolder, ".sml") })
         {
             foreach (var name in In(location, folder, extension))
             {

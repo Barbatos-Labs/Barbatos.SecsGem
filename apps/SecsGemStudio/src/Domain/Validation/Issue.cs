@@ -37,6 +37,9 @@ public sealed record IssueLocation
 
     /// <summary>Gets the port or the field of it.</summary>
     public string? Member { get; init; }
+
+    /// <summary>Gets the customer whose differences it is about, if it is about those.</summary>
+    public Id<Customers.CustomerProfile>? Customer { get; init; }
 }
 
 /// <summary>One thing that can be wrong.</summary>

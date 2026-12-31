@@ -6,6 +6,7 @@
 using System.ComponentModel;
 using System.Text.Json.Serialization;
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Shapes;
@@ -30,6 +31,8 @@ namespace Barbatos.SecsGemStudio.Mcp;
 [JsonDerivedType(typeof(RemoveGroupEdit), "removeGroup")]
 [JsonDerivedType(typeof(PutMessageEdit), "putMessage")]
 [JsonDerivedType(typeof(RemoveMessageEdit), "removeMessage")]
+[JsonDerivedType(typeof(PutCustomerEdit), "putCustomer")]
+[JsonDerivedType(typeof(RemoveCustomerEdit), "removeCustomer")]
 internal abstract record AgentEdit;
 
 internal sealed record RenameProjectEdit(string Name) : AgentEdit;
@@ -87,6 +90,11 @@ internal sealed record PutMessageEdit(string Id, [property: Description("The who
 
 internal sealed record RemoveMessageEdit(string Id) : AgentEdit;
 
+[Description("Adds a customer or gives one another name. What is different for them comes with a call of its own that has 'customer' in it.")]
+internal sealed record PutCustomerEdit(string Id, string Name) : AgentEdit;
+
+internal sealed record RemoveCustomerEdit(string Id) : AgentEdit;
+
 /// <summary>Says what an agent wrote in the changes that Studio knows.</summary>
 internal sealed class AgentEditReader
 {
@@ -94,12 +102,14 @@ internal sealed class AgentEditReader
     private readonly List<int> _writtenAt = [];
     private readonly Dictionary<Id<Endpoint>, Endpoint> _endpoints;
     private readonly Dictionary<Id<Link>, Link> _links;
+    private readonly HashSet<Id<CustomerProfile>> _customers;
     private readonly Dictionary<Id<Scenario>, Dictionary<Id<Node>, Node>> _nodes;
     private readonly HashSet<(Id<Scenario> Scenario, Id<Node> Node)> _unplaced = [];
     private readonly HashSet<Id<Endpoint>> _homeless = [];
 
-    private AgentEditReader(SimulationProject project)
+    private AgentEditReader(SimulationProject project, ValueList<CustomerProfile> customers)
     {
+        _customers = [.. customers.Select(customer => customer.Id)];
         _endpoints = project.Endpoints.ToDictionary(endpoint => endpoint.Id);
         _links = project.Links.ToDictionary(link => link.Id);
         _nodes = project.Scenarios.ToDictionary(scenario => scenario.Id, scenario => scenario.Nodes.ToDictionary(node => node.Id));
@@ -117,9 +127,9 @@ internal sealed class AgentEditReader
     /// <summary>Reads them, one after the other: what one of them makes, the next one knows.</summary>
     /// <exception cref="FormatException">One of them says what cannot be. Its number is in the text.</exception>
     /// <exception cref="AgentRefusal">One of them is not an agent's to do.</exception>
-    public static AgentEditReader Read(IReadOnlyList<AgentEdit> written, SimulationProject project)
+    public static AgentEditReader Read(IReadOnlyList<AgentEdit> written, SimulationProject project, ValueList<CustomerProfile> customers)
     {
-        var reader = new AgentEditReader(project);
+        var reader = new AgentEditReader(project, customers);
 
         for (var number = 0; number < written.Count; number++)
         {
@@ -168,6 +178,8 @@ internal sealed class AgentEditReader
         RemoveGroupEdit remove => [new RemoveGroup(FromShape.Id<Scenario>(remove.Scenario), FromShape.Id<NodeGroup>(remove.Id))],
         PutMessageEdit put => [new PutMessage(new MessageTemplate { Id = FromShape.Id<MessageTemplate>(put.Id), Sml = put.Sml })],
         RemoveMessageEdit remove => [new RemoveMessage(FromShape.Id<MessageTemplate>(remove.Id))],
+        PutCustomerEdit put => [Put(FromShape.Id<CustomerProfile>(put.Id), FromShape.Name(put.Name))],
+        RemoveCustomerEdit remove => [Remove(FromShape.Id<CustomerProfile>(remove.Id))],
         _ => throw new ArgumentOutOfRangeException(nameof(edit), edit, "Nobody wrote what this change is."),
     };
 
@@ -205,6 +217,9 @@ internal sealed class AgentEditReader
         return isNew ? new AddLink(link) : new ChangeLink(link);
     }
 
+    private ProjectEdit Put(Id<CustomerProfile> id, string name)
+        => _customers.Add(id) ? new AddCustomer(new CustomerProfile { Id = id, Name = name }) : new RenameCustomer(id, name);
+
     private ProjectEdit Put(Id<Scenario> id, string name)
         => _nodes.TryAdd(id, []) ? new AddScenario(id, name) : new RenameScenario(id, name);
 
@@ -233,6 +248,12 @@ internal sealed class AgentEditReader
         }
 
         return new RemoveNodes(scenario, nodes);
+    }
+
+    private RemoveCustomer Remove(Id<CustomerProfile> customer)
+    {
+        _customers.Remove(customer);
+        return new RemoveCustomer(customer);
     }
 
     private static Edge EdgeOf(EdgeFile edge) => new(FromShape.Port(edge.From), FromShape.Port(edge.To));

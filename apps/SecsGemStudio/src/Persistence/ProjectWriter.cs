@@ -34,6 +34,11 @@ internal static class ProjectWriter
             files.Add((ProjectFiles.Scenario(scenario.Id.Value), Json(ToShape.Of(scenario))));
         }
 
+        foreach (var customer in project.Customers)
+        {
+            files.Add((ProjectFiles.Customer(customer.Id.Value), Json(ToShape.Of(customer))));
+        }
+
         foreach (var message in project.Messages)
         {
             files.Add((ProjectFiles.Message(message.Id.Value), Encoding.UTF8.GetBytes(message.Sml)));

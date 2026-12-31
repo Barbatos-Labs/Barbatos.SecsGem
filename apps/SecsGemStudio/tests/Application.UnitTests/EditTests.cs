@@ -62,6 +62,14 @@ public sealed class EditTests
         ("no group to remove", new RemoveGroup(LotStart.Scenario, new("gone")), "SGS0003"),
         ("a message that nothing names", new PutMessage(new() { Id = default, Sml = "S1F1 W ." }), "SGS0014"),
         ("no message to remove", new RemoveMessage(new("gone")), "SGS0003"),
+        ("a customer that is there", new AddCustomer(Acme with { Name = "Again" }), "SGS0002"),
+        ("a customer that nothing names", new AddCustomer(Acme with { Id = default }), "SGS0014"),
+        ("a customer with no name", new AddCustomer(Acme with { Id = new("new"), Name = string.Empty }), "SGS0004"),
+        ("no customer to rename", new RenameCustomer(new("gone"), "Gone"), "SGS0003"),
+        ("a customer renamed to nothing", new RenameCustomer(Acme.Id, string.Empty), "SGS0004"),
+        ("a change to no customer", new ChangeCustomer(Acme with { Id = new("gone") }), "SGS0003"),
+        ("a change that takes the name of a customer", new ChangeCustomer(Acme with { Name = string.Empty }), "SGS0004"),
+        ("no customer to remove", new RemoveCustomer(new("gone")), "SGS0003"),
     ];
 
     public static TheoryData<string> Names => [.. Refusals.Select(refusal => refusal.Name)];
@@ -70,7 +78,7 @@ public sealed class EditTests
     [MemberData(nameof(Names))]
     public async Task ARefusedChangeSaysWhyAndLeavesEverything(string name)
     {
-        using var studio = await Studio.OpenAsync(TestContext.Current.CancellationToken);
+        using var studio = await Studio.OpenAsync(TestContext.Current.CancellationToken, ForTwo);
         var before = studio.State;
         var (_, edit, code) = Refusals.Single(refusal => refusal.Name == name);
 

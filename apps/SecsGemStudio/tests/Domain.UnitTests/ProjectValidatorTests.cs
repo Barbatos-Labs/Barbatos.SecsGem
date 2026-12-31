@@ -78,6 +78,8 @@ public sealed class ProjectValidatorTests
         ("an alarm with an event it does not have", With((EquipmentDefinition machine) => machine with { Alarms = machine.Alarms.Map(alarm => alarm with { ClearEvent = 9 }) }), ["SGS4002"]),
         ("a value of another format", With((EquipmentDefinition machine) => machine with { Variables = machine.Variables.Map(variable => variable.Id == 1002 ? variable with { Value = 256 } : variable) }), ["SGS4003"]),
         ("a constant of another format", With((EquipmentDefinition machine) => machine with { Constants = machine.Constants.Map(constant => constant with { Value = "much" }) }), ["SGS4003"]),
+        ("a number for an event that is gone", LotStart.Project with { Customers = [LotStart.Borealis with { Endpoints = [new() { Endpoint = Etcher, Numbers = new() { Events = [new(9, 90)] } }] }] }, ["SGS5001"]),
+        ("two customers", LotStart.ForTwo, []),
         ("the alarm that is all alarms", With((EquipmentDefinition machine) => machine with { Alarms = machine.Alarms.Add(new() { Id = 0, Text = "All" }) }), ["SGS4004"]),
     ];
 

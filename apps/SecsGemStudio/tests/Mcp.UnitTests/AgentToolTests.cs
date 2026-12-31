@@ -5,6 +5,7 @@
 
 using System.Text.Json;
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Editing;
@@ -25,7 +26,7 @@ public sealed class AgentToolTests
         var tools = await agent.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            ["equipment_get", "message_search", "node_catalog", "project_apply_edits", "project_get", "project_validate", "run_start", "run_stop", "run_wait", "scenario_get", "trace_query"],
+            ["customer_get", "equipment_get", "message_search", "node_catalog", "project_apply_edits", "project_get", "project_validate", "run_start", "run_stop", "run_wait", "scenario_get", "trace_query"],
             tools.Select(tool => tool.Name).Order(StringComparer.Ordinal));
         Assert.All(tools, tool => Assert.Equal("object", tool.JsonSchema.GetProperty("type").GetString()));
         Assert.Equal(
@@ -177,6 +178,47 @@ public sealed class AgentToolTests
         await agent.AskAsync("run_start", """{ "scenario": "lot-start", "speed": 0.1 }""");
         await agent.AskAsync("run_stop");
         Assert.Equal("stopped", (await agent.AskAsync("run_wait")).GetProperty("outcome").GetString());
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task ACustomerIsReadChangedAndRun()
+    {
+        await using var studio = new Studio(LotStart.ForTwo);
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+
+        var customers = (await agent.AskAsync("project_get")).GetProperty("customers").EnumerateArray().Select(customer => customer.GetProperty("id").GetString());
+        Assert.Equal(["acme", "borealis"], customers);
+        var differences = await agent.AskAsync("customer_get", """{ "customer": "borealis" }""");
+        Assert.Equal(30021, differences.GetProperty("customer").GetProperty("endpoints").GetProperty("etch-01").GetProperty("events").GetProperty("101").GetInt32());
+        Assert.Contains("30021", (await agent.AskAsync("equipment_get", """{ "endpoint": "etch-01", "customer": "borealis" }""")).ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("30021", (await agent.AskAsync("equipment_get", """{ "endpoint": "etch-01" }""")).ToString(), StringComparison.Ordinal);
+
+        // It writes what it read, with another time in it, and only that is different afterwards.
+        var node = (await agent.AskAsync("scenario_get", """{ "scenario": "lot-start", "customer": "borealis" }"""))
+            .GetProperty("scenario").GetProperty("nodes").EnumerateArray().Single(one => one.GetProperty("id").GetString() == "started").ToString();
+        Assert.Contains("30021", node, StringComparison.Ordinal);
+        var edit = $$"""{ "customer": "borealis", "label": "Longer", "edits": [{ "kind": "putNodes", "scenario": "lot-start", "nodes": [{{node.Replace("\"seconds\":30", "\"seconds\":60", StringComparison.Ordinal)}}] }] }""";
+        await agent.AskAsync("project_apply_edits", edit.Replace("{ \"customer\"", "{ \"dryRun\": true, \"customer\"", StringComparison.Ordinal));
+        Assert.Equal(LotStart.ForTwo.Customers, studio.Project.Customers);
+        await agent.AskAsync("project_apply_edits", edit);
+
+        Assert.Equal(LotStart.Project.Scenarios, studio.Project.Scenarios);
+        Assert.Equal(
+            LotStart.Borealis.With(new NodeOverride { Scenario = LotStart.Scenario, Node = new("started"), Fields = [new("seconds", 60)] }),
+            studio.Project.FindCustomer(LotStart.Borealis.Id));
+
+        await agent.AskAsync("project_apply_edits", """
+            { "label": "People", "edits": [
+                { "kind": "putCustomer", "id": "cygnus", "name": "Cygnus" }, { "kind": "putCustomer", "id": "borealis", "name": "Borealis 2" },
+                { "kind": "removeCustomer", "id": "acme" } ] }
+            """);
+        Assert.Equal(["Borealis 2", "Cygnus"], studio.Project.Customers.Select(customer => customer.Name));
+        Assert.False(studio.Project.FindCustomer(LotStart.Borealis.Id)!.IsEmpty);
+
+        Assert.Contains("borealis, cygnus", ErrorOf(await agent.RefusedAsync("project_validate", """{ "customer": "acme" }""")), StringComparison.Ordinal);
+        await agent.AskAsync("run_start", """{ "scenario": "lot-start", "customer": "borealis" }""");
+        await studio.Runs.Current!.Completion.WaitAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("30021", (await agent.AskAsync("trace_query", """{ "message": "S6F11", "sml": true }""")).ToString(), StringComparison.Ordinal);
     }
 
     [Fact(Timeout = 30_000)]

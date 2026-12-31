@@ -210,6 +210,7 @@ was reworded.
 - 185. SecsGemStudio shows the factory from above
 - 186. SecsGemStudio lets an agent in
 - 187. SecsGemStudio says what an agent only tried
+- 188. SecsGemStudio knows what is different for a customer
 
 ## 0. The repository and its build
 
@@ -6750,10 +6751,42 @@ Not done: no model has used the tools yet, and there is no chat inside the windo
 
 ## 187. SecsGemStudio says what an agent only tried
 
-fix - its hash is added by the next chapter
+fix - `9d6c136`
 
 An agent tries a batch of changes before it makes them, under the same label. On the page that lists what the
 agents did, the two looked the same: two changes, where there had been one. Now a trial says that it was one, in
 both languages, and one that was refused still says so as well.
 
 It was found by driving the bridge by hand and looking at the page, and by no test. Two tests hold it now.
+
+## 188. SecsGemStudio knows what is different for a customer
+
+feat - its hash is added by the next chapter
+
+A factory runs the same scenario for several customers, and each of them has something of their own: the end of
+a process is event 1001 for one and 30021 for the other, one waits 120 seconds for an answer, one wants the name
+of the operator with each command. A project now has customers. Each is a layer of what is different, in a file
+of its own that holds nothing else, and no copy: a scenario that is made better is better for all of them.
+
+For everything that reads it, the project of a customer is an ordinary project. The validator, the engine and
+the tools of the agent take it as they take any other, and none of them learned what a customer is. A number
+that is different is different wherever the machine is meant: in what the machine has, and in each field of a
+step that names an event, a variable, a constant, a report, an alarm or a command. What stands inside SML is the
+writer's and stays.
+
+A change can be written against the project of a customer. It is compared with what the customer had, and each
+part goes where it belongs: numbers, timers, fields of a step and whether it is passed over stay with the
+customer; names, places, edges and what is new are for all. A field that is put back to what all have is no
+difference any more. Two things that would get one number are refused, because nobody could say afterwards which
+of them the others know.
+
+The rule behind it is that a customer sees exactly what was written. A test makes 300 changes that nobody would
+think of for a customer, and the same ones to a copy that knows no customers, and the two have to be the same
+each time. It found that a field which is empty for one customer could not be saved.
+
+An agent gives any tool the name of a customer and works as before. There is no tool of its own for differences.
+The window does not show customers yet.
+
+One project ran for two customers in one test, over the protocol: with another command name, CEID and VID,
+and with one more parameter. 26 rules were broken one at a time in a copy. 24 were noticed at once, and the two
+others after their tests had been made to look closer.

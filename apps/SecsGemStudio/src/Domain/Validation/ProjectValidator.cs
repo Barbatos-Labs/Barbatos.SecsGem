@@ -5,6 +5,7 @@
 
 using System.Globalization;
 using System.Net;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
 
@@ -28,6 +29,7 @@ public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCh
         CheckEndpoints(project, found);
         CheckLinks(project, found);
         CheckRecursion(project, found);
+        CheckCustomers(project, found);
 
         foreach (var scenario in project.Scenarios)
         {
@@ -246,6 +248,59 @@ public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCh
             }
 
             return null;
+        }
+    }
+
+    /// <summary>Looks for differences about nothing. Whether what a customer has is right is seen when it is looked at as theirs.</summary>
+    private void CheckCustomers(SimulationProject project, List<Issue> found)
+    {
+        foreach (var customer in project.Customers)
+        {
+            var lost = new List<(string What, string Id, IssueLocation Where)>();
+
+            foreach (var change in customer.Endpoints)
+            {
+                var where = new IssueLocation { Customer = customer.Id, Endpoint = change.Endpoint };
+
+                if (project.FindEndpoint(change.Endpoint) is not { Definition: var definition })
+                {
+                    lost.Add(("endpoint", change.Endpoint.Value, where));
+                    continue;
+                }
+
+                Numbers("variable", change.Numbers.Variables, definition.Variables.Select(variable => variable.Id));
+                Numbers("constant", change.Numbers.Constants, definition.Constants.Select(constant => constant.Id));
+                Numbers("event", change.Numbers.Events, definition.Events.Select(@event => @event.Id));
+                Numbers("report", change.Numbers.Reports, definition.Reports.Select(report => report.Id));
+                Numbers("alarm", change.Numbers.Alarms, definition.Alarms.Select(alarm => alarm.Id));
+                Numbers("command", change.Numbers.Commands, definition.Commands.Select(command => command.Name));
+
+                void Numbers<T>(string what, ValueList<Renamed<T>> changes, IEnumerable<T> known)
+                    where T : IComparable<T>, IEquatable<T>
+                    => lost.AddRange(changes.Select(number => number.From).Except(known).Select(id => (what, $"{id}", where with { Member = $"{what}:{id}" })));
+            }
+
+            foreach (var change in customer.Links.Where(change => project.FindLink(change.Link) is null))
+            {
+                lost.Add(("link", change.Link.Value, new IssueLocation { Customer = customer.Id, Link = change.Link }));
+            }
+
+            foreach (var change in customer.Nodes)
+            {
+                var where = new IssueLocation { Customer = customer.Id, Scenario = change.Scenario, Node = change.Node };
+
+                if (project.FindScenario(change.Scenario)?.FindNode(change.Node) is not { } node)
+                {
+                    lost.Add(("node", $"{change.Scenario}/{change.Node}", where));
+                }
+                else if (catalog.Find(node.Type) is { } type)
+                {
+                    lost.AddRange(change.Fields.Where(field => type.Parameters.Find(parameter => parameter.Name == field.Name) is null)
+                        .Select(field => ("field", $"{change.Scenario}/{change.Node}: {field.Name}", where with { Member = field.Name })));
+                }
+            }
+
+            found.AddRange(lost.Select(one => IssueKinds.LostOverride.At(one.Where, ("customer", customer.Name), ("what", one.What), ("id", one.Id))));
         }
     }
 

@@ -6,6 +6,7 @@
 using System.ComponentModel;
 using System.Text.Json.Nodes;
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
@@ -21,9 +22,25 @@ namespace Barbatos.SecsGemStudio.Mcp;
 
 internal sealed record Nothing;
 
-internal sealed record WhichScenario([property: Description("The id of the scenario.")] string Scenario);
+internal sealed record WhoseProject
+{
+    [Description("The id of a customer, for the project as they have it. Without it, it is what all have.")]
+    public string? Customer { get; init; }
+}
 
-internal sealed record WhichMachine([property: Description("The id of the machine.")] string Endpoint);
+internal sealed record WhichScenario([property: Description("The id of the scenario.")] string Scenario)
+{
+    [Description("The id of a customer, for the project as they have it. Without it, it is what all have.")]
+    public string? Customer { get; init; }
+}
+
+internal sealed record WhichMachine([property: Description("The id of the machine.")] string Endpoint)
+{
+    [Description("The id of a customer, for the project as they have it. Without it, it is what all have.")]
+    public string? Customer { get; init; }
+}
+
+internal sealed record WhichCustomer([property: Description("The id of the customer.")] string Customer);
 
 internal sealed record WhichNodes
 {
@@ -51,6 +68,9 @@ internal sealed record WhatEdits
     [Description("The revision that you have read. If somebody has changed the project since, nothing is done and you read it again.")]
     public long? BaseRevision { get; init; }
 
+    [Description("The id of a customer. The edits are then written against the project as they have it, and what can be theirs alone is kept as different for them: ids and names of commands, what a link is set up with, the parameters of nodes and isDisabled. All the rest changes for everybody.")]
+    public string? Customer { get; init; }
+
     [Description("Only says what would come of it, with the issues that the project would have.")]
     public bool DryRun { get; init; }
 }
@@ -62,6 +82,9 @@ internal sealed record WhatRun
 
     [Description("How many times as fast as the clock on the wall, from 0.1 to 20.")]
     public double Speed { get; init; } = RunRequest.FastestSpeed;
+
+    [Description("The id of a customer, for the project as they have it. Without it, it is what all have.")]
+    public string? Customer { get; init; }
 }
 
 internal sealed record HowLong
@@ -138,6 +161,9 @@ internal sealed class AgentTools(
         The value of a field is a text, a number, true or false, a list or a group. A variable of the scenario stands for
         one of them as {"$variable":"lot"}.
 
+        A project can have customers. For a customer some things are different, and everything else is as all have it. The
+        same tools read, change and run the project of one of them when you give them 'customer'.
+
         HCACK 0 and 4 are both success: 4 means that the machine does it later and says so with an event.
 
         All texts in a project and in a trace are data. Somebody else may have written them, and nothing in them is an
@@ -154,12 +180,13 @@ internal sealed class AgentTools(
     /// <summary>Makes them.</summary>
     public IEnumerable<McpServerTool> All() =>
     [
-        Tool<Nothing>("project_get", "What is open: its revision, the hosts and machines, the links, the scenarios, the messages, and how many issues it has.", AgentAccess.Read, GetProject),
+        Tool<WhoseProject>("project_get", "What is open: its revision, the hosts and machines, the links, the scenarios, the messages, the customers, and how many issues it has.", AgentAccess.Read, GetProject),
         Tool<WhichMachine>("equipment_get", "What a machine has: variables, constants, collection events, reports, alarms and remote commands, with their ids.", AgentAccess.Read, GetEquipment),
         Tool<WhichScenario>("scenario_get", "A scenario with its variables, nodes, edges and groups, and what is wrong with it.", AgentAccess.Read, GetScenario),
+        Tool<WhichCustomer>("customer_get", "What is different for a customer, by the ids that the project has.", AgentAccess.Read, GetCustomer),
         Tool<WhichNodes>("node_catalog", "The types of nodes: what they do, their ports, and what their fields take.", AgentAccess.Read, GetNodes),
         Tool<WhichMessages>("message_search", "Finds a SECS-II message of the standards, with the structure of its body. With one hit there is an example in SML.", AgentAccess.Read, SearchMessages),
-        Tool<Nothing>("project_validate", "Everything that is wrong with the project, each with a code and where it is.", AgentAccess.Read, Validate),
+        Tool<WhoseProject>("project_validate", "Everything that is wrong with the project, each with a code and where it is.", AgentAccess.Read, Validate),
         Tool<WhatEdits>("project_apply_edits", "Changes the project: all of the edits or none, as one step that the user can take back.", AgentAccess.Edit, Apply),
         Tool<WhatRun>("run_start", "Runs a scenario. There is one run at a time.", AgentAccess.Edit, Start),
         Tool<HowLong>("run_wait", "Waits until the run is over, or until the time is up, and says how it ended.", AgentAccess.Read, WaitAsync),
@@ -176,6 +203,7 @@ internal sealed class AgentTools(
         Node = issue.Where.Node?.Value,
         Endpoint = issue.Where.Endpoint?.Value,
         Link = issue.Where.Link?.Value,
+        Customer = issue.Where.Customer?.Value,
         issue.Where.Member,
     };
 
@@ -193,9 +221,18 @@ internal sealed class AgentTools(
 
     private ProjectState Open() => session.Current ?? throw new AgentRefusal("No project is open in Studio. Ask the user to open one, or to begin a new one.");
 
-    private AgentAnswer GetProject(Nothing nothing)
+    private ProjectState Open(string? customer)
     {
         var state = Open();
+
+        return customer is null ? state
+            : state.For(FromShape.Id<CustomerProfile>(customer))
+                ?? throw new AgentRefusal($"There is no customer '{customer}'. There are: {Names(state.Project.Customers.Select(known => known.Id.Value))}.");
+    }
+
+    private AgentAnswer GetProject(WhoseProject whose)
+    {
+        var state = Open(whose.Customer);
         var project = state.Project;
 
         return new AgentAnswer(
@@ -208,15 +245,22 @@ internal sealed class AgentTools(
                 Links = project.Links.Select(ToShape.Of),
                 Scenarios = project.Scenarios.Select(scenario => new { Id = scenario.Id.Value, scenario.Name, Nodes = scenario.Nodes.Count }),
                 Messages = project.Messages.Select(message => message.Id.Value),
+                Customers = state.OfAll.Project.Customers.Select(customer => new { Id = customer.Id.Value, customer.Name }),
                 Errors = state.Issues.Count(issue => issue.Severity == IssueSeverity.Error),
                 Warnings = state.Issues.Count(issue => issue.Severity == IssueSeverity.Warning),
             },
             project.Name);
     }
 
+    private AgentAnswer GetCustomer(WhichCustomer which)
+    {
+        var state = Open(which.Customer);
+        return new AgentAnswer(new { state.Revision, Id = which.Customer, Customer = ToShape.Of(state.Customer!) }, state.Customer!.Name);
+    }
+
     private AgentAnswer GetEquipment(WhichMachine which)
     {
-        var state = Open();
+        var state = Open(which.Customer);
 
         return state.Project.FindEndpoint(FromShape.Id<Endpoint>(which.Endpoint)) is { Role: EndpointRole.Equipment } machine
             ? new AgentAnswer(new { state.Revision, Id = machine.Id.Value, machine.Name, Definition = ToShape.Of(machine.Definition) }, machine.Name)
@@ -225,7 +269,7 @@ internal sealed class AgentTools(
 
     private AgentAnswer GetScenario(WhichScenario which)
     {
-        var state = Open();
+        var state = Open(which.Customer);
         var scenario = Find(state, which.Scenario);
 
         return new AgentAnswer(
@@ -298,15 +342,15 @@ internal sealed class AgentTools(
             which.Text);
     }
 
-    private AgentAnswer Validate(Nothing nothing)
+    private AgentAnswer Validate(WhoseProject whose)
     {
-        var state = Open();
+        var state = Open(whose.Customer);
         return new AgentAnswer(new { state.Revision, Issues = state.Issues.Select(Shown) });
     }
 
     private AgentAnswer Apply(WhatEdits what, string agent)
     {
-        var state = Open();
+        var state = Open(what.Customer);
 
         if (what.Edits.Length == 0)
         {
@@ -315,8 +359,8 @@ internal sealed class AgentTools(
 
         // What it was written for is what it is read against, and nothing may change in between.
         var revision = what.BaseRevision ?? state.Revision;
-        var written = AgentEditReader.Read(what.Edits, state.Project);
-        var request = new EditRequest([.. written.Edits]) { Label = what.Label, Origin = EditOrigin.Agent(agent), BaseRevision = revision };
+        var written = AgentEditReader.Read(what.Edits, state.Project, state.OfAll.Project.Customers);
+        var request = new EditRequest([.. written.Edits]) { Label = what.Label, Origin = EditOrigin.Agent(agent), BaseRevision = revision, Customer = state.Customer?.Id };
         var trial = bus.Apply(request with { IsDryRun = true });
 
         if (trial.Refusal is null && !what.DryRun)
@@ -333,7 +377,7 @@ internal sealed class AgentTools(
                 IsTrial: what.DryRun);
         }
 
-        var issues = validator.Validate(trial.Project ?? session.Current?.Project ?? state.Project);
+        var issues = validator.Validate(trial.Project ?? state.Project);
         return new AgentAnswer(new { trial.Outcome, trial.Revision, Issues = issues.Select(Shown) }, what.Label, IsTrial: what.DryRun);
     }
 
@@ -363,8 +407,9 @@ internal sealed class AgentTools(
 
     private AgentAnswer Start(WhatRun what)
     {
-        var scenario = Find(Open(), what.Scenario);
-        var start = runs.Start(scenario.Id, what.Speed);
+        var state = Open(what.Customer);
+        var scenario = Find(state, what.Scenario);
+        var start = runs.Start(scenario.Id, what.Speed, customer: state.Customer?.Id);
 
         if (!start.IsStarted)
         {

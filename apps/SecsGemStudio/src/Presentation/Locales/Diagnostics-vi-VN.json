@@ -16,6 +16,7 @@
     "SGS0013": "Chưa mở project nào.",
     "SGS0014": "{what} cần có mã định danh: {rule}",
     "SGS0015": "Có hai biến cùng tên '{name}'.",
+    "SGS0016": "{customer} sẽ có một số hoặc tên dùng cho hai mục của {machine}.",
     "SGS1001": "{endpoint} có {count} link. HSMS-SS chỉ cho phép mỗi máy một link.",
     "SGS1002": "HOST dùng device id {host} còn máy dùng {equipment}, nên bản tin sẽ bị trả lời bằng S9F1.",
     "SGS1003": "Cả hai đầu cùng là {mode} nên không bao giờ gặp nhau.",
@@ -56,7 +57,8 @@
     "SGS4001": "Máy khai báo {what} {id} nhiều hơn một lần.",
     "SGS4002": "{where} nhắc tới {what} {id}, nhưng máy không có.",
     "SGS4003": "{what} {id} có kiểu {format}, không chứa được {value}.",
-    "SGS4004": "Trong S5F3, alarm 0 nghĩa là tất cả alarm, nên không đặt số này cho một alarm được."
+    "SGS4004": "Trong S5F3, alarm 0 nghĩa là tất cả alarm, nên không đặt số này cho một alarm được.",
+    "SGS5001": "Hồ sơ {customer} ghi khác cho {what} {id}, nhưng project không có mục này."
   },
   "word": {
     "node": "node",
@@ -71,6 +73,8 @@
     "alarm": "alarm",
     "variable": "biến",
     "constant": "hằng số",
+    "field": "ô",
+    "customer": "khách hàng",
     "report": "report",
     "command": "lệnh",
     "undo": "hoàn tác",

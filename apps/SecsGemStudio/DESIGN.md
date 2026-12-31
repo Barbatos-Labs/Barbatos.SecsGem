@@ -375,12 +375,24 @@ hưởng.
 
 | Ghi đè được | Ví dụ |
 | --- | --- |
-| Định danh | CEID ProcessEnd là 1001 ở khách A, 30021 ở khách B |
-| Timer, vai Active/Passive | Khách B đặt T3 = 120 s |
+| Định danh | CEID ProcessEnd là 1001 ở khách A, 30021 ở khách B. VID, ECID, RPTID, ALID và tên lệnh cũng vậy |
+| Model, phiên bản, ai điều khiển máy | Ở khách B, máy này là máy thật |
+| Link: timer, Device ID, vai Active/Passive, đường nối | Khách B đặt T3 = 120 s |
 | Tham số node | Khách A bắt buộc thêm `CPNAME = OPERATOR` |
 | Bật/tắt node | Khách B bỏ bước S1F17 |
 | Chọn sub-graph | Khách A dùng "PP-SELECT rồi START", khách B dùng "START kèm PPID" |
 | Phản hồi lệch chuẩn | S2F42 của khách B thiếu danh sách tham số |
+
+Hai dòng cuối không cần cơ chế riêng: node "Run scenario" và "On message" cũng chỉ là node có tham số và bật
+tắt được.
+
+**Sửa khi đang chọn khách hàng.** Studio so cái người dùng vừa viết với cái khách đó đang thấy. Phần nào khác và
+thuộc bảng trên thì vào hồ sơ của khách; tên, cấu trúc graph, vị trí, ghi chú, việc thêm hay bớt thì áp dụng cho
+mọi khách. Đưa một ô về đúng giá trị gốc thì ghi đè của ô đó tự mất. Kết quả luôn là: khách thấy đúng cái vừa
+viết. Nếu không thể, ví dụ hai event cùng một CEID, thì thay đổi bị từ chối (`SGS0016`).
+
+**Đổi số thì đổi ở mọi chỗ nói tới máy đó**: trong định nghĩa máy, và trong các ô của node có kiểu là event,
+biến, alarm, report hay lệnh. Chữ trong SML và giá trị đem ra so sánh thì giữ nguyên như người viết đã viết.
 
 Khi chọn khách hàng, node bị ghi đè có dấu trên góc, và xem được khác biệt so với gốc.
 
@@ -502,10 +514,12 @@ Claude Code, Claude Desktop, Cursor
 | `message_search` | Tra catalogue SECS | Tự do |
 | `project_validate` | Kiểm tra, trả mã lỗi | Tự do |
 | `project_apply_edits` | Loạt sửa node, edge, endpoint, link; có `baseRevision` và `dryRun` | Sửa được, hoàn tác được |
-| `customer_set_overrides` | Sửa hồ sơ khách hàng | Sửa được, hoàn tác được |
 | `run_start`, `run_wait`, `run_stop` | Chạy kịch bản, chờ kết quả | Tự do với link trong bộ nhớ |
 | `trace_query` | Lọc trace theo link, SxFy, node, thời gian; có phân trang | Tự do |
 | `customer_export` | Xuất `.sgspkg` | Hỏi người dùng |
+
+Các tool đọc, sửa và chạy đều nhận thêm `customer`. Agent sửa cho một khách bằng đúng những lệnh sửa bình thường,
+viết trên project mà khách đó thấy, nên không có tool riêng để sửa hồ sơ.
 
 **Quy tắc an toàn**
 
@@ -765,6 +779,25 @@ dưới Wine, sửa và chạy kịch bản mẫu.
 - Hai Studio trên cùng một pipe thì mỗi bên nhận một nửa số agent. Vì vậy Studio mở trước giữ pipe.
 - Bước mới có thể nằm ngoài phần canvas đang nhìn thấy. Canvas không tự nhảy tới đó, vì người dùng có thể đang
   làm việc; phím F hiện toàn cảnh.
+
+### 5.10 Kết quả Giai đoạn 6
+
+Đang làm. Xong phần dữ liệu của hồ sơ khách hàng.
+
+| Việc | Kết quả |
+| --- | --- |
+| Hồ sơ khách hàng | Lớp ghi đè theo mục 3.7, một tệp cho mỗi khách, chỉ ghi phần khác. Project cũ mở được như trước |
+| Chạy | Một project chạy với hai khách hàng trong cùng một test, qua giao thức thật: khác CEID, VID, tên lệnh và tham số lệnh |
+| Agent | Đọc, sửa, kiểm tra và chạy như một khách hàng |
+
+**Những gì phải nhớ**
+
+- Ghi đè cho thứ project không còn (sau khi merge, chẳng hạn) là cảnh báo `SGS5001`, không phải lỗi: nó không làm
+  gì cả, và kịch bản vẫn chạy được.
+- Lỗi thật sự của một khách, ví dụ trùng CEID, chỉ thấy khi nhìn project như khách đó. Vì vậy mỗi khách có danh
+  sách lỗi riêng.
+- Một test sửa ngẫu nhiên 300 lần cho một khách, và làm y như vậy trên một bản sao không có khách nào. Hai bên phải
+  luôn giống nhau. Test này đã tìm ra lỗi khi lưu một ô mà khách để trống.
 
 ---
 

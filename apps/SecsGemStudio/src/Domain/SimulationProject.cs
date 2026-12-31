@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
 
 namespace Barbatos.SecsGemStudio.Domain;
@@ -33,6 +34,9 @@ public sealed record SimulationProject
     /// <summary>Gets the messages somebody wrote down, in the order of their identifiers.</summary>
     public ValueList<MessageTemplate> Messages { get; init => field = InOrder(value, message => message.Id); } = [];
 
+    /// <summary>Gets what is different for which customer, in the order of their identifiers.</summary>
+    public ValueList<CustomerProfile> Customers { get; init => field = InOrder(value, customer => customer.Id); } = [];
+
     /// <summary>Asks whether a text can be shown as the name of something.</summary>
     public static bool IsName(string? name)
         => name is { Length: > 0 and <= 120 } && !name.Any(char.IsControl) && !char.IsWhiteSpace(name[0]) && !char.IsWhiteSpace(name[^1]);
@@ -48,6 +52,9 @@ public sealed record SimulationProject
 
     /// <summary>Looks for a message.</summary>
     public MessageTemplate? FindMessage(Id<MessageTemplate> id) => Messages.Find(message => message.Id == id);
+
+    /// <summary>Looks for a customer.</summary>
+    public CustomerProfile? FindCustomer(Id<CustomerProfile> id) => Customers.Find(customer => customer.Id == id);
 
     /// <summary>Gets a scenario and those that it runs, however deep, each of them once.</summary>
     /// <param name="first">The scenario.</param>
@@ -77,7 +84,10 @@ public sealed record SimulationProject
         }
     }
 
-    /// <summary>Takes a host or a machine out, with its links. The nodes about it stay and are about none.</summary>
+    /// <summary>
+    /// Takes a host or a machine out, with its links and with what is different about them for whom. The nodes
+    /// about it stay and are about none.
+    /// </summary>
     public SimulationProject RemoveEndpoint(Id<Endpoint> id) => this with
     {
         Endpoints = Endpoints.RemoveAll(endpoint => endpoint.Id == id),
@@ -86,6 +96,17 @@ public sealed record SimulationProject
         {
             Nodes = scenario.Nodes.Map(node => node.Endpoint == id ? node with { Endpoint = null } : node),
         }),
+        Customers = Customers.Map(customer => customer with
+        {
+            Endpoints = customer.Endpoints.RemoveAll(change => change.Endpoint == id),
+            Links = customer.Links.RemoveAll(change => FindLink(change.Link)?.Joins(id) == true),
+        }),
+    };
+
+    /// <summary>Puts a customer in the place of the one with the same identifier.</summary>
+    public SimulationProject ReplaceCustomer(CustomerProfile customer) => this with
+    {
+        Customers = Customers.Map(existing => existing.Id == customer.Id ? customer : existing),
     };
 
     /// <summary>Puts a scenario in the place of the one with the same identifier.</summary>

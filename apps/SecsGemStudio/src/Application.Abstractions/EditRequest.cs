@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Validation;
 
 namespace Barbatos.SecsGemStudio.Editing;
@@ -33,6 +34,14 @@ public sealed record EditRequest(ValueList<ProjectEdit> Edits)
     /// <summary>Gets the revision it was made for, or nothing if it holds for any.</summary>
     /// <remarks>An agent has to say it, because the project may have changed while the agent was thinking.</remarks>
     public long? BaseRevision { get; init; }
+
+    /// <summary>Gets the customer whose project the changes were made in, or nothing for that of all.</summary>
+    /// <remarks>
+    /// They are then changes to <see cref="ProjectState.For">what that customer has</see>. What can be different
+    /// for one is: numbers, names of commands, model and version, who talks for a machine, what a link is set up
+    /// with, the fields of a step and whether it is passed over. All the rest is changed for everybody.
+    /// </remarks>
+    public Id<CustomerProfile>? Customer { get; init; }
 
     /// <summary>Gets a value indicating whether to say what would come of it and leave the project alone.</summary>
     public bool IsDryRun { get; init; }

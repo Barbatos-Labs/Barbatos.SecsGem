@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Running;
 using Barbatos.SecsGemStudio.Simulation;
@@ -22,7 +23,7 @@ internal sealed class ScriptedRuns : IRunControl
     /// <summary>Gets the project that the next one is of.</summary>
     public Func<SimulationProject> Project { get; set; } = null!;
 
-    public RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false)
+    public RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false, Id<CustomerProfile>? customer = null)
     {
         Last = new ScriptedRun(new RunRequest(Project(), scenario) { Speed = speed, IsPaused = isPaused });
         Changed?.Invoke(this, EventArgs.Empty);
