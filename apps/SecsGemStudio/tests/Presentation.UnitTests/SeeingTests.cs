@@ -183,10 +183,9 @@ public sealed class SeeingTests
         await HappensAsync(desk, run, 1.25, stamp => new NodeWaiting(stamp, TimeSpan.FromSeconds(4)), "etch");
         Assert.Equal((TraceTime.Clock, "14:32:08.250"), (desk.Trace.ShownTime, desk.Trace.Rows[0].Time));
 
-        desk.Trace.ShowTimeCommand.Execute(shown);
+        desk.Trace.ShownTime = shown;
         Assert.Equal((time, text), (desk.Trace.Rows[0].Time, desk.Trace.Rows[0].Text));
         Assert.Equal("2026-12-31 14:32:08.250\n+1.250 s", desk.Trace.Rows[0].TimeTip);
-        Assert.Equal([shown == TraceTime.Clock, shown == TraceTime.Short, shown == TraceTime.Elapsed], [desk.Trace.IsClock, desk.Trace.IsShort, desk.Trace.IsElapsed]);
 
         // It is the same the next time that Studio starts.
         using var next = new TraceViewModel(desk.Get<RunFeed>(), desk.Selection, desk.Texts, desk.Get<IFrameReader>(), desk.Settings, desk.Time);
@@ -351,7 +350,7 @@ public sealed class SeeingTests
     private static EdgeViewModel Line(Desk desk, string from) => desk.Graph.Edges.Single(edge => edge.Model.From.Node.Value == from);
 
     /// <summary>Runs a test on a run that goes on, seven hours east of Greenwich.</summary>
-    private static Task RunningAsync(Func<Desk, ScriptedRun, Task> test, Action<Desk>? before = null, bool isNow = false) => Desk.ScriptedAsync(async (desk, runs) =>
+    internal static Task RunningAsync(Func<Desk, ScriptedRun, Task> test, Action<Desk>? before = null, bool isNow = false) => Desk.ScriptedAsync(async (desk, runs) =>
     {
         desk.Time.SetLocalTimeZone(TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(7), "test", "test"));
         before?.Invoke(desk);
@@ -367,7 +366,7 @@ public sealed class SeeingTests
     });
 
     /// <summary>Lets something happen, and waits until the window knows of it.</summary>
-    private static async Task HappensAsync(Desk desk, ScriptedRun run, double seconds, Func<TraceStamp, TraceEvent> make, string? node = null)
+    internal static async Task HappensAsync(Desk desk, ScriptedRun run, double seconds, Func<TraceStamp, TraceEvent> make, string? node = null)
     {
         var at = TimeSpan.FromSeconds(seconds);
         var arrived = false;

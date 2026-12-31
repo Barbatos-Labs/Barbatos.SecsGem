@@ -239,6 +239,7 @@ was reworded.
 - 214. Notes and frames are on the canvas of SecsGemStudio
 - 215. What a list of SecsGemStudio shows can be dragged onto the drawing
 - 216. A run of SecsGemStudio takes something that is done by hand
+- 217. A right click in SecsGemStudio offers what can be done there
 
 ## 0. The repository and its build
 
@@ -7427,7 +7428,7 @@ are gone. For the other four the tests were missing, and one of them would have 
 
 ## 216. A run of SecsGemStudio takes something that is done by hand
 
-feat - its hash is added by the next chapter
+feat - `09dc9b9`
 
 An event of a machine, an alarm, a command of the host, a cable that is cut: until now each of them had to be drawn before
 it could happen. ISimulationRun.DoAsync does it at once, beside what the scenario does and with the variables that it has
@@ -7447,3 +7448,34 @@ An agent does nothing in a run that reaches a real machine, whoever has started 
 
 Eighteen breaks in a copy. Three were not noticed: one was a line that something else made unnecessary, and is gone, and
 two had no test. One of the two was the refusal for a real machine.
+
+## 217. A right click in SecsGemStudio offers what can be done there
+
+feat - its hash is added by the next chapter
+
+There was a menu on the head of one column, and nowhere else. Now there is one on every step, note, frame, line and port
+of the drawing, on scenarios, machines and links, on the floor, on the rows of a machine, on messages, on the trace and on
+issues, and in every text box. It selects what it is about, says the key of what has one, and opens by Shift+F10 too. A
+drag with the right button still moves the drawing and tilts the floor.
+
+A menu is a list of lines, each with its words and what it does. A class in Presentation/Menus makes it, and the XAML only
+says which one. So all of them look alike, and a test chooses a line by its words, without a window.
+
+While a scenario runs, the menus of machines, links and steps have a hand in it: an event, an alarm, a command, a cable
+that is cut. What cannot be done now is still there and says why, such as that the machine is outside Studio.
+
+New besides: duplicate and rename for scenarios and machines, a name of its own for a kept message, steps in line or with
+as much room between them, a step taken away with the gap closed, all that comes after a step, a machine where the floor
+was clicked, and a message copied as SML or JSON.
+
+Duplicating was made in the window at first, of many small edits, and that was wrong. The window may show the project as
+one customer has it: their numbers would have become everybody's, and what is different for the others was lost. It is an
+edit of the engine now, copyEndpoint and copyScenario for an agent. Each customer finds in the copy what they have in the
+first one, and a link over TCP gets the next port that no one has. Another name for a message is one too, renameMessage,
+because the steps and the customers that speak of it have to follow. An agent makes no copy of a machine that is reached
+from outside Studio, as it makes no such link.
+
+Nodify keeps the right button to itself until it is told that there is a menu. Only a look at the running window showed
+that: every test had passed.
+
+Fifty-three breaks in a copy. Four were not noticed at first, and have a test now. One line did nothing, and is gone.

@@ -31,11 +31,47 @@ public sealed record MessageRow(MessageInfo Message, string Sender) : IDraggable
 }
 
 /// <summary>A message that the project keeps.</summary>
-/// <param name="Name">What the project calls it.</param>
-public sealed record KeptRow(string Name) : IDraggable
+/// <param name="name">What the project calls it.</param>
+/// <param name="named">Gives it another name in the project.</param>
+public sealed partial class KeptRow(string name, Action<string> named) : ObservableObject, IDraggable, IWrittenInPlace
 {
+    /// <summary>Gets what the project calls it.</summary>
+    public string Name => name;
+
     /// <inheritdoc/>
-    public Dragged Dragged => new DraggedTemplate(Name, new Id<MessageTemplate>(Name));
+    public Dragged Dragged => new DraggedTemplate(name, new Id<MessageTemplate>(name));
+
+    /// <inheritdoc/>
+    [ObservableProperty]
+    public partial bool IsWriting { get; private set; }
+
+    /// <summary>Gets or sets the name that somebody is writing.</summary>
+    [ObservableProperty]
+    public partial string Draft { get; set; } = string.Empty;
+
+    /// <inheritdoc/>
+    public void BeginWriting()
+    {
+        if (!IsWriting)
+        {
+            Draft = name;
+            IsWriting = true;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void EndWriting(bool isKept)
+    {
+        if (IsWriting)
+        {
+            IsWriting = false;
+
+            if (isKept && Draft.Trim() is { Length: > 0 } wanted && wanted != name)
+            {
+                named(wanted);
+            }
+        }
+    }
 }
 
 /// <summary>The messages of the standards, and those that the project keeps.</summary>
@@ -116,14 +152,65 @@ public sealed partial class MessagesViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(HasSelected))]
     private void Keep()
     {
-        if (Selected is { } row && _desk.Project is { } project)
+        if (Selected is { } row)
         {
-            var id = ProjectDesk.NextId<MessageTemplate>(row.Key, id => project.FindMessage(id) is not null);
+            Keep(row.Key, Sml);
+        }
+    }
 
-            if (_desk.Apply("edit.keep-message", new PutMessage(new MessageTemplate { Id = id, Sml = Sml })))
+    /// <summary>Keeps a message in the project, and shows it.</summary>
+    /// <param name="key">What it is called, such as "S2F41". It gets a number if there is one with that name.</param>
+    /// <param name="sml">What it says.</param>
+    public void Keep(string key, string sml)
+    {
+        if (_desk.Project is { } project)
+        {
+            var id = ProjectDesk.NextId<MessageTemplate>(key, id => project.FindMessage(id) is not null);
+
+            if (_desk.Apply("edit.keep-message", new PutMessage(new MessageTemplate { Id = id, Sml = sml })))
             {
                 SelectedKept = id.Value;
             }
+        }
+    }
+
+    /// <summary>Finds a message in the list, whatever somebody has looked for before.</summary>
+    public void LookUp(byte stream, byte function)
+    {
+        Search = $"S{stream}F{function}";
+        Selected = Rows.FirstOrDefault(row => row.Message.Stream == stream && row.Message.Function == function);
+    }
+
+    /// <summary>Gives the example of a message, in SML.</summary>
+    public string SampleOf(MessageRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return _catalogue.Sample(row.Message);
+    }
+
+    /// <summary>Gives what the project keeps under a name, in SML.</summary>
+    public string SmlOf(KeptRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return _desk.Project?.FindMessage(new Id<MessageTemplate>(row.Name))?.Sml ?? string.Empty;
+    }
+
+    /// <summary>Takes a message out of the project.</summary>
+    public void Remove(KeptRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        _desk.Apply("edit.remove-message", new RemoveMessage(new Id<MessageTemplate>(row.Name)));
+    }
+
+    /// <summary>Gives a message that the project keeps another name. That is an identifier too, and has only small letters and digits.</summary>
+    private void Rename(string from, string to)
+    {
+        var message = new Id<MessageTemplate>(from);
+        var id = ProjectDesk.NextId<MessageTemplate>(to, id => id != message && _desk.Project?.FindMessage(id) is not null);
+
+        if (id != message && _desk.Apply("edit.rename", new RenameMessage(message, id)))
+        {
+            SelectedKept = id.Value;
         }
     }
 
@@ -194,7 +281,7 @@ public sealed partial class MessagesViewModel : ObservableObject, IDisposable
         {
             var selected = SelectedKept;
             Kept.Clear();
-            names.ForEach(name => Kept.Add(new KeptRow(name)));
+            names.ForEach(name => Kept.Add(new KeptRow(name, to => Rename(name, to))));
             SelectedKept = names.Contains(selected!) ? selected : null;
         }
 

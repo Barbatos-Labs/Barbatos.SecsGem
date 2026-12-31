@@ -293,6 +293,79 @@ public sealed class CustomerEditTests
         Assert.Equal([Acme with { Nodes = [] }, Borealis with { Nodes = [] }], studio.State.Project.Customers);
     }
 
+    /// <summary>A step has the name of the message in a field, and a customer may have another message there.</summary>
+    [Fact(Timeout = 15_000)]
+    public async Task AMessageHasAnotherNameWhereverSomebodySpeaksOfIt()
+    {
+        using var studio = await Studio.OpenAsync(TestContext.Current.CancellationToken, ForTwo);
+        Id<MessageTemplate> ours = new("ask"), theirs = new("ask-more");
+        var send = new Node { Id = new("own"), Type = "message.send", Endpoint = LotStart.Etcher, Parameters = [new("template", "ask"), new("sml", "ask")] };
+        Applied(studio.Apply(new PutMessage(new() { Id = ours, Sml = "S1F3 W ." }), new PutMessage(new() { Id = theirs, Sml = "S1F3 W <L>." }), new AddNode(LotStart.Scenario, send)));
+        Applied(studio.Bus.Apply(new EditRequest([new ChangeNode(LotStart.Scenario, send.With("template", "ask-more"))]) { Label = "theirs", Customer = Acme.Id }));
+
+        // Whoever does it as a customer does it for all: a name is everybody's.
+        Applied(studio.Bus.Apply(new EditRequest([new RenameMessage(ours, new("s1f3")), new RenameMessage(theirs, new("s1f3-all"))]) { Label = "rename", Customer = Acme.Id }));
+        Assert.Equal(["s1f1", "s1f3", "s1f3-all"], studio.State.Project.Messages.Select(message => message.Id.Value));
+
+        // What only has the same letters in it stays.
+        Assert.Equal((ParameterValue)"s1f3", studio.Scenario.FindNode(send.Id)!["template"]);
+        Assert.Equal((ParameterValue)"ask", studio.Scenario.FindNode(send.Id)!["sml"]);
+        Assert.Equal((ParameterValue)"s1f3-all", studio.State.For(Acme.Id)!.Project.FindScenario(LotStart.Scenario)!.FindNode(send.Id)!["template"]);
+    }
+
+    /// <summary>A copy is for everybody what the first one is for them, whoever looks at it while it is made.</summary>
+    [Fact(Timeout = 15_000)]
+    public async Task ACopyIsDifferentForACustomerAsTheFirstOneIs()
+    {
+        using var studio = await Studio.OpenAsync(TestContext.Current.CancellationToken, ForTwo);
+        var before = studio.State.Project;
+        Applied(studio.Bus.Apply(new EditRequest([new CopyScenario(LotStart.Scenario, new("again"), "Again"), new CopyEndpoint(LotStart.Etcher, new("etch-02"), "ETCH-02", new(3, 5))]) { Label = "copy", Customer = Borealis.Id }));
+
+        var after = studio.State.Project;
+        Assert.Equal(before.Scenarios[0] with { Id = new("again"), Name = "Again" }, after.FindScenario(new("again")));
+        Assert.Equal(before.FindEndpoint(LotStart.Etcher)! with { Id = new("etch-02"), Name = "ETCH-02", Placement = new(3, 5) }, after.Endpoints[^1]);
+        Assert.Equal(before.Links[0] with { Id = new("mes-etch-02"), Equipment = before.Links[0].Equipment with { Endpoint = new("etch-02") } }, after.Links[1]);
+
+        foreach (var customer in new[] { Acme.Id, Borealis.Id })
+        {
+            var theirs = studio.State.For(customer)!.Project;
+            Assert.Equal(theirs.FindScenario(LotStart.Scenario)! with { Id = new("again"), Name = "Again" }, theirs.FindScenario(new("again")));
+            Assert.Equal(theirs.FindEndpoint(LotStart.Etcher)!.Definition, theirs.Endpoints[^1].Definition);
+            Assert.Equal(theirs.Links[0].Timers, theirs.Links[1].Timers);
+        }
+
+        // They have nothing to do with each other from now on.
+        Applied(studio.Apply(new RemoveScenario(LotStart.Scenario), new RemoveEndpoint(LotStart.Etcher)));
+        Assert.Equal(new Id<Scenario>("again"), studio.State.Project.FindCustomer(Borealis.Id)!.Nodes.Single().Scenario);
+        Assert.Equal(new Id<Endpoint>("etch-02"), studio.State.Project.FindCustomer(Borealis.Id)!.Endpoints.Single().Endpoint);
+        Assert.Equal(new Id<Link>("mes-etch-02"), studio.State.Project.FindCustomer(Borealis.Id)!.Links.Single().Link);
+    }
+
+    /// <summary>Two that wait at one port are one too many, whoever has them there.</summary>
+    [Fact(Timeout = 15_000)]
+    public async Task ALinkThatIsCopiedHasAPortOfItsOwn()
+    {
+        var cable = LotStart.Project.Links[0];
+        var project = LotStart.Project with
+        {
+            Links = [cable with { Transport = Port(5000) }],
+            Customers = [Acme with { Links = [new() { Link = Cable, Transport = Port(5002) }] }],
+        };
+
+        using var studio = await Studio.OpenAsync(TestContext.Current.CancellationToken, project);
+        Applied(studio.Apply(new CopyEndpoint(LotStart.Etcher, new("etch-02"), "ETCH-02", default), new CopyEndpoint(new("etch-02"), new("etch-03"), "ETCH-03", default)));
+
+        Assert.Equal([Port(5000), Port(5001), Port(5004)], studio.State.Project.Links.Select(link => link.Transport));
+        Assert.Equal([Port(5002), Port(5003), Port(5005)], studio.State.For(Acme.Id)!.Project.Links.Select(link => link.Transport));
+
+        // A host has its machines, and another one would need others. After the highest port there is none.
+        Applied(studio.Apply(new CopyEndpoint(LotStart.Mes, new("mes-2"), "MES 2", default), new ChangeLink(cable with { Transport = Port(65535) }), new CopyEndpoint(LotStart.Etcher, new("etch-04"), "ETCH-04", default)));
+        Assert.Equal(["mes-etch-01", "mes-etch-02", "mes-etch-03", "mes-etch-04"], studio.State.Project.Links.Select(link => link.Id.Value));
+        Assert.Equal(Port(65535), studio.State.Project.Links[^1].Transport);
+
+        static LinkTransport Port(int port) => new TcpTransport { Address = "127.0.0.1", Port = port };
+    }
+
     [Fact(Timeout = 15_000)]
     public async Task CustomersComeAndGo()
     {

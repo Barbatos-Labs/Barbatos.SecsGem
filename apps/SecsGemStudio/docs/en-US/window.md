@@ -49,9 +49,43 @@ over the ports, where lines begin.
 | Delete, Ctrl+A, Ctrl+C, Ctrl+V | Remove, select all, copy and paste steps. Delete also removes a line that is selected |
 | Ctrl+G, Ctrl+Shift+G | A frame around the selected steps, and no frame |
 | N | A note where the mouse is |
-| F2 | Write on the selected note, or change the title of the selected frame |
+| Ctrl+D | Duplicate what is selected: steps, notes, a frame, or a row of the list on the left |
+| F2 | Write on the selected note, or change the title of the selected frame or the name of the selected row |
 | F | Show the whole scenario |
 | Home on the floor | Show the whole floor |
+
+## The button on the right
+
+A right click opens a menu of what you can do with what is under the mouse. It selects it as well, so that you see
+what the menu is about. If something has a key, the menu says so. Shift+F10 opens the menu without the mouse.
+
+| Click on | And the menu has, for example |
+| --- | --- |
+| A step | **Add a step after it…**, **Pass it over**, **Select all that comes after it**, **Delete, and close the gap** |
+| Several steps | **Put in line**, **Put a frame around** |
+| A line | **Put a step in between…** |
+| An empty place in the drawing | **Add a step…**, **Put a note here**, **Paste here** |
+| A scenario | **Rename**, **Duplicate** |
+| A machine, in the list or on the floor | **Go to it on the floor**, **Rename**, **Duplicate** |
+| An empty place on the floor | **Add a machine here** |
+| A line of the trace | **Keep it in the project**, **Look it up in the messages**, and **Copy**, as SML or as JSON |
+| A message, or a row of the page **Machine** | **Put it into the scenario** |
+
+The copy of a machine has a link of its own to the same HOST. What is different for a customer is different in a
+copy as well.
+
+## By hand, while a scenario runs
+
+You can have a hand in a run. A right click on a machine offers **Trigger an event**, **Set or clear an alarm**,
+**Send a command** and **Make something go wrong**. A step has **Do it now**, and the rows of the page **Machine**
+have **Trigger it now**, **Set it now** and **Send it now**.
+
+It happens at once, beside what the scenario does, and with the values that its variables have at that moment. The
+trace says of each that it was done by hand. If it does not work, that does not end the run, and Studio says why
+not.
+
+Nothing can be done for a machine that is outside Studio, or has no part in the run. An event that you have added
+since the run began is there from the next run on.
 
 ## The floor
 
@@ -81,8 +115,9 @@ way.
 - **Search** finds a machine, a message or a word.
 - A click on the head of a column puts the lines in its order, and another click turns it round. The arrow
   says which column it is. The newest line is on top if you click **Time** once more.
-- A right click on **Time** chooses how the time is shown: the clock with thousandths, the clock to the second,
-  or how long after the beginning. Studio remembers it. The date is in the tip of the time.
+- A right click on **Time** also chooses how the time is shown: the clock with thousandths, the clock to the
+  second, or how long after the beginning. Studio remembers it. The date is in the tip of the time.
+- A right click on a line can show only its message or only its machine. **Show all lines again** ends that.
 
 The run begins at the time on the wall, and has a clock of its own from then on. With a speed of 20× a minute is
 over in three seconds, and the timers of the protocol go as fast. Whenever that clock is no longer the one on

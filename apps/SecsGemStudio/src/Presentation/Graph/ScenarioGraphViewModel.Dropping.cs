@@ -100,10 +100,7 @@ public sealed partial class ScenarioGraphViewModel
             return false;
         }
 
-        var (x, y) = (moved.Location.X - moved.Kept.X, moved.Location.Y - moved.Kept.Y);
-
-        var clip = Clip.Of(scenario, [.. items.OfType<NodeViewModel>().Select(node => node.Id)], [.. items.OfType<NoteViewModel>().Select(note => note.Id)]);
-        return Put(clip, "edit.copy", x, y);
+        return Put(ClipOf(scenario, items), "edit.copy", moved.Location.X - moved.Kept.X, moved.Location.Y - moved.Kept.Y);
     }
 
     private void Light(IAimedAt? target)
@@ -134,9 +131,8 @@ public sealed partial class ScenarioGraphViewModel
 
         if (PortAt(at, reach) is { } port && steps.Where(offer => PaletteViewModel.Partner(offer.Type, port) is not null).ToList() is { Count: > 0 } fitting)
         {
-            var place = port.IsInput ? new CanvasPoint(port.Node.Location.X - Across, port.Node.Location.Y) : new CanvasPoint(port.Node.Area.Right + Gap, port.Node.Location.Y);
             var name = port.Title.Length == 0 ? _texts["drop.way-in"] : port.Title;
-            return (Of(_texts.Fill("drop.port", ("port", name), ("step", port.Node.Title)), fitting, offer => Put(offer, Free(place), port, port.Node)), port);
+            return (Of(_texts.Fill("drop.port", ("port", name), ("step", port.Node.Title)), fitting, offer => PutAt(offer, port)), port);
         }
 
         if (step is not null)
@@ -169,7 +165,7 @@ public sealed partial class ScenarioGraphViewModel
             return new DropAim(ways is [var only] ? only.Title : _texts.Fill("drop.into", ("step", step.Title)), ways);
         }
 
-        var past = _catalog.Find(step.Model.Type)?.WayPast(step.Model) is { } way ? step.Outputs.FirstOrDefault(port => port.Definition == way) : null;
+        var past = PastOf(step);
         var behind = Of(_texts.Fill("drop.after", ("step", step.Title)), steps, offer => PutAfter(offer, step, past));
 
         return ways.Count > 0 ? new DropAim(_texts.Fill("drop.into", ("step", step.Title)), [.. ways, .. behind.Ways])
@@ -224,39 +220,43 @@ public sealed partial class ScenarioGraphViewModel
         new Connect(scenario.Id, new Edge(new PortRef(step, way.Past.Name), edge.To)),
     ];
 
-    /// <summary>Puts a step into a line.</summary>
-    private void PutBetween(StepOffer offer, EdgeViewModel line, CanvasPoint at)
+    /// <summary>Puts a step beside another one and joins it to a port of that.</summary>
+    private NodeViewModel? PutAt(StepOffer offer, PortViewModel port)
     {
-        if (Scenario is { } scenario && WayInto(offer) is { } way)
+        var place = port.IsInput ? new CanvasPoint(port.Node.Location.X - Across, port.Node.Location.Y) : new CanvasPoint(port.Node.Area.Right + Gap, port.Node.Location.Y);
+        return Put(offer, Free(place), port, port.Node);
+    }
+
+    /// <summary>Puts a step into a line.</summary>
+    private NodeViewModel? PutBetween(StepOffer offer, EdgeViewModel line, CanvasPoint at)
+    {
+        if (Scenario is not { } scenario || WayInto(offer) is not { } way)
         {
-            var (place, moves) = RoomIn(scenario, line, at, null);
-            Put(offer, place, null, line.Source.Node, id => [.. moves, .. Between(scenario, line.Model, id, way)]);
+            return null;
         }
+
+        var (place, moves) = RoomIn(scenario, line, at, null);
+        return Put(offer, place, null, line.Source.Node, id => [.. moves, .. Between(scenario, line.Model, id, way)]);
     }
 
     /// <summary>Puts a step behind another one, and before what was behind that.</summary>
-    private void PutAfter(StepOffer offer, NodeViewModel step, PortViewModel? past)
+    private NodeViewModel? PutAfter(StepOffer offer, NodeViewModel step, PortViewModel? past)
     {
         var free = Free(new CanvasPoint(step.Location.X, step.Area.Bottom + Aside));
 
         if (past is null || !HasWayIn(offer))
         {
             // It begins a way of its own, or holds something for others.
-            Put(offer, free, null, step);
+            return Put(offer, free, null, step);
         }
-        else if (Edges.FirstOrDefault(edge => edge.Source == past) is not { } line)
+
+        if (Edges.FirstOrDefault(edge => edge.Source == past) is not { } line)
         {
-            Put(offer, Free(new CanvasPoint(step.Location.X + Across, step.Location.Y)), past, step);
+            return Put(offer, Free(new CanvasPoint(step.Location.X + Across, step.Location.Y)), past, step);
         }
-        else if (WayInto(offer) is not null)
-        {
-            PutBetween(offer, line, new CanvasPoint(step.Area.Right + Gap, step.Area.Bottom + Aside));
-        }
-        else
-        {
-            // A way ends in it, and here one goes on already.
-            Put(offer, free, null, step);
-        }
+
+        // Where a way ends, one that goes on already does not lead.
+        return WayInto(offer) is not null ? PutBetween(offer, line, new CanvasPoint(step.Area.Right + Gap, step.Area.Bottom + Aside)) : Put(offer, free, null, step);
     }
 
     /// <summary>Finds where in a line a step goes, and says what has to go farther to the right for it.</summary>

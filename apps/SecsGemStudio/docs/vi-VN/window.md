@@ -48,9 +48,42 @@ Bàn tay mở nghĩa là kéo đi được, bàn tay chỉ nghĩa là bấm đư
 | Delete, Ctrl+A, Ctrl+C, Ctrl+V | Xóa, chọn hết, chép và dán các bước. Delete cũng xóa dây đang chọn |
 | Ctrl+G, Ctrl+Shift+G | Tạo khung quanh các bước đang chọn, bỏ khung |
 | N | Đặt ghi chú ngay chỗ con trỏ |
-| F2 | Viết lên ghi chú đang chọn, hoặc đổi tiêu đề khung đang chọn |
+| Ctrl+D | Nhân bản thứ đang chọn: các bước, ghi chú, khung, hoặc một dòng trong danh sách bên trái |
+| F2 | Viết lên ghi chú đang chọn, đổi tiêu đề khung đang chọn, hoặc đổi tên dòng đang chọn |
 | F | Hiện cả kịch bản |
 | Home trên mặt bằng | Hiện cả mặt bằng |
+
+## Chuột phải
+
+Bấm chuột phải vào thứ gì thì hiện menu những việc làm được với thứ đó. Nó cũng được chọn luôn, để bạn thấy menu
+đang nói về cái gì. Việc nào có phím tắt thì menu ghi sẵn bên cạnh. Shift+F10 mở menu mà không cần chuột.
+
+| Bấm vào | Menu có, ví dụ |
+| --- | --- |
+| Một bước | **Thêm bước phía sau…**, **Bỏ qua khi chạy**, **Chọn mọi bước phía sau**, **Xóa và nối liền lại** |
+| Nhiều bước đang chọn | **Căn chỉnh**, **Đóng khung lại** |
+| Một dây | **Chèn một bước vào giữa…** |
+| Chỗ trống trong bản vẽ | **Thêm bước…**, **Đặt ghi chú ở đây**, **Dán vào đây** |
+| Một kịch bản | **Đổi tên**, **Nhân bản** |
+| Một máy, trong danh sách hoặc trên mặt bằng | **Tới chỗ của nó trên mặt bằng**, **Đổi tên**, **Nhân bản** |
+| Chỗ trống trên mặt bằng | **Thêm máy ở đây** |
+| Một dòng trong trace | **Lưu vào project**, **Tra trong danh sách bản tin**, và **Sao chép**, dạng SML hoặc JSON |
+| Một bản tin, hoặc một dòng ở trang **Máy** | **Đưa vào kịch bản** |
+
+Máy nhân bản ra có link riêng tới cùng HOST. Khách hàng nào có điểm khác ở bản gốc thì ở bản sao cũng khác như
+vậy.
+
+## Làm bằng tay trong lúc chạy
+
+Bạn can thiệp được vào một lần chạy. Bấm chuột phải vào một máy để **Phát event**, **Bật hoặc tắt alarm**,
+**Gửi lệnh** hoặc **Gây lỗi**. Một bước thì có **Làm ngay bước này**, còn các dòng ở trang **Máy** có
+**Phát ngay**, **Bật ngay** và **Gửi ngay**.
+
+Việc đó xảy ra ngay lập tức, song song với kịch bản, và dùng giá trị các biến đang có lúc ấy. Trace ghi rõ đó là
+việc làm bằng tay. Nếu không làm được thì lần chạy vẫn tiếp tục, và Studio cho biết vì sao.
+
+Máy nằm ngoài Studio hoặc không tham gia lần chạy thì không làm gì được. Event vừa thêm trong lúc đang chạy thì
+từ lần chạy sau mới có.
 
 ## Mặt bằng
 
@@ -80,8 +113,9 @@ luôn trong tầm nhìn.
 - **Tìm** giúp tìm một máy, một bản tin hoặc một chữ.
 - Bấm vào tên một cột để sắp xếp theo cột đó, bấm lần nữa để đảo ngược. Mũi tên cho biết đang xếp theo cột
   nào. Bấm **Thời gian** thêm một lần thì dòng mới nhất nằm trên cùng.
-- Bấm chuột phải vào **Thời gian** để chọn cách hiện giờ: giờ thật tới phần nghìn giây, giờ thật gọn tới giây,
-  hoặc tính từ lúc bắt đầu chạy. Studio nhớ lựa chọn này. Ngày tháng nằm trong chú thích của ô giờ.
+- Bấm chuột phải vào **Thời gian** còn chọn được cách hiện giờ: giờ thật tới phần nghìn giây, giờ thật gọn tới
+  giây, hoặc tính từ lúc bắt đầu chạy. Studio nhớ lựa chọn này. Ngày tháng nằm trong chú thích của ô giờ.
+- Bấm chuột phải vào một dòng để chỉ xem bản tin đó hoặc máy đó. **Hiện lại mọi dòng** để xem đủ như cũ.
 
 Lần chạy bắt đầu đúng giờ thật, rồi từ đó có đồng hồ riêng. Với tốc độ 20×, một phút trôi qua trong ba giây, và
 các timer của giao thức cũng nhanh theo như vậy. Khi đồng hồ này lệch với giờ thật, vì tốc độ hoặc vì tạm dừng,

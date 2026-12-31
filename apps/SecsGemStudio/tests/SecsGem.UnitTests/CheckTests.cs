@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGem.Serialization.Json;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
@@ -74,6 +75,12 @@ public sealed class CheckTests
         // Cut in the middle of a text: it says so, and shows the bytes.
         var broken = _floor.Reader.ToSml(answer with { Bytes = answer.Bytes[..^4] });
         Assert.Contains(Convert.ToHexString(answer.Bytes.Span[..16]), broken, StringComparison.Ordinal);
+
+        // JSON is as the library writes it, so it reads it too. It has no way to say what cannot be read.
+        using var again = JsonFormatReader.Parse(_floor.Reader.ToJson(answer)).Single();
+        Assert.Equal((1, 2, false, "ETCH-3000"), (again.S, again.F, again.ReplyExpected, again.Item![0].GetString()));
+        Assert.Empty(_floor.Reader.ToJson(frames[0]));
+        Assert.Empty(_floor.Reader.ToJson(answer with { Bytes = answer.Bytes[..^4] }));
     }
 
     private static IEnumerable<Issue> Check(SimulationProject project)

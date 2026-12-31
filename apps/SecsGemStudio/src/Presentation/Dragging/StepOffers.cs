@@ -66,6 +66,16 @@ public sealed class StepOffers(NodeCatalog nodes, IMessageCatalogue messages, IS
         }
     }
 
+    /// <summary>Gives a step that does something with what a machine has, for somebody who does it at once and by hand.</summary>
+    /// <param name="kind">What kind of step.</param>
+    /// <param name="part">The event, the alarm or the command.</param>
+    /// <param name="project">The project.</param>
+    /// <param name="scenario">The scenario that runs, for its variables.</param>
+    internal static Node? DeedOf(string kind, DraggedPart part, SimulationProject project, Scenario scenario)
+        => project.FindEndpoint(part.Machine) is { } machine
+            ? new Node { Id = new("by-hand"), Type = kind, Endpoint = part.Machine, Parameters = [.. FieldsOf(kind, part, machine.Definition, scenario)] }
+            : null;
+
     /// <summary>Gives the fields of a step that take it.</summary>
     internal IReadOnlyList<FieldOffer> FieldsFor(Dragged what, Node node, SimulationProject project, Scenario scenario)
     {

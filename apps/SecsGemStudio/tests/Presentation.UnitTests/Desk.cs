@@ -16,6 +16,7 @@ using Barbatos.SecsGemStudio.Presentation.Guides;
 using Barbatos.SecsGemStudio.Presentation.Inspector;
 using Barbatos.SecsGemStudio.Presentation.Issues;
 using Barbatos.SecsGemStudio.Presentation.Machines;
+using Barbatos.SecsGemStudio.Presentation.Menus;
 using Barbatos.SecsGemStudio.Presentation.Messages;
 using Barbatos.SecsGemStudio.Presentation.Projects;
 using Barbatos.SecsGemStudio.Presentation.Running;
@@ -46,6 +47,7 @@ internal sealed class Desk : IAsyncDisposable
             .AddSingleton(thread)
             .AddSingleton<IStudioDialogs>(Dialogs)
             .AddSingleton<IStudioSettings>(Settings)
+            .AddSingleton<IStudioClipboard>(Clipboard)
             .AddSingleton<IStudioHelp>(Help);
 
         if (runs is not null)
@@ -65,6 +67,8 @@ internal sealed class Desk : IAsyncDisposable
     public TestAgents Agents { get; } = new();
 
     public TestHelp Help { get; } = new();
+
+    public TestClipboard Clipboard { get; } = new();
 
     public IStudioTexts Texts => Get<IStudioTexts>();
 
@@ -144,6 +148,13 @@ internal sealed class Desk : IAsyncDisposable
             return Task.CompletedTask;
         },
         culture);
+
+    /// <summary>Gives the menu of something on the canvas, or of the canvas itself.</summary>
+    public IReadOnlyList<MenuEntry> On(object? about) => Get<CanvasMenu>().MenuAt(about, new CanvasPoint(200, 1500));
+
+    /// <summary>Gives the menu of a row, or of the list itself.</summary>
+    public IReadOnlyList<MenuEntry> Menu<T>(object? about)
+        where T : IMenuSource => Get<T>().MenuFor(about);
 
     public T Get<T>()
         where T : notnull => _services.GetRequiredService<T>();
@@ -294,6 +305,20 @@ internal sealed class TestHelp : IStudioHelp
     {
         Pages.Add((culture, page));
         return HasBrowser;
+    }
+}
+
+internal sealed class TestClipboard : IStudioClipboard
+{
+    /// <summary>Gets or sets a value indicating whether another program holds it.</summary>
+    public bool IsHeld { get; set; }
+
+    public string? Text { get; private set; }
+
+    public bool Put(string text)
+    {
+        Text = IsHeld ? Text : text;
+        return !IsHeld;
     }
 }
 

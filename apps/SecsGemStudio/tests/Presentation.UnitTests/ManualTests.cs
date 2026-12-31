@@ -226,7 +226,7 @@ public sealed partial class ManualTests
         // What Studio says of it is what the page says that it does.
         Assert.Equal(IssueKinds.NoTimeout.Code, Assert.Single(desk.Project.State!.Issues).Code);
         desk.Graph.EndLineCommand.Execute((wait.Outputs.Single(port => port.Definition.Name == "timeout"), (object?)null));
-        desk.Graph.Add(desk.Graph.QuickSearch.Items.Single(item => item.Type.Key == "check.fail").Type, new CanvasPoint(900, 300), desk.Graph.WaitingPort);
+        desk.Graph.Answer(desk.Graph.QuickSearch.Items.Single(item => item.Type.Key == "check.fail").Type, new CanvasPoint(900, 300));
         Field<TextParameterViewModel>("reason").Text = "ProcessEnd never came";
         Assert.Empty(desk.Project.State!.Issues);
 

@@ -4,8 +4,10 @@
 // All Rights Reserved.
 
 using System.Text;
+using System.Text.Json;
 using Barbatos.SecsGem;
 using Barbatos.SecsGem.Catalog;
+using Barbatos.SecsGem.Serialization.Json;
 using Barbatos.SecsGem.Serialization.Sml;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.SecsGem.Messages;
@@ -42,6 +44,32 @@ internal sealed class FrameReader : IFrameReader
             }
 
             return text.ToString();
+        }
+    }
+
+    public string ToJson(FrameSent frame)
+    {
+        if (frame.Kind != FrameKind.Data)
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            using var message = new SecsMessage(frame.Stream, frame.Function, frame.ReplyExpected) { Item = Bodies.Read(frame) };
+            using var text = new MemoryStream();
+
+            using (var writer = new Utf8JsonWriter(text, new JsonWriterOptions { Indented = true }))
+            {
+                JsonFormatWriter.WriteMessage(writer, message);
+            }
+
+            return Encoding.UTF8.GetString(text.ToArray());
+        }
+        catch (SecsDecodeException)
+        {
+            // JSON has no way to say what these bytes are, and SML shows them.
+            return string.Empty;
         }
     }
 

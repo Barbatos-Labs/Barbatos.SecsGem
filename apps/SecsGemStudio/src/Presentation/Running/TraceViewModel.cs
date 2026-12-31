@@ -190,17 +190,7 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets or sets how the lines say when they were.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsClock), nameof(IsShort), nameof(IsElapsed))]
     public partial TraceTime ShownTime { get; set; }
-
-    /// <summary>Gets a value indicating whether they have the time on the wall, with thousandths.</summary>
-    public bool IsClock => ShownTime == TraceTime.Clock;
-
-    /// <summary>Gets a value indicating whether they have the time on the wall, to the second.</summary>
-    public bool IsShort => ShownTime == TraceTime.Short;
-
-    /// <summary>Gets a value indicating whether they have how long after the beginning it was.</summary>
-    public bool IsElapsed => ShownTime == TraceTime.Elapsed;
 
     /// <summary>Gets the column that the lines are in the order of.</summary>
     [ObservableProperty]
@@ -353,8 +343,17 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
         Fill();
     }
 
-    [RelayCommand]
-    private void ShowTime(TraceTime time) => ShownTime = time;
+    /// <summary>Puts the lines in the order of a column.</summary>
+    /// <param name="column">The column.</param>
+    /// <param name="isDescending">Whether what would be last is first.</param>
+    public void SortBy(TraceColumn column, bool isDescending)
+    {
+        if ((column, isDescending) != (SortedBy, IsDescending))
+        {
+            (SortedBy, IsDescending) = (column, isDescending);
+            Fill();
+        }
+    }
 
     private string AlarmOf(AlarmChanged change)
         => _feed.Run?.Request.Project.FindEndpoint(change.Machine)?.Definition.Alarms.Find(alarm => alarm.Id == change.Alarm) is { } known ? $"{known.Id} {known.Text}" : $"{change.Alarm}";

@@ -173,22 +173,41 @@
     <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
     <Setter Property="OverridesDefaultStyle" Value="True" />
     <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="ToolTipService.InitialShowDelay" Value="700" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="MenuItem">
           <Border x:Name="Back" MinHeight="28" MinWidth="200" Padding="8,4,12,4" CornerRadius="4" Background="Transparent">
             <Grid>
               <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" MinWidth="14" SharedSizeGroup="Icon" />
+                <ColumnDefinition Width="Auto" SharedSizeGroup="Check" />
+                <ColumnDefinition Width="Auto" MinWidth="6" SharedSizeGroup="Icon" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" SharedSizeGroup="Detail" />
+                <ColumnDefinition Width="Auto" SharedSizeGroup="More" />
               </Grid.ColumnDefinitions>
-              <ContentPresenter Margin="0,0,8,0" VerticalAlignment="Center" HorizontalAlignment="Left" ContentSource="Icon" />
-              <TextBlock Grid.Column="1" MaxWidth="420" VerticalAlignment="Center" Text="{TemplateBinding Header}" TextWrapping="Wrap" />
-              <TextBlock Grid.Column="2" Margin="22,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource Look.Dim}" Text="{TemplateBinding InputGestureText}" />
+              <Path x:Name="Check" Visibility="Collapsed" Width="11" Height="9" Margin="0,0,8,0" VerticalAlignment="Center" Data="M 0.5,5 L 4,8.5 L 10.5,0.5" Stroke="{StaticResource Look.Accent}" StrokeThickness="2" />
+              <ContentPresenter Grid.Column="1" Margin="0,0,8,0" VerticalAlignment="Center" HorizontalAlignment="Left" ContentSource="Icon" />
+              <TextBlock Grid.Column="2" MaxWidth="420" VerticalAlignment="Center" Text="{TemplateBinding Header}" TextWrapping="Wrap" />
+              <TextBlock Grid.Column="3" Margin="22,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource Look.Dim}" Text="{TemplateBinding InputGestureText}" />
+              <Path x:Name="More" Grid.Column="4" Visibility="Collapsed" Margin="22,0,0,0" VerticalAlignment="Center" Data="M 0,0 L 4,4 L 0,8" Stroke="{StaticResource Look.Dim}" StrokeThickness="1.5" />
+              <Popup x:Name="PART_Popup" Placement="Right" PlacementTarget="{Binding ElementName=Back}" HorizontalOffset="2" VerticalOffset="-5" AllowsTransparency="True" Focusable="False"
+                     IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                <Border MaxHeight="520" Padding="4" CornerRadius="6" Background="{StaticResource Look.Raised}" BorderBrush="{StaticResource Look.Line}" BorderThickness="1" Grid.IsSharedSizeScope="True">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
+                  </ScrollViewer>
+                </Border>
+              </Popup>
             </Grid>
           </Border>
           <ControlTemplate.Triggers>
+            <Trigger Property="HasItems" Value="True">
+              <Setter TargetName="More" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+            </Trigger>
             <Trigger Property="IsHighlighted" Value="True">
               <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Chosen}" />
             </Trigger>
@@ -196,6 +215,17 @@
               <Setter Property="Opacity" Value="0.4" />
             </Trigger>
           </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="Look.MenuLine" TargetType="Separator">
+    <Setter Property="OverridesDefaultStyle" Value="True" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Separator">
+          <Border Height="1" Margin="8,4" Background="{StaticResource Look.Line}" SnapsToDevicePixels="True" />
         </ControlTemplate>
       </Setter.Value>
     </Setter>

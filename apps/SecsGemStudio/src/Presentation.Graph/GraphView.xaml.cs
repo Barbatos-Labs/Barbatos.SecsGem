@@ -11,6 +11,8 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Presentation.Dragging;
+using Barbatos.SecsGemStudio.Presentation.Menus;
+using Barbatos.Wpf.Aquarius.Composition;
 using CommunityToolkit.Mvvm.Input;
 using Nodify;
 using Nodify.Events;
@@ -173,9 +175,7 @@ public partial class GraphView : UserControl
         switch (e.Key)
         {
             case Key.Space:
-                graph.WaitingPort = null;
-                graph.QuickSearch.Begin(null);
-                OpenSearch();
+                graph.Ask();
                 e.Handled = true;
                 break;
 
@@ -300,11 +300,38 @@ public partial class GraphView : UserControl
         }
     }
 
-    private void OnSearchWanted(object? sender, EventArgs e) => OpenSearch();
-
-    private void OpenSearch()
+    /// <summary>Shows what can be done with what was clicked on. With the key it is about what is selected.</summary>
+    private void OnMenuOpening(object sender, ContextMenuEventArgs e)
     {
-        _place = Editor.MouseLocation;
+        if (Graph is not { HasScenario: true } graph || Setup.Resolve(typeof(CanvasMenu)) is not CanvasMenu menu)
+        {
+            return;
+        }
+
+        e.Handled = true;
+
+        if (e.CursorLeft >= 0)
+        {
+            var about = Around.Of(e.OriginalSource).OfType<FrameworkElement>().Select(element => element.DataContext).FirstOrDefault(context => context is PortViewModel or CanvasItemViewModel or EdgeViewModel or GroupViewModel);
+
+            // A line is thin, and nobody has to hit it to the point.
+            about ??= LineAt(new EllipseGeometry(Mouse.GetPosition(Editor), LineReach, LineReach));
+            Menu.Show(menu.MenuAt(about, Snapped(Editor.MouseLocation)), Editor);
+            return;
+        }
+
+        var item = graph.Items.FirstOrDefault(item => item.IsSelected);
+        var area = graph.SelectedFrame?.Area ?? (item is null ? null : graph.PlaceOf(item));
+        var place = area is { } known ? new Point(known.X, known.Bottom) : Middle;
+        Menu.Show(
+            menu.MenuAt((object?)graph.SelectedFrame ?? (object?)graph.SelectedLine ?? item, Snapped(place)),
+            Editor,
+            (Point)((place - Editor.ViewportLocation) * Editor.ViewportZoom));
+    }
+
+    private void OnSearchWanted(object? sender, SearchWantedEventArgs e)
+    {
+        _place = e.At is { } at ? new Point(at.X, at.Y) : Editor.MouseLocation;
         Search.IsOpen = true;
 
         // The popup is a window of its own, which has the keyboard only after it is there.
@@ -341,7 +368,7 @@ public partial class GraphView : UserControl
         if (Found.SelectedItem is PaletteItem item && Graph is { } graph)
         {
             Search.IsOpen = false;
-            graph.Add(item.Type, Snapped(_place), graph.WaitingPort);
+            graph.Answer(item.Type, Snapped(_place));
             Editor.Focus();
         }
     }

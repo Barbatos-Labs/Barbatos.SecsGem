@@ -176,7 +176,7 @@ public sealed class RandomEditTests
             // Those whose ports come from their fields are few, and it is about them that a change is hard.
             var special = nodes.Where(existing => Catalog.Find(existing.Type)?.PortsFromFields is not null).ToArray();
 
-            return Next(0, 34) switch
+            return Next(0, 37) switch
             {
                 0 => new RenameProject(Name()),
                 1 or 2 => new AddEndpoint(Endpoint()),
@@ -208,7 +208,10 @@ public sealed class RandomEditTests
                     Position = new(_random.NextDouble(), -_random.NextDouble()),
                     Width = 80 + _random.NextDouble(),
                 }),
-                _ => new RemoveNote(scenario, Id<Note>()),
+                34 => new RemoveNote(scenario, Id<Note>()),
+                35 => new RenameMessage(Id<MessageTemplate>(), Id<MessageTemplate>()),
+                36 => new CopyScenario(scenario, Id<Scenario>(), Name()),
+                _ => new CopyEndpoint(Id<Endpoint>(), Id<Endpoint>(), Name(), new(Next(-9, 9), Next(-9, 9))),
             };
         }
 

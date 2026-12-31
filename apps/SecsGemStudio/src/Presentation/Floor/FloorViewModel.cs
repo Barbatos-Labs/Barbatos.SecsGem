@@ -194,6 +194,16 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
     /// <summary>Gives the place of a message on the floor, or null if its link is not in the project any more.</summary>
     public FloorPoint? PlaceOf(Packet packet) => _routes.GetValueOrDefault(packet.First.Link)?.Way.At(packet.Place);
 
+    /// <summary>Gets the place on the floor that somebody has clicked on last with the button on the right, for what goes there.</summary>
+    public FloorPoint? Spot { get; private set; }
+
+    /// <summary>Selects what is at a point of the screen, for a menu that is about it, and remembers where that is.</summary>
+    public void PickAt(ScreenPoint at)
+    {
+        Spot = Camera.FloorAt(at);
+        SelectAt(at);
+    }
+
     /// <summary>Selects what is at a point of the screen, or nothing.</summary>
     /// <returns>The host or the machine, if it is one.</returns>
     public StationViewModel? SelectAt(ScreenPoint at)
@@ -315,6 +325,15 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
 
     /// <summary>Looks at the floor from more above, or from more in front.</summary>
     public void Tilt(double degrees) => Move(() => Camera.Tilt += degrees);
+
+    /// <summary>Goes to somebody.</summary>
+    public void FlyTo(Id<Endpoint> endpoint)
+    {
+        if (Stations.FirstOrDefault(station => station.Id == endpoint) is { } station)
+        {
+            FlyTo(station);
+        }
+    }
 
     /// <summary>Goes to somebody.</summary>
     public void FlyTo(StationViewModel station)

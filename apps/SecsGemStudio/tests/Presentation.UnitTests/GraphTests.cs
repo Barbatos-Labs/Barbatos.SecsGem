@@ -109,10 +109,14 @@ public sealed class GraphTests
         desk.Graph.EndLineCommand.Execute((from, (object?)null));
 
         Assert.Equal(1, wanted);
-        Assert.Same(from, desk.Graph.WaitingPort);
 
         // Only what takes a message, whatever else there is.
         Assert.Equal(["data.body", "message.reply"], desk.Graph.QuickSearch.Items.Select(item => item.Type.Key).Order(StringComparer.Ordinal));
+
+        // What is chosen goes where the line was let go, and the line goes to it.
+        var added = desk.Graph.Answer(desk.Type("message.reply"), new CanvasPoint(50, 900))!;
+        Assert.Equal(new CanvasPoint(50, 900), added.Location);
+        Assert.Contains(desk.Scenario.Edges, edge => edge.From == from.Reference && edge.To.Node == added.Id);
     });
 
     [Fact(Timeout = 15_000)]

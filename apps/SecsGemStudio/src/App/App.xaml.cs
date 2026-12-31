@@ -51,6 +51,7 @@ public partial class App : WpfApplication
             .AddSingleton<IStudioSettings>(settings)
             .AddSingleton<IStudioDialogs, StudioDialogs>()
             .AddSingleton<IStudioHelp, StudioHelp>()
+            .AddSingleton<IStudioClipboard, StudioClipboard>()
             .AddSingleton<IUiThread>(new UiThread(Dispatcher))
             .AddSingleton<MainWindow>()
             .AddSingleton<SelfCheck>()
@@ -59,6 +60,7 @@ public partial class App : WpfApplication
 
         var app = builder.Build();
         app.Services.UseAquarius();
+        Presentation.Graph.Menu.ServeTextBoxes(app.Services.GetRequiredService<IStudioTexts>());
         app.Services.UseWpfLocalization().SetLocalizationCulture(app.Services.GetRequiredService<IStudioTexts>().Culture);
         return app;
     }

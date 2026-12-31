@@ -130,6 +130,8 @@ Try it with `dryRun`. It says which edit is wrong, and changes nothing. Then sen
 - **A place in a message** counts from 0. S6F11 is `<L DATAID CEID <L <L RPTID <L values>>>>`, so `2.0.1.0` is
   the first value of the first report.
 - **Leave the places out.** Studio puts new nodes, notes and machines where there is room.
+- **For one more of the same**, `copyEndpoint` makes another machine with all it has and a link to the same host, and
+  `copyScenario` another scenario. What is different for a customer comes along, which `putEndpoint` cannot do.
 - **`putNote` is for what the user should read on the drawing**, such as why a step is there:
   `{ "id": "why", "text": "...", "node": "send" }` stands over that node and goes where it goes. A run knows
   nothing of it.

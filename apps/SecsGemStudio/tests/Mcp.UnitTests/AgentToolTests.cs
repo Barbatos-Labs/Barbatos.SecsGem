@@ -156,6 +156,78 @@ public sealed class AgentToolTests
     }
 
     [Fact(Timeout = 30_000)]
+    public async Task AKeptMessageHasAnotherNameInEveryStep()
+    {
+        await using var studio = new Studio(LotStart.Project);
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+
+        await agent.AskAsync("project_apply_edits", """
+            { "label": "x", "edits": [
+              { "kind": "putMessage", "id": "s1f1", "sml": "S1F1 W ." },
+              { "kind": "putNodes", "scenario": "lot-start", "nodes": [ { "id": "ask", "type": "message.send", "endpoint": "etch-01", "parameters": { "template": "s1f1" } } ] },
+              { "kind": "renameMessage", "id": "s1f1", "newId": "who-is-there" } ] }
+            """);
+
+        Assert.Equal("who-is-there", studio.Project.Messages.Single().Id.Value);
+        Assert.Equal((ParameterValue)"who-is-there", studio.Project.FindScenario(LotStart.Scenario)!.FindNode(new("ask"))!["template"]);
+
+        // A name that is taken stays with who has it.
+        var refused = await agent.RefusedAsync("project_apply_edits", """
+            { "label": "x", "edits": [
+              { "kind": "putMessage", "id": "other", "sml": "S1F1 W ." },
+              { "kind": "renameMessage", "id": "other", "newId": "who-is-there" } ] }
+            """);
+        Assert.Equal(IssueKinds.Exists.Code, refused.GetProperty("refusal").GetProperty("code").GetString());
+        Assert.Single(studio.Project.Messages);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task ACopyIsAlreadyThereForWhatComesAfterIt()
+    {
+        await using var studio = new Studio(LotStart.ForTwo);
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+
+        await agent.AskAsync("project_apply_edits", """
+            { "label": "x", "customer": "borealis", "edits": [
+              { "kind": "copyEndpoint", "id": "etch-01", "newId": "etch-02", "name": "ETCH-02" },
+              { "kind": "putLink", "link": { "id": "mes-etch-02", "host": { "endpoint": "mes", "deviceId": 7, "mode": "active" }, "equipment": { "endpoint": "etch-02", "deviceId": 7, "mode": "passive" } } },
+              { "kind": "copyScenario", "id": "lot-start", "newId": "again", "name": "Again" },
+              { "kind": "putNodes", "scenario": "again", "nodes": [ { "id": "warm-up", "type": "flow.delay", "parameters": { "seconds": 9 } } ] },
+              { "kind": "connect", "scenario": "again", "edges": [ { "from": "report.next", "to": "late.in" } ] } ] }
+            """);
+
+        var (first, copy) = (studio.Project.FindScenario(LotStart.Scenario)!, studio.Project.FindScenario(new("again"))!);
+        Assert.Equal((first.Nodes.Count, first.Edges.Count + 1), (copy.Nodes.Count, copy.Edges.Count));
+        Assert.Equal(first.Nodes.Select(node => node.Position), copy.Nodes.Select(node => node.Position));
+
+        // What comes after the copy is theirs alone, and the copy is everybody's.
+        Assert.Equal(1, studio.Project.FindLink(new("mes-etch-02"))!.Equipment.DeviceId);
+        Assert.Equal(7, studio.Session.Current!.For(LotStart.Borealis.Id)!.Project.FindLink(new("mes-etch-02"))!.Equipment.DeviceId);
+
+        // The first place in the first row, beside the host and in front of the machine that is there.
+        Assert.Equal(new Placement(-0.5, 0), studio.Project.FindEndpoint(new("etch-02"))!.Placement);
+        Assert.Equal(studio.Project.FindEndpoint(LotStart.Etcher)!.Definition, studio.Project.FindEndpoint(new("etch-02"))!.Definition);
+    }
+
+    /// <summary>One link that leads out of Studio is a person's to make, and so is one more of it.</summary>
+    [Theory(Timeout = 30_000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AMachineThatIsReachedFromOutsideIsNotCopied(bool isOnlyForACustomer)
+    {
+        var place = new TcpTransport { Address = "192.0.2.1", Port = 5000 };
+        var cable = LotStart.Project.Links[0];
+        await using var studio = new Studio(isOnlyForACustomer
+            ? LotStart.Project with { Customers = [LotStart.Acme with { Links = [new() { Link = cable.Id, Transport = place }] }] }
+            : LotStart.Project with { Links = [cable with { Transport = place }] });
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+
+        var refused = await agent.RefusedAsync("project_apply_edits", """{ "label": "x", "edits": [ { "kind": "copyEndpoint", "id": "etch-01", "newId": "etch-02", "name": "ETCH-02" } ] }""");
+        Assert.Contains("person", ErrorOf(refused), StringComparison.Ordinal);
+        Assert.Single(studio.Project.Links);
+    }
+
+    [Fact(Timeout = 30_000)]
     public async Task WhatIsNewFindsAPlaceAndWhatIsThereKeepsIts()
     {
         await using var studio = new Studio(LotStart.Project);

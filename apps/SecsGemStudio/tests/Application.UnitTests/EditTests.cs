@@ -27,6 +27,10 @@ public sealed class EditTests
         ("an endpoint that is there", new AddEndpoint(Second with { Id = Etcher }), "SGS0002"),
         ("an endpoint that nothing names", new AddEndpoint(Second with { Id = default }), "SGS0014"),
         ("an endpoint with no name", new AddEndpoint(Second with { Name = string.Empty }), "SGS0004"),
+        ("no endpoint to copy", new CopyEndpoint(new("gone"), new("new"), "New", default), "SGS0003"),
+        ("a copy with the name of another endpoint", new CopyEndpoint(Etcher, LotStart.Mes, "New", default), "SGS0002"),
+        ("a copy of an endpoint that nothing names", new CopyEndpoint(Etcher, default, "New", default), "SGS0014"),
+        ("a copy of an endpoint with no name", new CopyEndpoint(Etcher, new("new"), string.Empty, default), "SGS0004"),
         ("a change to no endpoint", new ChangeEndpoint(Second), "SGS0003"),
         ("a change that takes the name", new ChangeEndpoint(LotStart.Project.Endpoints[1] with { Name = string.Empty }), "SGS0004"),
         ("no endpoint to remove", new RemoveEndpoint(Second.Id), "SGS0003"),
@@ -39,6 +43,10 @@ public sealed class EditTests
         ("a scenario that is there", new AddScenario(LotStart.Scenario, "Again"), "SGS0002"),
         ("a scenario that nothing names", new AddScenario(default, "Again"), "SGS0014"),
         ("a scenario with no name", new AddScenario(new("new"), string.Empty), "SGS0004"),
+        ("no scenario to copy", new CopyScenario(new("gone"), new("new"), "New"), "SGS0003"),
+        ("a copy with the name of another scenario", new CopyScenario(LotStart.Scenario, LotStart.Scenario, "New"), "SGS0002"),
+        ("a copy of a scenario that nothing names", new CopyScenario(LotStart.Scenario, default, "New"), "SGS0014"),
+        ("a copy of a scenario with no name", new CopyScenario(LotStart.Scenario, new("new"), string.Empty), "SGS0004"),
         ("no scenario to rename", new RenameScenario(new("gone"), "Gone"), "SGS0003"),
         ("a scenario renamed to nothing", new RenameScenario(LotStart.Scenario, string.Empty), "SGS0004"),
         ("no scenario to remove", new RemoveScenario(new("gone")), "SGS0003"),
@@ -65,6 +73,7 @@ public sealed class EditTests
         ("a note about no node", new PutNote(LotStart.Scenario, new() { Id = new("note"), Node = new("gone") }), "SGS0003"),
         ("no note to throw away", new RemoveNote(LotStart.Scenario, new("gone")), "SGS0003"),
         ("a message that nothing names", new PutMessage(new() { Id = default, Sml = "S1F1 W ." }), "SGS0014"),
+        ("no message to rename", new RenameMessage(new("gone"), new("new")), "SGS0003"),
         ("no message to remove", new RemoveMessage(new("gone")), "SGS0003"),
         ("a customer that is there", new AddCustomer(Acme with { Name = "Again" }), "SGS0002"),
         ("a customer that nothing names", new AddCustomer(Acme with { Id = default }), "SGS0014"),
@@ -151,6 +160,10 @@ public sealed class EditTests
         Applied(studio.Apply(new PutMessage(new() { Id = new("s1f3"), Sml = "S1F3 W <L>." })));
         Applied(studio.Apply(new PutMessage(new() { Id = new("s1f3"), Sml = "S1F3 W ." })));
         Assert.Equal("S1F3 W .", studio.State.Project.FindMessage(new("s1f3"))!.Sml);
+
+        // A name that is taken stays whose it is, and none is no name.
+        Assert.Equal("SGS0002", studio.Apply(new RenameMessage(new("s1f3"), new("s1f1"))).Refusal?.Code);
+        Assert.Equal("SGS0014", studio.Apply(new RenameMessage(new("s1f3"), default)).Refusal?.Code);
         Applied(studio.Apply(new RemoveMessage(new("s1f3"))));
         Assert.Equal(LotStart.Project, studio.State.Project);
     }

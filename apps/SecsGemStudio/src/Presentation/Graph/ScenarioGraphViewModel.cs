@@ -79,9 +79,6 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     /// <summary>Occurs when a place on the canvas is to be shown.</summary>
     public event EventHandler<ShowPlaceEventArgs>? ShowPlace;
 
-    /// <summary>Occurs when a line was let go where nothing is, and somebody may want a step there.</summary>
-    public event EventHandler? SearchWanted;
-
     /// <summary>Gets the scenario, or null.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasScenario))]
@@ -118,9 +115,6 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
     /// <summary>Gets the search that the space key opens.</summary>
     public PaletteViewModel QuickSearch { get; }
-
-    /// <summary>Gets or sets the port that the search is for, or null.</summary>
-    public PortViewModel? WaitingPort { get; set; }
 
     private IEnumerable<NodeViewModel> SelectedNodes => Nodes.Where(node => node.IsSelected);
 
@@ -164,19 +158,19 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     public NodeViewModel? AddNext(NodeType type, params ValueList<Field> parameters)
     {
         ArgumentNullException.ThrowIfNull(type);
+        return PutNext(new StepOffer(type, parameters));
+    }
 
+    private NodeViewModel? PutNext(StepOffer offer)
+    {
         var last = SelectedNodes.Take(2).ToList() is [var only] ? only : null;
-        var way = last is not null && _catalog.Find(last.Model.Type)?.WayPast(last.Model) is { } past
-            ? last.Outputs.FirstOrDefault(port => port.Definition == past)
-            : null;
-
-        way = way is { IsConnected: false } && PaletteViewModel.Partner(type, way) is not null ? way : null;
+        var way = last is not null && PastOf(last) is { IsConnected: false } past && PaletteViewModel.Partner(offer.Type, past) is not null ? past : null;
 
         var at = last is not null && way is not null ? new CanvasPoint(last.Location.X + Across, last.Location.Y)
             : Nodes.Count == 0 ? new CanvasPoint(0, 0)
             : new CanvasPoint(Nodes.Min(node => node.Location.X), Nodes.Max(node => node.Location.Y + node.Extent.Y) + Aside);
 
-        var added = Add(type, at, way, parameters);
+        var added = Put(offer, at, way);
 
         if (added is not null)
         {
@@ -292,9 +286,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         }
         else
         {
-            QuickSearch.Begin(from);
-            WaitingPort = from;
-            SearchWanted?.Invoke(this, EventArgs.Empty);
+            Ask(type => PaletteViewModel.Partner(type, from) is not null, (type, at) => Add(type, at, from), null);
         }
     }
 

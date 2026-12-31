@@ -183,10 +183,20 @@ public sealed class SceneView : Grid
     {
         ArgumentNullException.ThrowIfNull(e);
 
-        if (_drag is not null)
+        if (_drag is { } drag)
         {
             End(stays: true);
             Point(At(e));
+
+            // Whoever has turned the floor wants no menu afterwards, and it comes only if nobody has taken this.
+            if (drag is { Kind: DragKind.Tilt, IsUnderWay: true })
+            {
+                e.Handled = true;
+            }
+            else if (drag.Kind == DragKind.Tilt)
+            {
+                _model?.PickAt(At(e));
+            }
         }
     }
 

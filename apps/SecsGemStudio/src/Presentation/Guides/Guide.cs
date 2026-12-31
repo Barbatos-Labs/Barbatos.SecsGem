@@ -10,22 +10,6 @@ using Barbatos.SecsGemStudio.Simulation;
 
 namespace Barbatos.SecsGemStudio.Presentation.Guides;
 
-/// <summary>A page of the window that a guide speaks of.</summary>
-public enum GuidePage
-{
-    /// <summary>The project, with its machines and scenarios.</summary>
-    Project,
-
-    /// <summary>The kinds of steps there are.</summary>
-    Steps,
-
-    /// <summary>The drawing.</summary>
-    Scenario,
-
-    /// <summary>What happened.</summary>
-    Trace,
-}
-
 /// <summary>Something that a guide asks somebody to do, or to look at.</summary>
 /// <param name="Key">What it is called in the keys of its texts.</param>
 public sealed record GuideStep(string Key)
@@ -34,7 +18,7 @@ public sealed record GuideStep(string Key)
     public Func<GuideFacts, bool>? IsDone { get; init; }
 
     /// <summary>Gets the page that it is about, or null.</summary>
-    public GuidePage? Page { get; init; }
+    public StudioPage? Page { get; init; }
 
     /// <summary>Gets what it is about, or null.</summary>
     public Selected? Shows { get; init; }

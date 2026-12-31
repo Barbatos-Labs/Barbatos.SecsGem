@@ -17,6 +17,7 @@ using Barbatos.SecsGemStudio.Presentation.Guides;
 using Barbatos.SecsGemStudio.Presentation.Inspector;
 using Barbatos.SecsGemStudio.Presentation.Issues;
 using Barbatos.SecsGemStudio.Presentation.Machines;
+using Barbatos.SecsGemStudio.Presentation.Menus;
 using Barbatos.SecsGemStudio.Presentation.Messages;
 using Barbatos.SecsGemStudio.Presentation.Projects;
 using Barbatos.SecsGemStudio.Presentation.Running;
@@ -35,7 +36,7 @@ public static class PresentationServiceCollectionExtensions
     public static IReadOnlyList<string> Cultures { get; } = ["en-US", "vi-VN"];
 
     /// <summary>Adds the view models and their texts.</summary>
-    /// <remarks>It needs an <see cref="IUiThread"/>, an <see cref="IStudioDialogs"/>, an <see cref="IStudioSettings"/> and an <see cref="IStudioHelp"/> of whoever has a window, and the door for agents.</remarks>
+    /// <remarks>It needs an <see cref="IUiThread"/>, an <see cref="IStudioDialogs"/>, an <see cref="IStudioSettings"/>, an <see cref="IStudioClipboard"/> and an <see cref="IStudioHelp"/> of whoever has a window, and the door for agents.</remarks>
     /// <param name="services">Where they go.</param>
     /// <param name="culture">The language to begin with, such as "vi-VN", or null for that of the computer.</param>
     public static IServiceCollection AddStudioPresentation(this IServiceCollection services, string? culture = null)
@@ -55,6 +56,7 @@ public static class PresentationServiceCollectionExtensions
 
         services.TryAddSingleton<IStudioTexts, StudioTexts>();
         services.TryAddSingleton<ISelection, Selection>();
+        services.TryAddSingleton<StudioPages>();
         services.TryAddSingleton<Notice>();
         services.TryAddSingleton<ProjectDesk>();
         services.TryAddSingleton<RunFeed>();
@@ -77,6 +79,15 @@ public static class PresentationServiceCollectionExtensions
         services.TryAddSingleton<ManualReader>();
         services.TryAddSingleton<ShellViewModel>();
         services.TryAddSingleton<AgentsViewModel>();
+        services.TryAddSingleton<Deeds>();
+        services.TryAddSingleton<CanvasMenu>();
+        services.TryAddSingleton<ProjectMenu>();
+        services.TryAddSingleton<FloorMenu>();
+        services.TryAddSingleton<TraceMenu>();
+        services.TryAddSingleton<MessagesMenu>();
+        services.TryAddSingleton<MachineMenu>();
+        services.TryAddSingleton<IssuesMenu>();
+        services.TryAddSingleton<PaletteMenu>();
         services.TryAddSingleton(TimeProvider.System);
         return services;
     }

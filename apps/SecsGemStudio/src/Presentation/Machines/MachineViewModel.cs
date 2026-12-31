@@ -37,32 +37,38 @@ public sealed partial class MachineViewModel : ObservableObject, IDisposable
             (item, all) => new VariableRow(item ?? new() { Id = Next(all.Select(other => other.Id), 1000), Name = "Variable", Format = ItemFormat.Ascii }),
             items => Put(definition => definition with { Variables = items }),
             item => Part($"VID {item.Id} {item.Name}", MachinePart.Variable, item.Id),
-            Nothing);
+            Nothing,
+            (item, other) => item with { Id = other.Id });
         _constants = new(
             (item, all) => new ConstantRow(item ?? new() { Id = Next(all.Select(other => other.Id), 3000), Name = "Constant", Format = ItemFormat.U4, Value = 0 }),
             items => Put(definition => definition with { Constants = items }),
             item => Part($"ECID {item.Id} {item.Name}", MachinePart.Constant, item.Id),
-            Nothing);
+            Nothing,
+            (item, other) => item with { Id = other.Id });
         _events = new(
             (item, all) => new EventRow(item ?? new() { Id = Next(all.Select(other => other.Id), 100), Name = "Event" }),
             items => Put(definition => definition with { Events = items }),
             item => Part($"CEID {item.Id} {item.Name}", MachinePart.Event, item.Id),
-            OnEvents);
+            OnEvents,
+            (item, other) => item with { Id = other.Id });
         _reports = new(
             (item, all) => new ReportRow(item ?? new() { Id = Next(all.Select(other => other.Id), 0) }),
             items => Put(definition => definition with { Reports = items }),
             item => Part($"RPTID {item.Id}", MachinePart.Report, item.Id),
-            OnReports);
+            OnReports,
+            (item, other) => item with { Id = other.Id });
         _alarms = new(
             (item, all) => new AlarmRow(item ?? new() { Id = Next(all.Select(other => (uint)other.Id), 0), Text = "Alarm" }),
             items => Put(definition => definition with { Alarms = items }),
             item => Part($"ALID {item.Id} {item.Text}", MachinePart.Alarm, (decimal)item.Id),
-            OnAlarms);
+            OnAlarms,
+            (item, other) => item with { Id = other.Id });
         _commands = new(
             (item, all) => new CommandRow(item ?? new() { Name = $"COMMAND{all.Count + 1}" }),
             items => Put(definition => definition with { Commands = items }),
             item => Part($"RCMD {item.Name}", MachinePart.Command, item.Name),
-            Nothing);
+            Nothing,
+            (item, other) => item with { Name = other.Name });
 
         _desk.Changed += OnChanged;
         _selection.Changed += OnChanged;
@@ -97,6 +103,10 @@ public sealed partial class MachineViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets its commands.</summary>
     public DefinitionTable Commands => _commands;
+
+    /// <summary>Finds the table that a row is in.</summary>
+    public DefinitionTable? TableOf(DefinitionRow row)
+        => new DefinitionTable[] { _variables, _constants, _events, _reports, _alarms, _commands }.FirstOrDefault(table => table.Rows.Contains(row));
 
     /// <inheritdoc/>
     public void Dispose()

@@ -21,7 +21,7 @@
       </DataTemplate>
 
       <DataTemplate x:Key="InputPort" DataType="{x:Type model:PortViewModel}">
-        <nodify:NodeInput x:Name="Port" Header="{Binding}" Cursor="Cross"
+        <nodify:NodeInput x:Name="Port" Header="{Binding}" Cursor="Cross" HasCustomContextMenu="True"
                           HeaderTemplate="{StaticResource PortName}" Background="Transparent"
                           BorderBrush="{Binding Kind, Converter={x:Static graph:PortBrushConverter.Instance}, Mode=OneTime}"
                           IsConnected="{Binding IsConnected}"
@@ -34,7 +34,7 @@
         </DataTemplate.Triggers>
       </DataTemplate>
       <DataTemplate x:Key="OutputPort" DataType="{x:Type model:PortViewModel}">
-        <nodify:NodeOutput x:Name="Port" Header="{Binding}" Cursor="Cross"
+        <nodify:NodeOutput x:Name="Port" Header="{Binding}" Cursor="Cross" HasCustomContextMenu="True"
                            HeaderTemplate="{StaticResource PortName}" Background="Transparent"
                            BorderBrush="{Binding Kind, Converter={x:Static graph:PortBrushConverter.Instance}, Mode=OneTime}"
                            IsConnected="{Binding IsConnected}"
@@ -423,6 +423,7 @@
       </Style>
 
       <Style x:Key="Line" TargetType="{x:Type nodify:Connection}" BasedOn="{StaticResource {x:Type nodify:Connection}}">
+        <Setter Property="HasCustomContextMenu" Value="True" />
         <Setter Property="Stroke" Value="{Binding Source.Kind, Converter={x:Static graph:PortBrushConverter.Instance}, Mode=OneTime}" />
         <Setter Property="StrokeThickness" Value="2" />
         <Setter Property="Opacity" Value="0.65" />
@@ -502,13 +503,15 @@
     <KeyBinding Key="F2" Command="{Binding WriteCommand}" />
     <KeyBinding Key="C" Modifiers="Control" Command="{Binding CopyCommand}" />
     <KeyBinding Key="V" Modifiers="Control" Command="{Binding PasteCommand}" />
+    <KeyBinding Key="D" Modifiers="Control" Command="{Binding DuplicateCommand}" />
     <KeyBinding Key="A" Modifiers="Control" Command="{Binding SelectAllCommand}" />
     <KeyBinding Key="G" Modifiers="Control" Command="{Binding GroupCommand}" />
     <KeyBinding Key="G" Modifiers="Control+Shift" Command="{Binding UngroupCommand}" />
   </UserControl.InputBindings>
 
   <Grid Background="{StaticResource Look.Canvas}">
-    <nodify:NodifyEditor x:Name="Editor" FocusVisualStyle="{x:Null}" SizeChanged="OnEditorSizeChanged" ViewportUpdated="OnViewportUpdated" PreviewMouseLeftButtonDown="OnEditorMouseDown" MouseEnter="OnEditorMouseEnter"
+    <!-- The button on the right moves the canvas as well. Whoever has a menu says so, and then a click without a move opens it. -->
+    <nodify:NodifyEditor x:Name="Editor" HasCustomContextMenu="True" FocusVisualStyle="{x:Null}" SizeChanged="OnEditorSizeChanged" ViewportUpdated="OnViewportUpdated" PreviewMouseLeftButtonDown="OnEditorMouseDown" MouseEnter="OnEditorMouseEnter"
                          Background="{StaticResource Dots}"
                          GridCellSize="10"
                          MinViewportZoom="0.15"
@@ -523,7 +526,7 @@
                          ConnectionCompletedCommand="{Binding EndLineCommand}"
                          DisconnectConnectorCommand="{Binding ReleaseCommand}"
                          RemoveConnectionCommand="{Binding RemoveEdgeCommand}"
-                         PreviewMouseMove="OnEditorMouseMove">
+                         PreviewMouseMove="OnEditorMouseMove" ContextMenuOpening="OnMenuOpening">
       <nodify:NodifyEditor.Style>
         <Style TargetType="{x:Type nodify:NodifyEditor}" BasedOn="{StaticResource {x:Type nodify:NodifyEditor}}">
           <Style.Triggers>
@@ -546,6 +549,7 @@
         <Style TargetType="{x:Type nodify:ItemContainer}" BasedOn="{StaticResource {x:Type nodify:ItemContainer}}">
           <Setter Property="Location" Value="{Binding Location, Mode=TwoWay, Converter={x:Static graph:CanvasPointConverter.Instance}}" />
           <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+          <Setter Property="HasCustomContextMenu" Value="True" />
           <Setter Property="ActualSize" Value="{Binding Extent, Mode=OneWayToSource, Converter={x:Static graph:CanvasPointConverter.Instance}}" />
           <!-- The template of a step says all that there is to say about it. -->
           <Setter Property="BorderBrush" Value="Transparent" />

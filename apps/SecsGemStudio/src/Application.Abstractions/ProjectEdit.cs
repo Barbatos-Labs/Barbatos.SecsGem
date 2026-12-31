@@ -27,6 +27,40 @@ public sealed record RenameProject(string Name) : ProjectEdit;
 /// <summary>Puts a host or a machine on the floor.</summary>
 public sealed record AddEndpoint(Endpoint Endpoint) : ProjectEdit;
 
+/// <summary>Makes another host or machine that has the same as one that is there, for every customer too.</summary>
+/// <remarks>
+/// The links of a machine come with it, each at a port of its own if it is TCP: two that wait at one port would be one too
+/// many. Those of a host do not, because its machines have a host already.
+/// </remarks>
+/// <param name="Endpoint">Who is copied.</param>
+/// <param name="To">What names the copy.</param>
+/// <param name="Name">What people call it.</param>
+/// <param name="Placement">Where it stands.</param>
+public sealed record CopyEndpoint(Id<Endpoint> Endpoint, Id<Endpoint> To, string Name, Placement Placement) : ProjectEdit
+{
+    /// <summary>Gives what names the link of the copy: both of its ends, and a number if that is taken.</summary>
+    /// <param name="link">The link that is copied.</param>
+    /// <param name="to">The copy.</param>
+    /// <param name="isTaken">Whether there is one already.</param>
+    public static Id<Link> LinkOf(Link link, Id<Endpoint> to, Func<Id<Link>, bool> isTaken)
+    {
+        ArgumentNullException.ThrowIfNull(link);
+        ArgumentNullException.ThrowIfNull(isTaken);
+
+        // Room for a number behind it.
+        var ends = $"{link.Host.Endpoint}-{to}";
+        ends = ends[..Math.Min(ends.Length, Id<Link>.MaxLength - 8)].TrimEnd('-');
+
+        for (var number = 1; ; number++)
+        {
+            if (new Id<Link>(number == 1 ? ends : $"{ends}-{number}") is var id && !isTaken(id))
+            {
+                return id;
+            }
+        }
+    }
+}
+
 /// <summary>Changes a host or a machine: its name, its place, what it has.</summary>
 public sealed record ChangeEndpoint(Endpoint Endpoint) : ProjectEdit;
 
@@ -44,6 +78,12 @@ public sealed record RemoveLink(Id<Link> Link) : ProjectEdit;
 
 /// <summary>Begins a scenario with nothing in it.</summary>
 public sealed record AddScenario(Id<Scenario> Scenario, string Name) : ProjectEdit;
+
+/// <summary>Makes another scenario with the same in it as one that is there, for every customer too.</summary>
+/// <param name="Scenario">What is copied.</param>
+/// <param name="To">What names the copy.</param>
+/// <param name="Name">What people call it.</param>
+public sealed record CopyScenario(Id<Scenario> Scenario, Id<Scenario> To, string Name) : ProjectEdit;
 
 /// <summary>Gives a scenario another name.</summary>
 public sealed record RenameScenario(Id<Scenario> Scenario, string Name) : ProjectEdit;
@@ -89,6 +129,9 @@ public sealed record RemoveNote(Id<Scenario> Scenario, Id<Note> Note) : ProjectE
 
 /// <summary>Writes a message down, or writes it anew.</summary>
 public sealed record PutMessage(MessageTemplate Message) : ProjectEdit;
+
+/// <summary>Gives a message another name, wherever a step speaks of it too.</summary>
+public sealed record RenameMessage(Id<MessageTemplate> Message, Id<MessageTemplate> To) : ProjectEdit;
 
 /// <summary>Takes a message away.</summary>
 public sealed record RemoveMessage(Id<MessageTemplate> Message) : ProjectEdit;

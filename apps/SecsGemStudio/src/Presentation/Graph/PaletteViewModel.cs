@@ -29,7 +29,7 @@ public sealed partial class PaletteViewModel : ObservableObject
 {
     private readonly NodeCatalog _catalog;
     private readonly IStudioTexts _texts;
-    private PortViewModel? _from;
+    private Func<NodeType, bool>? _fits;
 
     /// <summary>Makes it.</summary>
     public PaletteViewModel(NodeCatalog catalog, IStudioTexts texts)
@@ -50,10 +50,11 @@ public sealed partial class PaletteViewModel : ObservableObject
     [ObservableProperty]
     public partial PaletteItem? Selected { get; set; }
 
-    /// <summary>Begins another search, for what can be joined to a port if there is one.</summary>
-    public void Begin(PortViewModel? from)
+    /// <summary>Begins another search.</summary>
+    /// <param name="fits">Says which steps can be meant, or null if any can.</param>
+    public void Begin(Func<NodeType, bool>? fits = null)
     {
-        _from = from;
+        _fits = fits;
         Search = string.Empty;
         Fill();
     }
@@ -67,7 +68,7 @@ public sealed partial class PaletteViewModel : ObservableObject
     {
         Items.Clear();
 
-        foreach (var type in _catalog.Types.Where(type => _from is null || Partner(type, _from) is not null))
+        foreach (var type in _catalog.Types.Where(type => _fits?.Invoke(type) != false))
         {
             var item = new PaletteItem(
                 type,

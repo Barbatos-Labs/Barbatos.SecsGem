@@ -190,6 +190,8 @@ A new project needs a row there.
   is missing in one of them, or that the code and the XAML ask for and no file has.
 - **A view has no logic.** What it shows and does is a view model in `Presentation`. The code behind a view is
   for what only WPF knows: a drag, a key, the place that is in sight.
+- **What a right click offers is made in `Presentation/Menus`**, a list of lines with what each does, and
+  `Menu.Source` in the XAML says who makes it. The look is one for all, and a test chooses a line by its words.
 - **Nothing is asked with a message box of Windows.** `Views/AskWindow` asks, in the language and the looks of
   Studio. A button says what it does and never "Yes", the last one changes nothing and is what Esc gives, and
   what cannot be taken back is never what Enter gives.
@@ -289,7 +291,12 @@ and fails if somebody asks for it by name.
 | Delete, Ctrl+A, C, V, Z, Y | As everywhere. Every change can be taken back, and the button says what it would be |
 | N | A note where the mouse is. Over a step it is about that step, and goes where the step goes |
 | Ctrl+G, Ctrl+Shift+G | A frame around the selected steps, and none |
-| F2 | Write on the selected note, or a new title for the selected frame |
+| Ctrl+D | Another one of what is selected: steps, notes, a frame, or a scenario or a machine in the list |
+| F2 | Write on the selected note, or a new title for the selected frame, or a new name for the row |
+
+A right click opens a menu wherever there is something to do, and Shift+F10 does so without the mouse. While a
+scenario runs, the menus of machines, links and steps do something by hand: an event, an alarm, a command, a cable
+that is cut. The trace says that it was by hand.
 
 A note is dropped on a step to be about it, and dragged at its corner to be larger. A frame is taken by its title
 or its line, and everything in it goes along; a step that is dropped in it belongs to it. The arrow beside the title

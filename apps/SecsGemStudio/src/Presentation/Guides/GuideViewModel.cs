@@ -12,13 +12,6 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Barbatos.SecsGemStudio.Presentation.Guides;
 
-/// <summary>Says which page is to be seen.</summary>
-public sealed class GuidePageEventArgs(GuidePage page) : EventArgs
-{
-    /// <summary>Gets it.</summary>
-    public GuidePage Page => page;
-}
-
 /// <summary>The guide of the sample that is open: what to do now, and whether it is done.</summary>
 /// <remarks>It never does anything in the project, and nobody has to follow it. It goes with the project that it is about.</remarks>
 public sealed partial class GuideViewModel : ObservableObject, IDisposable
@@ -28,6 +21,7 @@ public sealed partial class GuideViewModel : ObservableObject, IDisposable
     private readonly RunViewModel _run;
     private readonly TraceViewModel _trace;
     private readonly ISelection _selection;
+    private readonly StudioPages _pages;
     private readonly IStudioTexts _texts;
     private readonly HashSet<int> _done = [];
     private Guide? _guide;
@@ -35,17 +29,14 @@ public sealed partial class GuideViewModel : ObservableObject, IDisposable
     private int _at;
 
     /// <summary>Makes it.</summary>
-    public GuideViewModel(ProjectDesk desk, RunFeed feed, RunViewModel run, TraceViewModel trace, ISelection selection, IStudioTexts texts)
+    public GuideViewModel(ProjectDesk desk, RunFeed feed, RunViewModel run, TraceViewModel trace, ISelection selection, StudioPages pages, IStudioTexts texts)
     {
-        (_desk, _feed, _run, _trace, _selection, _texts) = (desk, feed, run, trace, selection, texts);
+        (_desk, _feed, _run, _trace, _selection, _pages, _texts) = (desk, feed, run, trace, selection, pages, texts);
         _desk.Changed += OnSomethingDone;
         _run.PropertyChanged += OnRunChanged;
         _trace.PropertyChanged += OnTraceChanged;
         _texts.Changed += OnSomethingDone;
     }
-
-    /// <summary>Occurs when a page of the window is to be shown.</summary>
-    public event EventHandler<GuidePageEventArgs>? PageWanted;
 
     /// <summary>Gets a value indicating whether it is seen.</summary>
     [ObservableProperty]
@@ -159,7 +150,7 @@ public sealed partial class GuideViewModel : ObservableObject, IDisposable
 
         if (step.Page is { } page)
         {
-            PageWanted?.Invoke(this, new GuidePageEventArgs(page));
+            _pages.Show(page);
         }
 
         if (step.Shows is { } what)

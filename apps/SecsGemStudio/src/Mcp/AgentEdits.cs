@@ -17,10 +17,12 @@ namespace Barbatos.SecsGemStudio.Mcp;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(RenameProjectEdit), "renameProject")]
 [JsonDerivedType(typeof(PutEndpointEdit), "putEndpoint")]
+[JsonDerivedType(typeof(CopyEndpointEdit), "copyEndpoint")]
 [JsonDerivedType(typeof(RemoveEndpointEdit), "removeEndpoint")]
 [JsonDerivedType(typeof(PutLinkEdit), "putLink")]
 [JsonDerivedType(typeof(RemoveLinkEdit), "removeLink")]
 [JsonDerivedType(typeof(PutScenarioEdit), "putScenario")]
+[JsonDerivedType(typeof(CopyScenarioEdit), "copyScenario")]
 [JsonDerivedType(typeof(RemoveScenarioEdit), "removeScenario")]
 [JsonDerivedType(typeof(SetVariablesEdit), "setVariables")]
 [JsonDerivedType(typeof(PutNodesEdit), "putNodes")]
@@ -32,6 +34,7 @@ namespace Barbatos.SecsGemStudio.Mcp;
 [JsonDerivedType(typeof(PutNoteEdit), "putNote")]
 [JsonDerivedType(typeof(RemoveNoteEdit), "removeNote")]
 [JsonDerivedType(typeof(PutMessageEdit), "putMessage")]
+[JsonDerivedType(typeof(RenameMessageEdit), "renameMessage")]
 [JsonDerivedType(typeof(RemoveMessageEdit), "removeMessage")]
 [JsonDerivedType(typeof(PutCustomerEdit), "putCustomer")]
 [JsonDerivedType(typeof(RemoveCustomerEdit), "removeCustomer")]
@@ -60,6 +63,9 @@ internal sealed record PutEndpointEdit : AgentEdit
     public EquipmentFile? Definition { get; init; }
 }
 
+[Description("Makes another host or machine that has the same, for every customer too. The links of a machine come with it. Studio finds a place on the floor for it.")]
+internal sealed record CopyEndpointEdit(string Id, string NewId, string Name) : AgentEdit;
+
 internal sealed record RemoveEndpointEdit(string Id) : AgentEdit;
 
 internal sealed record PutLinkEdit(LinkFile Link) : AgentEdit;
@@ -67,6 +73,9 @@ internal sealed record PutLinkEdit(LinkFile Link) : AgentEdit;
 internal sealed record RemoveLinkEdit(string Id) : AgentEdit;
 
 internal sealed record PutScenarioEdit(string Id, string Name) : AgentEdit;
+
+[Description("Makes another scenario with the same in it, for every customer too.")]
+internal sealed record CopyScenarioEdit(string Id, string NewId, string Name) : AgentEdit;
 
 internal sealed record RemoveScenarioEdit(string Id) : AgentEdit;
 
@@ -96,6 +105,8 @@ internal sealed record RemoveNoteEdit(string Scenario, string Id) : AgentEdit;
 
 internal sealed record PutMessageEdit(string Id, [property: Description("The whole message as SML.")] string Sml) : AgentEdit;
 
+internal sealed record RenameMessageEdit(string Id, [property: Description("The name it has from now on. The nodes that speak of it follow.")] string NewId) : AgentEdit;
+
 internal sealed record RemoveMessageEdit(string Id) : AgentEdit;
 
 [Description("Adds a customer or gives one another name. What is different for them comes with a call of its own that has 'customer' in it.")]
@@ -116,10 +127,16 @@ internal sealed class AgentEditReader
     private readonly Dictionary<(Id<Scenario> Scenario, Id<Note> Note), Note> _notes;
     private readonly HashSet<(Id<Scenario> Scenario, Id<Note> Note)> _unplacedNotes = [];
     private readonly HashSet<Id<Endpoint>> _homeless = [];
+    private readonly HashSet<Id<Endpoint>> _outside;
 
-    private AgentEditReader(SimulationProject project, ValueList<CustomerProfile> customers)
+    private AgentEditReader(SimulationProject project, SimulationProject ofAll)
     {
-        _customers = [.. customers.Select(customer => customer.Id)];
+        _customers = [.. ofAll.Customers.Select(customer => customer.Id)];
+
+        // For one customer it may be another way than for all, and a copy is made for every one of them.
+        _outside = [.. ofAll.Links
+            .Where(link => link.Transport is TcpTransport || ofAll.Customers.Any(customer => customer.For(link.Id).Transport is TcpTransport))
+            .Select(link => link.Equipment.Endpoint)];
         _endpoints = project.Endpoints.ToDictionary(endpoint => endpoint.Id);
         _links = project.Links.ToDictionary(link => link.Id);
         _nodes = project.Scenarios.ToDictionary(scenario => scenario.Id, scenario => scenario.Nodes.ToDictionary(node => node.Id));
@@ -141,9 +158,12 @@ internal sealed class AgentEditReader
     /// <summary>Reads them, one after the other: what one of them makes, the next one knows.</summary>
     /// <exception cref="FormatException">One of them says what cannot be. Its number is in the text.</exception>
     /// <exception cref="AgentRefusal">One of them is not an agent's to do.</exception>
-    public static AgentEditReader Read(IReadOnlyList<AgentEdit> written, SimulationProject project, ValueList<CustomerProfile> customers)
+    /// <param name="written">What the agent wrote.</param>
+    /// <param name="project">The project as the agent sees it, which may be as a customer has it.</param>
+    /// <param name="ofAll">The project itself.</param>
+    public static AgentEditReader Read(IReadOnlyList<AgentEdit> written, SimulationProject project, SimulationProject ofAll)
     {
-        var reader = new AgentEditReader(project, customers);
+        var reader = new AgentEditReader(project, ofAll);
 
         for (var number = 0; number < written.Count; number++)
         {
@@ -171,10 +191,12 @@ internal sealed class AgentEditReader
     {
         RenameProjectEdit rename => [new RenameProject(rename.Name)],
         PutEndpointEdit put => [Put(put)],
+        CopyEndpointEdit copy => [Copy(FromShape.Id<Endpoint>(copy.Id), FromShape.Id<Endpoint>(copy.NewId), copy.Name)],
         RemoveEndpointEdit remove => [new RemoveEndpoint(Forget(_endpoints, FromShape.Id<Endpoint>(remove.Id)))],
         PutLinkEdit put => [Put(FromShape.Link(put.Link))],
         RemoveLinkEdit remove => [new RemoveLink(Forget(_links, FromShape.Id<Link>(remove.Id)))],
         PutScenarioEdit put => [Put(FromShape.Id<Scenario>(put.Id), put.Name)],
+        CopyScenarioEdit copy => [Copy(FromShape.Id<Scenario>(copy.Id), FromShape.Id<Scenario>(copy.NewId), copy.Name)],
         RemoveScenarioEdit remove => [new RemoveScenario(Forget(_nodes, FromShape.Id<Scenario>(remove.Id)))],
         SetVariablesEdit set => [new SetVariables(
             FromShape.Id<Scenario>(set.Scenario),
@@ -188,6 +210,7 @@ internal sealed class AgentEditReader
         PutNoteEdit put => [Put(FromShape.Id<Scenario>(put.Scenario), put.Note)],
         RemoveNoteEdit remove => [new RemoveNote(FromShape.Id<Scenario>(remove.Scenario), Forget(FromShape.Id<Scenario>(remove.Scenario), FromShape.Id<Note>(remove.Id)))],
         PutMessageEdit put => [new PutMessage(new MessageTemplate { Id = FromShape.Id<MessageTemplate>(put.Id), Sml = put.Sml })],
+        RenameMessageEdit rename => [new RenameMessage(FromShape.Id<MessageTemplate>(rename.Id), FromShape.Id<MessageTemplate>(rename.NewId))],
         RemoveMessageEdit remove => [new RemoveMessage(FromShape.Id<MessageTemplate>(remove.Id))],
         PutCustomerEdit put => [Put(FromShape.Id<CustomerProfile>(put.Id), FromShape.Name(put.Name))],
         RemoveCustomerEdit remove => [Remove(FromShape.Id<CustomerProfile>(remove.Id))],
@@ -213,6 +236,41 @@ internal sealed class AgentEditReader
 
         _endpoints[id] = endpoint;
         return isNew ? new AddEndpoint(endpoint) : new ChangeEndpoint(endpoint);
+    }
+
+    private CopyEndpoint Copy(Id<Endpoint> id, Id<Endpoint> to, string name)
+    {
+        if (_outside.Contains(id))
+        {
+            throw new AgentRefusal("A link of this machine leads out of Studio, and one more of those is a person's to make. Ask the user.");
+        }
+
+        // If there is none, or there is one with that name, the change is refused, and that says so.
+        if (_endpoints.TryGetValue(id, out var endpoint) && _endpoints.TryAdd(to, endpoint with { Id = to, Name = name }))
+        {
+            _homeless.Add(to);
+
+            foreach (var link in _links.Values.Where(link => link.Equipment.Endpoint == id).ToList())
+            {
+                var copy = CopyEndpoint.LinkOf(link, to, _links.ContainsKey);
+                _links[copy] = link with { Id = copy, Equipment = link.Equipment with { Endpoint = to } };
+            }
+        }
+
+        return new CopyEndpoint(id, to, name, default);
+    }
+
+    private CopyScenario Copy(Id<Scenario> id, Id<Scenario> to, string name)
+    {
+        if (_nodes.TryGetValue(id, out var nodes) && _nodes.TryAdd(to, new(nodes)))
+        {
+            foreach (var note in _notes.Where(note => note.Key.Scenario == id).ToList())
+            {
+                _notes[(to, note.Key.Note)] = note.Value;
+            }
+        }
+
+        return new CopyScenario(id, to, name);
     }
 
     private ProjectEdit Put(Link link)

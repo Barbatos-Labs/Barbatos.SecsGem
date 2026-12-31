@@ -67,7 +67,7 @@ public sealed partial class GuideTests
 
                 desk.Graph.EndLineCommand.Execute((next, (object?)null));
                 var wanted = desk.Graph.QuickSearch.Items.Single(item => item.Type.Key == "equipment.set-alarm").Type;
-                var alarm = desk.Graph.Add(wanted, new CanvasPoint(500, 1100), desk.Graph.WaitingPort)!;
+                var alarm = desk.Graph.Answer(wanted, new CanvasPoint(500, 1100))!;
                 Assert.Equal("9000", $"{follow.Field<SuggestParameterViewModel>("alarm").Options.Single().Value}");
                 follow.Field<SuggestParameterViewModel>("alarm").Selected = follow.Field<SuggestParameterViewModel>("alarm").Options.Single();
                 desk.Graph.EndLineCommand.Execute(((object)alarm.Outputs.Single(), (object)behind));

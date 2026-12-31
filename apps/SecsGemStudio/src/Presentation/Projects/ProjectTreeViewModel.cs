@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using System.Collections.ObjectModel;
+using System.Globalization;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Editing;
@@ -19,8 +20,22 @@ using CommunityToolkit.Mvvm.Input;
 namespace Barbatos.SecsGemStudio.Presentation.Projects;
 
 /// <summary>A machine, a host, a link or a scenario in the list on the left.</summary>
-public sealed partial class TreeRow(Selected target) : ObservableObject, IDraggable
+public sealed partial class TreeRow(Selected target) : ObservableObject, IDraggable, IWrittenInPlace
 {
+    /// <summary>Gets or sets what gives it another name in the project. A link has none of its own.</summary>
+    internal Action<string>? Named { get; init; }
+
+    /// <summary>Gets a value indicating whether somebody can give it another name.</summary>
+    public bool HasOwnName => Named is not null;
+
+    /// <inheritdoc/>
+    [ObservableProperty]
+    public partial bool IsWriting { get; private set; }
+
+    /// <summary>Gets or sets the name that somebody is writing.</summary>
+    [ObservableProperty]
+    public partial string Draft { get; set; } = string.Empty;
+
     /// <inheritdoc/>
     public Dragged? Dragged => target switch
     {
@@ -54,11 +69,39 @@ public sealed partial class TreeRow(Selected target) : ObservableObject, IDragga
     /// <summary>Gets how far a link is in the run that is shown, or null.</summary>
     [ObservableProperty]
     public partial LinkState? State { get; internal set; }
+
+    /// <inheritdoc/>
+    public void BeginWriting()
+    {
+        if (HasOwnName && !IsWriting)
+        {
+            Draft = Name;
+            IsWriting = true;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void EndWriting(bool isKept)
+    {
+        if (!IsWriting)
+        {
+            return;
+        }
+
+        IsWriting = false;
+
+        if (isKept && Draft.Trim() is { Length: > 0 } name && name != Name)
+        {
+            Named?.Invoke(name);
+        }
+    }
 }
 
 /// <summary>What there is in the project.</summary>
 public sealed partial class ProjectTreeViewModel : ObservableObject, IDisposable
 {
+    private const int MostLetters = 100;
+
     private readonly ProjectDesk _desk;
     private readonly ISelection _selection;
     private readonly IStudioTexts _texts;
@@ -105,9 +148,96 @@ public sealed partial class ProjectTreeViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Lets somebody write another name for a row, or for the one that is selected.</summary>
+    [RelayCommand]
+    private void Rename(TreeRow? row) => (row ?? SelectedRow)?.BeginWriting();
+
+    /// <summary>Takes a row away, or the one that is selected.</summary>
+    [RelayCommand]
+    private void Remove(TreeRow? row)
+    {
+        var (label, edit) = (row ?? SelectedRow)?.Target switch
+        {
+            SelectedScenario { Scenario: var scenario } => ("edit.remove-scenario", new RemoveScenario(scenario)),
+            SelectedEndpoint { Endpoint: var endpoint } => ("edit.remove-machine", new RemoveEndpoint(endpoint)),
+            SelectedLink { Link: var link } => ("edit.remove-link", new RemoveLink(link)),
+            _ => (string.Empty, (ProjectEdit?)null),
+        };
+
+        // What was selected may have been in it, or at it.
+        if (edit is not null && _desk.Apply(label, edit))
+        {
+            _selection.Select(null);
+        }
+    }
+
+    /// <summary>Makes another one that is the same but for its name: a scenario, or a machine with its link. It is the one that is selected then.</summary>
+    [RelayCommand]
+    private void Duplicate(TreeRow? row)
+    {
+        if (_desk.Project is not { } project)
+        {
+            return;
+        }
+
+        switch ((row ?? SelectedRow)?.Target)
+        {
+            case SelectedScenario { Scenario: var id } when project.FindScenario(id) is { } scenario:
+                var name = NextName(scenario.Name, name => project.Scenarios.Any(other => other.Name == name));
+                var copy = ProjectDesk.NextId<Scenario>(name, id => project.FindScenario(id) is not null);
+
+                if (_desk.Apply("edit.copy-scenario", new CopyScenario(id, copy, name)))
+                {
+                    _selection.Select(new SelectedScenario(copy));
+                }
+
+                break;
+
+            case SelectedEndpoint { Endpoint: var id } when project.FindEndpoint(id) is { Role: EndpointRole.Equipment } machine:
+                var called = NextName(machine.Name, name => project.Endpoints.Any(other => other.Name == name));
+                var next = NextEndpoint(project, called);
+
+                if (_desk.Apply("edit.copy-machine", new CopyEndpoint(id, next, called, FloorPlan.FreePlace(project))))
+                {
+                    _selection.Select(new SelectedEndpoint(next));
+                }
+
+                break;
+        }
+    }
+
+    private TreeRow? SelectedRow => Endpoints.Concat(Links).Concat(Scenarios).FirstOrDefault(row => row.IsSelected);
+
+    /// <summary>Gives the row of something in the project, or null.</summary>
+    public TreeRow? RowOf(Selected target) => Endpoints.Concat(Links).Concat(Scenarios).FirstOrDefault(row => row.Target == target);
+
+    /// <summary>Counts on from a name: "ETCH-01" is followed by "ETCH-02", and "Lot Start" by "Lot Start 2".</summary>
+    private static string NextName(string name, Func<string, bool> isTaken)
+    {
+        var digits = name.Length - name.TrimEnd("0123456789".ToCharArray()).Length;
+        var (words, number) = digits is > 0 and < 9 ? (name[..^digits], int.Parse(name[^digits..], CultureInfo.InvariantCulture)) : ($"{name} ", 1);
+
+        // The longest name that a project takes still has to have room for the number.
+        words = words.Length > MostLetters ? words[..MostLetters] : words;
+
+        while (true)
+        {
+            var next = words + (++number).ToString(new string('0', Math.Max(1, digits is > 0 and < 9 ? digits : 1)), CultureInfo.InvariantCulture);
+
+            if (!isTaken(next))
+            {
+                return next;
+            }
+        }
+    }
+
     /// <summary>Adds a machine, and a link from the host to it, because one without the other does nothing.</summary>
     [RelayCommand]
-    private void AddMachine()
+    private void AddMachine() => AddMachineAt(null);
+
+    /// <summary>Adds a machine at a place on the floor.</summary>
+    /// <param name="at">The place, or null for one where nobody stands.</param>
+    public void AddMachineAt(FloorPoint? at)
     {
         if (_desk.Project is not { } project)
         {
@@ -125,6 +255,7 @@ public sealed partial class ProjectTreeViewModel : ObservableObject, IDisposable
 
         var number = project.Endpoints.Count(endpoint => endpoint.Role == EndpointRole.Equipment) + 1;
         var machine = NewMachine(project, number);
+        machine = at is { } place ? machine with { Placement = FloorPlan.Rounded(place.X, place.Z, machine.Placement.Rotation) } : machine;
         edits.Add(new AddEndpoint(machine));
         edits.Add(new AddLink(LinkOf(project, host, machine)));
 
@@ -203,12 +334,20 @@ public sealed partial class ProjectTreeViewModel : ObservableObject, IDisposable
     {
         var project = _desk.Project;
 
-        Match(Endpoints, project?.Endpoints.Select(endpoint => (new TreeRow(new SelectedEndpoint(endpoint.Id)) { IsHost = endpoint.Role == EndpointRole.Host }, endpoint.Name)));
+        Match(Endpoints, project?.Endpoints.Select(endpoint => (new TreeRow(new SelectedEndpoint(endpoint.Id)) { IsHost = endpoint.Role == EndpointRole.Host, Named = name => Name(endpoint.Id, name) }, endpoint.Name)));
         Match(Links, project?.Links.Select(link => (new TreeRow(new SelectedLink(link.Id)), $"{NameOf(link.Host)} – {NameOf(link.Equipment)}")));
-        Match(Scenarios, project?.Scenarios.Select(scenario => (new TreeRow(new SelectedScenario(scenario.Id)), scenario.Name)));
+        Match(Scenarios, project?.Scenarios.Select(scenario => (new TreeRow(new SelectedScenario(scenario.Id)) { Named = name => _desk.Apply("edit.rename", new RenameScenario(scenario.Id, name)) }, scenario.Name)));
         ShowSelection();
 
         string NameOf(LinkEnd end) => project!.FindEndpoint(end.Endpoint)?.Name ?? end.Endpoint.Value;
+    }
+
+    private void Name(Id<Endpoint> id, string name)
+    {
+        if (_desk.Project?.FindEndpoint(id) is { } endpoint)
+        {
+            _desk.Apply("edit.rename", new ChangeEndpoint(endpoint with { Name = name }));
+        }
     }
 
     private static void Match(ObservableCollection<TreeRow> shown, IEnumerable<(TreeRow Row, string Name)>? wanted)

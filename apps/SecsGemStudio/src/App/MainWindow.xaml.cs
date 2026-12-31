@@ -24,12 +24,12 @@ public partial class MainWindow : Window
     private (string? Path, bool IsProject) _dropped;
 
     /// <summary>Makes it.</summary>
-    public MainWindow(ShellViewModel shell, RunViewModel run, ScenarioGraphViewModel graph, GuideViewModel guide, HelpViewModel help)
+    public MainWindow(ShellViewModel shell, RunViewModel run, ScenarioGraphViewModel graph, StudioPages pages, HelpViewModel help)
     {
-        ArgumentNullException.ThrowIfNull(guide);
+        ArgumentNullException.ThrowIfNull(pages);
         (_shell, _run, _graph, _help) = (shell, run, graph, help);
         InitializeComponent();
-        guide.PageWanted += OnPageWanted;
+        pages.Wanted += OnPageWanted;
 
         // On a small screen all of it is to be seen. "Maximized" from the start would lose the size to go back to.
         (Width, Height) = (Math.Min(Width, SystemParameters.WorkArea.Width), Math.Min(Height, SystemParameters.WorkArea.Height));
@@ -112,25 +112,41 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>Goes where the guide points to.</summary>
-    private void OnPageWanted(object? sender, GuidePageEventArgs e)
+    /// <summary>Goes where a guide or a menu points to.</summary>
+    private void OnPageWanted(object? sender, PageWantedEventArgs e)
     {
         switch (e.Page)
         {
-            case GuidePage.Project:
+            case StudioPage.Project:
                 ShowProject();
                 break;
 
-            case GuidePage.Steps:
+            case StudioPage.Steps:
                 ShowSteps();
                 break;
 
-            case GuidePage.Scenario:
+            case StudioPage.Messages:
+                ShowMessages();
+                break;
+
+            case StudioPage.Scenario:
                 ShowScenario();
                 break;
 
-            case GuidePage.Trace:
-                Below.SelectedIndex = 0;
+            case StudioPage.Machine:
+                ShowMachine();
+                break;
+
+            case StudioPage.Customers:
+                ShowCustomers();
+                break;
+
+            case StudioPage.Trace:
+                Below.SelectedItem = TraceTab;
+                break;
+
+            case StudioPage.Issues:
+                Below.SelectedItem = IssuesTab;
                 break;
         }
     }

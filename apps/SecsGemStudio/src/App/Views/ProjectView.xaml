@@ -6,7 +6,8 @@
              xmlns:graph="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation.Graph"
              xmlns:project="clr-namespace:Barbatos.SecsGemStudio.Presentation.Projects;assembly=Barbatos.SecsGemStudio.Presentation"
              xmlns:shell="clr-namespace:Barbatos.SecsGemStudio.Presentation;assembly=Barbatos.SecsGemStudio.Presentation"
-             aq:Setup.ViewModel="{x:Type project:ProjectTreeViewModel}">
+             xmlns:menus="clr-namespace:Barbatos.SecsGemStudio.Presentation.Menus;assembly=Barbatos.SecsGemStudio.Presentation"
+             aq:Setup.ViewModel="{x:Type project:ProjectTreeViewModel}" PreviewKeyDown="OnPreviewKeyDown">
   <UserControl.Resources>
     <!-- One selection for all three lists, so a row is a button and not an item of a list that has its own. -->
     <!-- Blue is what is selected, with a blue line around it what that is about, and the bar is beside what is on the canvas. -->
@@ -27,16 +28,25 @@
                 <Setter Property="BorderBrush" Value="#804C9AFF" />
                 <Setter Property="Background" Value="#203A5575" />
               </DataTrigger>
+              <!-- What the menu that is open is about. -->
+              <Trigger Property="graph:Menu.IsOpen" Value="True">
+                <Setter Property="BorderBrush" Value="{StaticResource Look.Text}" />
+              </Trigger>
             </Style.Triggers>
           </Style>
         </Button.Style>
         <DockPanel>
           <Border x:Name="Bar" DockPanel.Dock="Left" Width="3" Margin="-7,-1,4,-1" CornerRadius="1.5" Background="Transparent" />
           <Ellipse x:Name="Mark" DockPanel.Dock="Left" Width="8" Height="8" Margin="0,0,9,0" Fill="#5B6675" />
+          <TextBox x:Name="Writing" Visibility="Collapsed" Margin="-4,-3,0,-3" MinHeight="0" Padding="3,1" Style="{StaticResource Look.Field}" graph:InPlace.IsOn="True" Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" />
           <TextBlock x:Name="Title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
         </DockPanel>
       </Button>
       <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding IsWriting}" Value="True">
+          <Setter TargetName="Writing" Property="Visibility" Value="Visible" />
+          <Setter TargetName="Title" Property="Visibility" Value="Collapsed" />
+        </DataTrigger>
         <DataTrigger Binding="{Binding IsShown}" Value="True">
           <Setter TargetName="Bar" Property="Background" Value="{StaticResource Look.Accent}" />
           <Setter TargetName="Mark" Property="Fill" Value="{StaticResource Look.Accent}" />
@@ -55,7 +65,7 @@
     </DataTemplate>
   </UserControl.Resources>
 
-  <ScrollViewer VerticalScrollBarVisibility="Auto" graph:DragSource.IsOn="True">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent" graph:DragSource.IsOn="True" graph:Menu.Source="{x:Type menus:ProjectMenu}">
     <StackPanel>
       <DockPanel>
         <Button DockPanel.Dock="Right" Style="{StaticResource Look.SmallButton}" Content="+" Command="{Binding AddScenarioCommand}" ToolTip="{i18n:StringLocalizer Text='project.add-scenario'}" />

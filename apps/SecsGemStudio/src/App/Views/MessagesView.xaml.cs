@@ -3,7 +3,11 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using Barbatos.SecsGemStudio.Presentation.Messages;
 
 namespace Barbatos.SecsGemStudio.App.Views;
 
@@ -12,4 +16,25 @@ public partial class MessagesView : UserControl
 {
     /// <summary>Makes it.</summary>
     public MessagesView() => InitializeComponent();
+
+    private void OnKeptKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.OriginalSource is not (FrameworkElement { DataContext: KeptRow row } and not TextBoxBase) || DataContext is not MessagesViewModel messages || Keyboard.Modifiers != ModifierKeys.None)
+        {
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.F2:
+                row.BeginWriting();
+                e.Handled = true;
+                break;
+
+            case Key.Delete:
+                messages.Remove(row);
+                e.Handled = true;
+                break;
+        }
+    }
 }

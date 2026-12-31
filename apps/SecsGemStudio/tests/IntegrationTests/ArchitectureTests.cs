@@ -28,7 +28,7 @@ public sealed class ArchitectureTests
 
         // The only one that knows the libraries. It is also the only one that may know what is on a wire.
         ["SecsGem"] = (
-            ["Simulation.Abstractions", "Barbatos.SecsGem", "Barbatos.SecsGem.Catalog", "Barbatos.SecsGem.Gem"],
+            ["Simulation.Abstractions", "Barbatos.SecsGem", "Barbatos.SecsGem.Catalog", "Barbatos.SecsGem.Gem", "Barbatos.SecsGem.Serialization.Json"],
             ["Microsoft.Extensions.DependencyInjection"]),
         ["Application.Abstractions"] = (["Domain", "Simulation.Abstractions"], []),
         ["Application"] = (

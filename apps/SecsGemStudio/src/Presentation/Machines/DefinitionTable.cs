@@ -85,6 +85,9 @@ public abstract partial class DefinitionTable : ObservableObject
 
     private protected abstract void OnRemove(DefinitionRow row);
 
+    /// <summary>Puts one more behind the others that is like a row, but for its number.</summary>
+    public abstract void Duplicate(DefinitionRow row);
+
     [RelayCommand]
     private void Add() => OnAdd();
 
@@ -96,6 +99,9 @@ public abstract partial class DefinitionTable : ObservableObject
             OnRemove(row);
         }
     }
+
+    /// <summary>Takes a row away.</summary>
+    public void Remove(DefinitionRow row) => OnRemove(row);
 }
 
 /// <summary>A table of one kind of thing that a machine has.</summary>
@@ -104,11 +110,13 @@ public abstract partial class DefinitionTable : ObservableObject
 /// <param name="put">Puts all of them into the project.</param>
 /// <param name="drag">Gives what somebody has in the hand who drags one of them.</param>
 /// <param name="aim">Says what happens if something is let go over one of them, or beside all.</param>
+/// <param name="number">Gives one of them the number that another has.</param>
 internal sealed class DefinitionTable<TModel>(
     Func<TModel?, IReadOnlyList<TModel>, DefinitionRow<TModel>> make,
     Action<ValueList<TModel>> put,
     Func<TModel, Dragged?> drag,
-    Func<Dragged, DefinitionRow?, DropAim> aim) : DefinitionTable
+    Func<Dragged, DefinitionRow?, DropAim> aim,
+    Func<TModel, TModel, TModel> number) : DefinitionTable
     where TModel : class
 {
     private bool _isShowing;
@@ -140,6 +148,15 @@ internal sealed class DefinitionTable<TModel>(
 
     /// <inheritdoc/>
     public override DropAim Aim(Dragged what, DefinitionRow? row) => aim(what, row);
+
+    /// <inheritdoc/>
+    public override void Duplicate(DefinitionRow row)
+    {
+        if ((row as DefinitionRow<TModel>)?.Read() is { } model)
+        {
+            Add(empty => number(model, empty));
+        }
+    }
 
     /// <summary>Puts one more behind the others.</summary>
     /// <param name="change">Says what is different from an empty one, or null for nothing.</param>

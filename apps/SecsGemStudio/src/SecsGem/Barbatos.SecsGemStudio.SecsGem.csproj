@@ -19,6 +19,7 @@
     <ProjectReference Include="..\..\..\..\src\Barbatos.SecsGem\Barbatos.SecsGem.csproj" />
     <ProjectReference Include="..\..\..\..\src\Barbatos.SecsGem.Catalog\Barbatos.SecsGem.Catalog.csproj" />
     <ProjectReference Include="..\..\..\..\src\Barbatos.SecsGem.Gem\Barbatos.SecsGem.Gem.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Barbatos.SecsGem.Serialization.Json\Barbatos.SecsGem.Serialization.Json.csproj" />
   </ItemGroup>
 
 </Project>

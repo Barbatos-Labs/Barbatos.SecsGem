@@ -419,7 +419,7 @@ internal sealed class AgentTools(
 
         // What it was written for is what it is read against, and nothing may change in between.
         var revision = what.BaseRevision ?? state.Revision;
-        var written = AgentEditReader.Read(what.Edits, state.Project, state.OfAll.Project.Customers);
+        var written = AgentEditReader.Read(what.Edits, state.Project, state.OfAll.Project);
         var request = new EditRequest([.. written.Edits]) { Label = what.Label, Origin = EditOrigin.Agent(agent), BaseRevision = revision, Customer = state.Customer?.Id };
         var trial = bus.Apply(request with { IsDryRun = true });
 

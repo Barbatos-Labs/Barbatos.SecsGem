@@ -25,6 +25,7 @@ internal static class ProjectEditor
 
         AddEndpoint add => Add(project.Endpoints, add.Endpoint, endpoint => endpoint.Id, "endpoint", IssueLocation.Project)
             ?? WithName(add.Endpoint.Name, () => project with { Endpoints = project.Endpoints.Add(Tidy(add.Endpoint)) }),
+        CopyEndpoint copy => Copy(project, copy),
         ChangeEndpoint change => project.FindEndpoint(change.Endpoint.Id) is null
             ? NotFound("endpoint", change.Endpoint.Id.Value)
             : WithName(change.Endpoint.Name, () => project with
@@ -49,6 +50,7 @@ internal static class ProjectEditor
             },
 
         AddScenario add => AddScenario(project, add),
+        CopyScenario copy => Copy(project, copy),
         RemoveScenario remove => InScenario(project, remove.Scenario, _ => project with
         {
             Scenarios = project.Scenarios.RemoveAll(scenario => scenario.Id == remove.Scenario),
@@ -91,6 +93,7 @@ internal static class ProjectEditor
         PutMessage put => project.FindMessage(put.Message.Id) is null
             ? project with { Messages = project.Messages.Add(put.Message) }
             : project with { Messages = project.Messages.Map(message => message.Id == put.Message.Id ? put.Message : message) },
+        RenameMessage rename => Rename(project, rename, catalog),
         RemoveMessage remove => project.FindMessage(remove.Message) is null
             ? NotFound("message template", remove.Message.Value)
             : project with { Messages = project.Messages.RemoveAll(message => message.Id == remove.Message) },
@@ -110,6 +113,43 @@ internal static class ProjectEditor
         _ => throw new ArgumentOutOfRangeException(nameof(edit), edit, "Nobody wrote what this change does."),
     };
 
+    /// <summary>A step finds a message by its name. So does what a customer has in a step in another way.</summary>
+    private static EditStep Rename(SimulationProject project, RenameMessage rename, NodeCatalog catalog)
+    {
+        if (rename.To == default)
+        {
+            return NoIdentifier<MessageTemplate>("message template", IssueLocation.Project);
+        }
+
+        if (project.FindMessage(rename.Message) is null)
+        {
+            return NotFound("message template", rename.Message.Value);
+        }
+
+        if (rename.To != rename.Message && project.FindMessage(rename.To) is not null)
+        {
+            return IssueKinds.Exists.At(IssueLocation.Project, ("what", $"message template {rename.To}"));
+        }
+
+        return project with
+        {
+            Messages = project.Messages.Map(message => message.Id == rename.Message ? message with { Id = rename.To } : message),
+            Scenarios = project.Scenarios.Map(scenario => scenario with
+            {
+                Nodes = scenario.Nodes.Map(node => node with { Parameters = node.Parameters.Map(field => Speaks(node, field.Name, field.Value) ? field with { Value = rename.To.Value } : field) }),
+            }),
+            Customers = project.Customers.Map(customer => customer with
+            {
+                Nodes = customer.Nodes.Map(change => project.FindScenario(change.Scenario)?.FindNode(change.Node) is { } node
+                    ? change with { Fields = change.Fields.Map(field => Speaks(node, field.Name, field.Value) ? field with { Value = rename.To.Value } : field) }
+                    : change),
+            }),
+        };
+
+        bool Speaks(Node node, string name, ParameterValue? value)
+            => value == rename.Message.Value && catalog.Find(node.Type)?.Parameters.Find(parameter => parameter.Name == name) is { Kind: ParameterKind.MessageTemplate };
+    }
+
     private static EditStep AddScenario(SimulationProject project, AddScenario add)
     {
         if (add.Scenario == default)
@@ -120,6 +160,74 @@ internal static class ProjectEditor
         return project.FindScenario(add.Scenario) is not null
             ? IssueKinds.Exists.At(IssueLocation.Project, ("what", $"scenario {add.Scenario}"))
             : WithName(add.Name, () => project with { Scenarios = project.Scenarios.Add(new Scenario { Id = add.Scenario, Name = add.Name }) });
+    }
+
+    private static EditStep Copy(SimulationProject project, CopyScenario copy)
+    {
+        if (project.FindScenario(copy.Scenario) is not { } scenario)
+        {
+            return NotFound("scenario", copy.Scenario.Value);
+        }
+
+        var step = AddScenario(project, new AddScenario(copy.To, copy.Name));
+
+        return step.Project is not { } added ? step : added.ReplaceScenario(scenario with { Id = copy.To, Name = copy.Name }) with
+        {
+            Customers = project.Customers.Map(customer => customer with
+            {
+                Nodes = [.. customer.Nodes, .. customer.Nodes.Where(change => change.Scenario == copy.Scenario).Select(change => change with { Scenario = copy.To })],
+            }),
+        };
+    }
+
+    private static EditStep Copy(SimulationProject project, CopyEndpoint copy)
+    {
+        if (project.FindEndpoint(copy.Endpoint) is not { } endpoint)
+        {
+            return NotFound("endpoint", copy.Endpoint.Value);
+        }
+
+        var step = Apply(project, new AddEndpoint(endpoint with { Id = copy.To, Name = copy.Name, Placement = copy.Placement }), StandardNodes.Catalog);
+
+        if (step.Project is not { } added)
+        {
+            return step;
+        }
+
+        added = added with { Customers = added.Customers.Map(customer => customer.With(customer.For(copy.Endpoint) with { Endpoint = copy.To })) };
+
+        foreach (var link in project.Links.Where(link => link.Equipment.Endpoint == copy.Endpoint))
+        {
+            var id = CopyEndpoint.LinkOf(link, copy.To, id => added.FindLink(id) is not null);
+            added = added with { Links = added.Links.Add(link with { Id = id, Equipment = link.Equipment with { Endpoint = copy.To }, Transport = AtAFreePort(added, link.Transport)! }) };
+
+            foreach (var customer in project.Customers.Where(customer => !customer.For(link.Id).IsEmpty))
+            {
+                var change = customer.For(link.Id);
+                added = added.ReplaceCustomer(added.FindCustomer(customer.Id)!.With(change with { Link = id, Transport = AtAFreePort(added, change.Transport) }));
+            }
+        }
+
+        return added;
+    }
+
+    /// <summary>Counts the port up until no link has it, whoever's. What is no TCP has none.</summary>
+    private static LinkTransport? AtAFreePort(SimulationProject project, LinkTransport? transport)
+    {
+        const int Highest = 65535;
+
+        var taken = project.Links.Select(link => link.Transport)
+            .Concat(project.Customers.SelectMany(customer => customer.Links, (_, change) => change.Transport))
+            .OfType<TcpTransport>()
+            .Select(place => place.Port)
+            .ToHashSet();
+
+        while (transport is TcpTransport { Port: < Highest } place && taken.Contains(place.Port))
+        {
+            transport = place with { Port = place.Port + 1 };
+        }
+
+        return transport;
     }
 
     private static ScenarioStep SetVariables(Scenario scenario, ValueList<ScenarioVariable> variables)

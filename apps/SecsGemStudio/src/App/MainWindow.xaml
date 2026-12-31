@@ -7,6 +7,7 @@
         xmlns:floor="clr-namespace:Barbatos.SecsGemStudio.Presentation.TopDown;assembly=Barbatos.SecsGemStudio.Presentation.TopDown"
         xmlns:views="clr-namespace:Barbatos.SecsGemStudio.App.Views"
         xmlns:shell="clr-namespace:Barbatos.SecsGemStudio.Presentation;assembly=Barbatos.SecsGemStudio.Presentation"
+        xmlns:menus="clr-namespace:Barbatos.SecsGemStudio.Presentation.Menus;assembly=Barbatos.SecsGemStudio.Presentation"
         xmlns:machines="clr-namespace:Barbatos.SecsGemStudio.Presentation.Machines;assembly=Barbatos.SecsGemStudio.Presentation"
         xmlns:canvas="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation"
         xmlns:customers="clr-namespace:Barbatos.SecsGemStudio.Presentation.Customers;assembly=Barbatos.SecsGemStudio.Presentation"
@@ -138,7 +139,7 @@
             <RowDefinition Height="4" />
             <RowDefinition Height="6*" MinHeight="120" />
           </Grid.RowDefinitions>
-          <floor:TopDownView x:Name="Factory" />
+          <floor:TopDownView x:Name="Factory" graph:Menu.Source="{x:Type menus:FloorMenu}" />
           <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Rows" Style="{StaticResource Splitter}" />
           <TabControl x:Name="Middle" Grid.Row="2" Style="{StaticResource Tabs}">
             <TabItem>
@@ -176,10 +177,10 @@
 
         <GridSplitter Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Rows" Style="{StaticResource Splitter}" />
         <TabControl x:Name="Below" Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="3" Style="{StaticResource Tabs}">
-          <TabItem Header="{i18n:StringLocalizer Text='shell.tab-trace'}">
+          <TabItem x:Name="TraceTab" Header="{i18n:StringLocalizer Text='shell.tab-trace'}">
             <views:TraceView />
           </TabItem>
-          <TabItem>
+          <TabItem x:Name="IssuesTab">
             <TabItem.Header>
               <views:IssuesHeader />
             </TabItem.Header>

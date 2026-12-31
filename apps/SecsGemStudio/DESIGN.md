@@ -1070,6 +1070,23 @@ cáp. Node chờ, node lắng nghe và node rẽ nhánh đứng một mình thì
 - Trước khi làm, nó được kiểm tra đúng như một bước trong bản vẽ, nên báo cùng mã lỗi.
 - Cửa sổ và agent (`run_do`) đi cùng một đường, `IRunControl.DoAsync`. Lần chạy có nối ra ngoài Studio thì agent bị từ chối.
 
+**Menu chuột phải là dữ liệu.** Mỗi nơi có một lớp trong `Presentation/Menus` trả về danh sách `MenuEntry`: chữ, việc sẽ
+làm, phím tắt, menu con. XAML chỉ nói lớp nào lo việc này (`Menu.Source`) và menu nói về cái gì (`Menu.About`). Mọi menu
+vì thế trông như nhau, có đủ hai ngôn ngữ, và test chọn được một dòng theo chữ của nó mà không cần cửa sổ.
+
+- **Menu mở ra thì thứ đó được chọn trước**, nên người dùng luôn thấy menu nói về cái gì. Nếu nó nằm trong nhiều thứ đang
+  chọn thì menu nói về tất cả.
+- **Việc chưa làm được vẫn hiện, kèm lý do** nếu lý do nằm ở lần chạy: "chỉ khi đang chạy", "nằm ngoài Studio". Việc không
+  bao giờ có nghĩa với thứ đó thì không hiện.
+- **Kéo chuột phải vẫn là di chuyển bản vẽ hoặc nghiêng mặt bằng.** Chỉ bấm tại chỗ mới ra menu. Nodify giữ nút phải cho tới
+  khi được báo là có menu riêng (`HasCustomContextMenu`).
+- **Ô chữ có menu của Studio**, và thêm các dòng của hàng chứa nó, vì trong bảng của máy thì gần như chỗ nào cũng là ô chữ.
+- **Nhân bản là lệnh của engine** (`CopyEndpoint`, `CopyScenario`), không phải nhiều lệnh thêm ghép lại ở cửa sổ. Cửa sổ có
+  thể đang xem theo một khách hàng; ghép ở đó thì số riêng của khách ấy lọt vào bản chung, còn phần riêng của các khách
+  khác thì mất. Link TCP của bản sao nhận cổng kế tiếp còn trống, tính cả cổng riêng của từng khách. Đổi tên một bản tin
+  (`RenameMessage`) nằm ở engine cũng vì lý do này: bước nào, khách nào đang nhắc tới nó đều phải đổi theo.
+- Agent không nhân bản được máy có link ra ngoài Studio, cũng như không tự tạo được một link như vậy.
+
 
 ---
 

@@ -11,7 +11,7 @@ using Nodify;
 
 namespace Barbatos.SecsGemStudio.Presentation.Graph;
 
-/// <summary>Makes a text box one that is there only while somebody writes in it: on a note, or in the title of a frame.</summary>
+/// <summary>Makes a text box one that is there only while somebody writes in it: on a note, in the title of a frame, or in a list of names.</summary>
 /// <remarks>
 /// It takes the keyboard when it is shown. A click beside it keeps what is written. So does Escape on a note, because
 /// what is there may be long, and in a title it does not, because that is what Escape means wherever a name is changed.
@@ -93,10 +93,11 @@ public static class InPlace
         if ((isEnter || e.Key == Key.Escape) && box.DataContext is IWrittenInPlace written)
         {
             e.Handled = true;
+            var around = Around.Of(box).Skip(1).ToList();
             written.EndWriting(isEnter || box.AcceptsReturn);
 
             // The keys of the canvas are to work again, but not this one: Escape would select nothing when it comes up.
-            if (Around.Of(box).OfType<NodifyEditor>().FirstOrDefault() is { } editor)
+            if (around.OfType<NodifyEditor>().FirstOrDefault() is { } editor)
             {
                 editor.PreviewKeyUp += OnKeyUp;
                 editor.Focus();
@@ -106,6 +107,11 @@ public static class InPlace
                     editor.PreviewKeyUp -= OnKeyUp;
                     up.Handled = up.Key == e.Key;
                 }
+            }
+            else
+            {
+                // In a list it is the row that has the keyboard then, so that the arrows go on from there.
+                around.OfType<UIElement>().FirstOrDefault(element => element.Focusable)?.Focus();
             }
         }
     }
