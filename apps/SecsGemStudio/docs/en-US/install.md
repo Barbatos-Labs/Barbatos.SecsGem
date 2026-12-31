@@ -34,8 +34,26 @@ It has to be the same, whether the letters are large or small. If it is not, do 
 
 ## Update
 
-Open the newer installer and choose to reinstall, or upgrade. The older Studio does not have to be removed.
-One that is open is closed for it, and asks you first if something is not saved.
+Once a day Studio asks GitHub which versions there are. When there is a newer one, a green dot appears beside the
+version at the top right. No window opens and no question comes. Click on the version, and you read what is new in
+each of them.
+
+The green button there fetches the newer version and compares it with what GitHub says of that file. Then Studio
+asks about what is not saved, the installer closes it, and it opens again with your project. If you have closed
+the list in the meantime, it only fetches, and installs when you press the button again.
+
+| You want | Do this |
+| --- | --- |
+| It should not ask by itself | Take the tick from **Ask GitHub once a day**. It asks then only when you open the list, or choose **Ask again** |
+| To update a computer without a network | Bring the newer installer there, open it and choose to reinstall, or upgrade. The older Studio does not have to be removed |
+| To update a Studio that was extracted from the `.zip` | The button opens the page of that version. Take the newer `.zip` from there and extract it into a new folder |
+
+Nothing about you, your projects or this Studio is sent. GitHub sees what it sees of everybody who opens one of its
+pages: the address of your network, and that it was a Studio that asked. Without a network Studio works as always
+and does not speak of it.
+
+The comparison finds a file that was damaged or changed on its way. It does not say who has made it: the installer
+is not signed, so Windows can warn of the newer one as it did of the first.
 
 ## Remove
 

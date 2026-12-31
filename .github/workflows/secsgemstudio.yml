@@ -127,6 +127,11 @@ jobs:
         shell: pwsh
         run: apps/SecsGemStudio/eng/Test-Installer.ps1
 
+      # A Studio that is installed finds a newer one, installs it and opens again, with GitHub on this computer.
+      - name: Update
+        shell: pwsh
+        run: apps/SecsGemStudio/eng/Test-Update.ps1
+
       - name: Upload what was made
         uses: actions/upload-artifact@v7
         with:

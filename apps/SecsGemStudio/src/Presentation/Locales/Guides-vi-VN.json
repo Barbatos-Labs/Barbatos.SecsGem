@@ -123,5 +123,34 @@
     "samples": "Kịch bản mẫu có hướng dẫn",
     "logs": "Mở thư mục nhật ký",
     "version": "Phiên bản {version}"
+  },
+  "versions": {
+    "title": "Các phiên bản của SecsGemStudio",
+    "tip": "Có gì mới, và đã có bản mới hơn chưa",
+    "tip-newer": "Đã có phiên bản {version}. Bấm để xem có gì mới.",
+    "this": "bản này",
+    "new": "mới",
+    "ask": "Hỏi lại",
+    "update": "Cập nhật lên {version}",
+    "page": "Mở trang của bản này",
+    "stop": "Dừng",
+    "see-page": "Đọc trên GitHub",
+    "daily": "Mỗi ngày hỏi GitHub một lần",
+    "daily-tip": "Studio chỉ hỏi GitHub danh sách phiên bản, và không gửi gì về bạn, về project hay về Studio này.",
+    "no-notes": "Chưa ai viết phiên bản này có gì mới.",
+    "help": "Esc để đóng",
+    "state": {
+      "NotAsked": "Bạn đang dùng phiên bản {version}.",
+      "Asking": "Đang hỏi GitHub…",
+      "NotReached": "Không kết nối được tới GitHub. Studio vẫn dùng được như thường.",
+      "Refused": "GitHub tạm thời không trả lời. Hãy thử lại sau một giờ.",
+      "Newest": "Bạn đang dùng bản mới nhất.",
+      "Newer": "Đã có phiên bản {version}.",
+      "Fetching": "Đang tải phiên bản {version}: {percent}",
+      "NotTheSame": "Tệp tải về không đúng với tệp đã phát hành nên đã bị bỏ. Hãy thử lại, hoặc tự tải từ trang của bản này.",
+      "Fetched": "Đã tải xong phiên bản {version}. Bấm nút khi bạn muốn cài.",
+      "Installing": "Studio sẽ đóng ngay bây giờ rồi mở lại với phiên bản {version}.",
+      "NotInstalled": "Bộ cài đã kết thúc nhưng phiên bản {version} chưa được cài."
+    }
   }
 }

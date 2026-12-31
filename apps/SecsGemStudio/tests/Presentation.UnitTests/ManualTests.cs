@@ -257,7 +257,7 @@ public sealed partial class ManualTests
             => Assert.IsType<T>(Assert.IsType<NodePage>(desk.Inspector.Page).Parameters.Single(parameter => parameter.Definition.Name == name));
     });
 
-    private static string Docs => Path.Combine(TextTests.Folder(), "docs");
+    internal static string Docs => Path.Combine(TextTests.Folder(), "docs");
 
     private static string Text(string culture, string page) => File.ReadAllText(Path.Combine(Docs, culture, $"{page}.md")).ReplaceLineEndings("\n");
 

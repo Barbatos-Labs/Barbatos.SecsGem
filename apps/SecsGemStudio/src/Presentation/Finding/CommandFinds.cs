@@ -60,6 +60,7 @@ public sealed class CommandFinds(
         Of(texts["view.keep"], panels.KeepCommand, panels.IsUsed),
         Of(texts["view.reset"], panels.ResetCommand, panels.IsUsed),
         Of(texts["help.logs"], help.ShowLogsCommand),
+        Of(texts["versions.title"], help.Versions.OpenCommand),
     }.OfType<Found>();
 
     private Found? OfKey(StudioKey key)

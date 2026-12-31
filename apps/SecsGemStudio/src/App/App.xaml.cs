@@ -13,8 +13,10 @@ using Barbatos.SecsGemStudio.Persistence;
 using Barbatos.SecsGemStudio.Presentation;
 using Barbatos.SecsGemStudio.Presentation.Agents;
 using Barbatos.SecsGemStudio.Presentation.Graph;
+using Barbatos.SecsGemStudio.Presentation.Updating;
 using Barbatos.SecsGemStudio.SecsGem;
 using Barbatos.SecsGemStudio.Simulation;
+using Barbatos.SecsGemStudio.Updates;
 using Barbatos.Wpf.Aquarius.Composition;
 using Barbatos.Wpf.Hosting;
 using Barbatos.Wpf.Storage;
@@ -46,16 +48,27 @@ public partial class App : WpfApplication
             .AddStudioSecsGem()
             .AddStudioRunning()
             .AddStudioMcp()
+            .AddStudioUpdates(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SecsGemStudio", "updates"))
             .AddStudioPresentation(SelfCheck.Culture(Environment.GetCommandLineArgs()) ?? settings.Culture)
             .AddSingleton(log)
             .AddSingleton<IStudioSettings>(settings)
             .AddSingleton<IStudioDialogs, StudioDialogs>()
             .AddSingleton<IStudioHelp, StudioHelp>()
+            .AddSingleton<IStudioInstaller, StudioInstaller>()
             .AddSingleton<IStudioClipboard, StudioClipboard>()
             .AddSingleton<IUiThread>(new UiThread(Dispatcher))
             .AddSingleton<MainWindow>()
             .AddSingleton<SelfCheck>()
             .AddSingleton<Measurement>();
+
+        // A check says the same with and without a network, today and in a year.
+        if (SelfCheck.IsRunning)
+        {
+            builder.Services
+                .AddSingleton<IStudioReleases, SelfCheck.OnPaper>()
+                .AddSingleton<IStudioInstaller, SelfCheck.OnPaper>();
+        }
+
         builder.Services.AddAquarius();
 
         var app = builder.Build();
@@ -91,6 +104,11 @@ public partial class App : WpfApplication
             // What Windows passes on when somebody double-clicks a package.
             await Services.GetRequiredService<ShellViewModel>().OpenAtAsync(path);
         }
+
+        if (!SelfCheck.IsRunning)
+        {
+            Services.GetRequiredService<VersionsViewModel>().Start();
+        }
     }
 
     /// <summary>Windows is ending, or a newer Studio is being installed over this one.</summary>
@@ -106,7 +124,7 @@ public partial class App : WpfApplication
         {
             Typing.End();
 
-            if (!SelfCheck.IsRunning && Services.GetRequiredService<ShellViewModel>().HasSomethingToLose)
+            if (!SelfCheck.IsRunning && !StudioInstaller.IsInstalling && Services.GetRequiredService<ShellViewModel>().HasSomethingToLose)
             {
                 e.Cancel = true;
 

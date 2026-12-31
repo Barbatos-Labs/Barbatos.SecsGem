@@ -122,5 +122,6 @@
 
     <views:FinderView />
     <views:KeysView />
+    <views:VersionsView x:Name="Versions" />
   </Grid>
 </Window>

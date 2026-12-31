@@ -49,7 +49,10 @@ public sealed class ArchitectureTests
         ["Presentation.Abstractions"] = (["Domain"], []),
         ["Presentation"] = (
             ["Application.Abstractions", "Mcp.Abstractions", "Presentation.Abstractions"],
-            ["Barbatos.i18n.DependencyInjection", "Barbatos.i18n.Json", "CommunityToolkit.Mvvm"]),
+            ["Barbatos.i18n.DependencyInjection", "Barbatos.i18n.Json", "CommunityToolkit.Mvvm", "Markdig"]),
+
+        // Knows which versions of Studio there are. No other one asks anybody outside for anything.
+        ["Updates"] = (["Presentation.Abstractions"], ["Microsoft.Extensions.DependencyInjection.Abstractions"]),
 
         // These three and the app are the only ones that know WPF. One knows the canvas and one the panels, and nobody else does.
         ["Presentation.Docking"] = (["Presentation.Graph"], ["Barbatos.i18n.Wpf", "Dirkster.AvalonDock"]),
@@ -59,7 +62,7 @@ public sealed class ArchitectureTests
         // Makes the pages of the manual while Studio is built. No other one knows it, and it knows none.
         ["Manual"] = ([], ["Markdig"]),
         ["App"] = (
-            ["Application", "Manual", "Mcp", "Mcp.Bridge", "Persistence", "Presentation.Docking", "Presentation.Graph", "Presentation.TopDown", "SecsGem", "Simulation"],
+            ["Application", "Manual", "Mcp", "Mcp.Bridge", "Persistence", "Presentation.Docking", "Presentation.Graph", "Presentation.TopDown", "SecsGem", "Simulation", "Updates"],
             ["Barbatos.Wpf.Core"]),
     };
 

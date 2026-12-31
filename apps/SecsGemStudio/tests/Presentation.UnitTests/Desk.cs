@@ -48,7 +48,9 @@ internal sealed class Desk : IAsyncDisposable
             .AddSingleton<IStudioDialogs>(Dialogs)
             .AddSingleton<IStudioSettings>(Settings)
             .AddSingleton<IStudioClipboard>(Clipboard)
-            .AddSingleton<IStudioHelp>(Help);
+            .AddSingleton<IStudioHelp>(Help)
+            .AddSingleton<IStudioReleases>(Releases)
+            .AddSingleton<IStudioInstaller>(Installer);
 
         if (runs is not null)
         {
@@ -67,6 +69,10 @@ internal sealed class Desk : IAsyncDisposable
     public TestAgents Agents { get; } = new();
 
     public TestHelp Help { get; } = new();
+
+    public TestReleases Releases { get; } = new();
+
+    public TestInstaller Installer { get; } = new();
 
     public TestClipboard Clipboard { get; } = new();
 
@@ -343,4 +349,68 @@ internal sealed class TestSettings : IStudioSettings
     public string? Arrangement { get; set; }
 
     public string? OwnArrangements { get; set; }
+
+    public bool AsksForVersions { get; set; } = true;
+
+    public DateTimeOffset? VersionsAskedAt { get; set; }
+
+    public string? NewestVersion { get; set; }
+}
+
+/// <summary>What is published, as a test says.</summary>
+internal sealed class TestReleases : IStudioReleases
+{
+    public List<StudioRelease> All { get; } = [];
+
+    public int Questions { get; private set; }
+
+    /// <summary>Gets the files that somebody wanted.</summary>
+    public List<ReleaseFile> Fetched { get; } = [];
+
+    /// <summary>Gets or sets why there is no answer, or null.</summary>
+    public ReleasesProblem? Problem { get; set; }
+
+    /// <summary>Gets or sets what a file waits for that is on its way.</summary>
+    public Task Arrival { get; set; } = Task.CompletedTask;
+
+    public void Publish(string version, string notes = "", bool hasInstaller = true) => All.Insert(0, new StudioRelease(Version.Parse(version), $"Studio {version}", new DateTimeOffset(2027, 1, 15, 8, 0, 0, TimeSpan.Zero), notes, new Uri($"https://example.org/{version}"))
+    {
+        Installer = hasInstaller ? new ReleaseFile($"{version}.exe", new Uri($"https://example.org/{version}.exe"), 10, "ab") : null,
+    });
+
+    public async Task<IReadOnlyList<StudioRelease>> ListAsync(CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        Questions++;
+        return Problem is { } problem ? throw new ReleasesException(problem, "so") : [.. All];
+    }
+
+    public async Task<string> FetchAsync(ReleaseFile file, IProgress<double> progress, CancellationToken cancellationToken)
+    {
+        progress.Report(0.25);
+        await Arrival.WaitAsync(cancellationToken);
+        Fetched.Add(file);
+        return Problem is { } problem ? throw new ReleasesException(problem, "so") : $"here/{file.Name}";
+    }
+}
+
+/// <summary>Installs nothing, and says what it was told.</summary>
+internal sealed class TestInstaller : IStudioInstaller
+{
+    public bool CanInstall { get; set; } = true;
+
+    public List<(string Installer, string Sha256, string? Project)> Installed { get; } = [];
+
+    public List<string> Pages { get; } = [];
+
+    /// <summary>Gets or sets what the installer does, until it has ended.</summary>
+    public Task Work { get; set; } = Task.CompletedTask;
+
+    public Task InstallAsync(string installer, ReleaseFile file, string? project)
+    {
+        Installed.Add((installer, file.Sha256, project));
+        return Work;
+    }
+
+    public void ShowPage(Uri page) => Pages.Add(page.AbsoluteUri);
 }

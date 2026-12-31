@@ -2,7 +2,7 @@
 
 SecsGemStudio plays a factory on your computer: a HOST (MES) on one side, machines on the other, and the
 SECS/GEM messages between them. You draw what is to happen, run it, and read every message that went over the
-line. It is the real protocol over a cable in memory, so nothing leaves this computer unless you allow it.
+line. It is the real protocol over a cable in memory, so no message leaves this computer unless you allow it.
 
 ![The window, with a scenario that has just passed](run.png)
 
@@ -34,5 +34,7 @@ line. It is the real protocol over a cable in memory, so nothing leaves this com
 
 - F1 opens this manual. It is on your computer and needs no network.
 - Every change can be taken back with Ctrl+Z, also one that an AI agent has made.
+- Once a day Studio asks GitHub whether there is a newer version, and says nothing about you or your work. You can
+  [turn that off](install.md#update).
 - Studio speaks English and Vietnamese. The list at the top on the right changes it at once.
 - Nothing is sent to a real machine before you have turned on **Real machines** and said yes to the addresses.

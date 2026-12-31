@@ -14,6 +14,7 @@
     <PackageReference Include="Barbatos.i18n.DependencyInjection" />
     <PackageReference Include="Barbatos.i18n.Json" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Markdig" />
   </ItemGroup>
 
   <ItemGroup>

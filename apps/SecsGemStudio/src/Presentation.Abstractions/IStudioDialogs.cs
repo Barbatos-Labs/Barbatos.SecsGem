@@ -95,4 +95,13 @@ public interface IStudioSettings
 
     /// <summary>Gets or sets the arrangements that somebody has kept under a name.</summary>
     string? OwnArrangements { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether Studio asks by itself for newer versions. It does until somebody says that it should not.</summary>
+    bool AsksForVersions { get; set; }
+
+    /// <summary>Gets or sets when it was asked last for newer versions, or null if it never was.</summary>
+    DateTimeOffset? VersionsAskedAt { get; set; }
+
+    /// <summary>Gets or sets the newest version that Studio has heard of, or null if it has of none.</summary>
+    string? NewestVersion { get; set; }
 }

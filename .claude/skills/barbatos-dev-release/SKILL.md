@@ -43,7 +43,8 @@ While the version is 0.x a minor version may break; it is still said in `CHANGEL
   of the solution, writes the key, restores, builds, runs every test of the packages, packs, runs the smoke
   test with `-RequireSigned`, and leaves the packages as an artifact. It never pushes.
 - **Publishing a GitHub Release does the same and then pushes** all packages and symbols to
-  nuget.org. The tag is `v` and the version.
+  nuget.org. The tag is `v` and the version. A release with another tag, such as `app-v0.1.0` of SecsGemStudio,
+  is an application's, has a workflow of its own (`secsgemstudio-release.yml`) and pushes nothing.
 - `--skip-duplicate` lets a push that stopped halfway be run again. It also means that a version
   that is already there is not replaced, and nothing says so.
 

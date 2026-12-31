@@ -44,6 +44,7 @@
     <ProjectReference Include="..\Presentation.TopDown\Barbatos.SecsGemStudio.Presentation.TopDown.csproj" />
     <ProjectReference Include="..\SecsGem\Barbatos.SecsGemStudio.SecsGem.csproj" />
     <ProjectReference Include="..\Simulation\Barbatos.SecsGemStudio.Simulation.csproj" />
+    <ProjectReference Include="..\Updates\Barbatos.SecsGemStudio.Updates.csproj" />
   </ItemGroup>
 
   <!-- An agent has the skill from the MCP server. This is for a client that takes skills from a folder only. -->

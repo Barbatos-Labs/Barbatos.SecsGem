@@ -6,7 +6,7 @@
 
 | Where | What is there |
 | --- | --- |
-| At the top | Open and save, take back, the menu **View**, **Run**, how fast, as which customer, the language, and help behind **?** |
+| At the top | Open and save, take back, the menu **View**, **Run**, how fast, as which customer, the language, the version, and help behind **?** |
 | On the left | **Project**: the scenarios, the machines and the links. **Steps**: what a scenario is made of. **Messages**: all 514 messages of the standards |
 | In the middle, above | The floor: the factory from above, with the messages on their way |
 | In the middle, below | **Scenario**: the drawing. **Machine**: what a machine has. **Customers**: what is different for each |

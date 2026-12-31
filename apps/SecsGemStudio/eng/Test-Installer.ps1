@@ -27,41 +27,10 @@ if (-not $From) { $From = Join-Path $repository 'artifacts/setup' }
 if (-not $Pictures) { $Pictures = Join-Path $repository 'artifacts/setup-check' }
 
 $Pictures = (New-Item -ItemType Directory -Force $Pictures).FullName
+. (Join-Path $PSScriptRoot 'Checks.ps1')
 $setup = Get-Item (Join-Path $From 'secsgemstudio-v*-setup.exe') | ForEach-Object FullName
-$program = Join-Path $env:LOCALAPPDATA 'Programs\Barbatos Labs\SecsGemStudio'
-$settings = Join-Path $env:LOCALAPPDATA 'Barbatos Labs\{6B0C7C5E-4E0B-4B59-9C53-1F5D0E7A2B94}'
-$studio = Join-Path $program 'SecsGemStudio.exe'
 $bridge = Join-Path $program 'SecsGemStudio.Bridge.exe'
-$silent = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
 $types = 'HKCU:\Software\Classes\.sgspkg', 'HKCU:\Software\Classes\SecsGemStudio.Package'
-
-function Invoke-Program([string] $What, [int] $Seconds, [string] $Path, [string[]] $Arguments) {
-    Write-Host "- $What"
-    $run = Start-Process $Path -ArgumentList $Arguments -PassThru
-    if (-not $run.WaitForExit($Seconds * 1000)) { $run.Kill($true); throw "Not over after $Seconds s: $What" }
-    if ($run.ExitCode -ne 0) { throw "It ended with $($run.ExitCode): $What" }
-}
-
-function Wait-Until([string] $What, [int] $Seconds, [scriptblock] $Is) {
-    Write-Host "- $What"
-    for ($i = 0; $i -lt $Seconds * 4; $i++) {
-        if ($found = & $Is) { return $found }
-        Start-Sleep -Milliseconds 250
-    }
-
-    throw "Not so after $Seconds s: $What"
-}
-
-function Save-Screen([string] $Name) {
-    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-    $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-    $picture = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
-    $graphics = [System.Drawing.Graphics]::FromImage($picture)
-    $graphics.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
-    $picture.Save((Join-Path $Pictures "$Name.png"))
-    $graphics.Dispose()
-    $picture.Dispose()
-}
 
 # The name has what names have that people give.
 $package = Join-Path ([System.IO.Path]::GetTempPath()) 'Máy khắc số 1.sgspkg'

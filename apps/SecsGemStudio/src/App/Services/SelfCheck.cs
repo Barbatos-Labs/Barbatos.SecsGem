@@ -19,6 +19,7 @@ using Barbatos.SecsGemStudio.Presentation.Inspector;
 using Barbatos.SecsGemStudio.Presentation.Messages;
 using Barbatos.SecsGemStudio.Presentation.Projects;
 using Barbatos.SecsGemStudio.Presentation.Running;
+using Barbatos.SecsGemStudio.Presentation.Updating;
 
 namespace Barbatos.SecsGemStudio.App.Services;
 
@@ -27,7 +28,7 @@ namespace Barbatos.SecsGemStudio.App.Services;
 /// <c>SecsGemStudio --self-check folder [--language vi-VN]</c> ends with 0 if every scenario passed and nothing went wrong.
 /// The pictures that the manual has are in <c>manual</c> below that folder, under the names that it has for them.
 /// </remarks>
-internal sealed partial class SelfCheck(ShellViewModel shell, PanelsViewModel panels, RunViewModel run, TraceViewModel trace, FloorViewModel floor, ScenarioGraphViewModel graph, ProjectTreeViewModel tree, MessagesViewModel messages, CustomersViewModel customers, InspectorViewModel inspector, GuideViewModel guide, ISelection selection, IStudioTexts texts, FileLoggerProvider log)
+internal sealed partial class SelfCheck(ShellViewModel shell, PanelsViewModel panels, RunViewModel run, TraceViewModel trace, FloorViewModel floor, ScenarioGraphViewModel graph, ProjectTreeViewModel tree, MessagesViewModel messages, CustomersViewModel customers, InspectorViewModel inspector, GuideViewModel guide, VersionsViewModel versions, ISelection selection, IStudioTexts texts, FileLoggerProvider log)
 {
     /// <summary>What Studio ends with when its log has an error.</summary>
     public const int SomethingWentWrong = 3;
@@ -161,6 +162,12 @@ internal sealed partial class SelfCheck(ShellViewModel shell, PanelsViewModel pa
                 guide.NextCommand.Execute(null);
                 await SettleAsync();
                 Picture(window, folder, $"10-{sample.Key}");
+            }
+
+            if (await LookAtVersionsAsync(window, folder) is { Count: > 0 } about)
+            {
+                await File.WriteAllLinesAsync(Path.Combine(folder, "error.txt"), about);
+                return SomethingWentWrong;
             }
 
             if (await ArrangeAsync(window, folder) is { Count: > 0 } wrong)

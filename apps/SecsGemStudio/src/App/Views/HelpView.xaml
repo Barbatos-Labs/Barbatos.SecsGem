@@ -37,7 +37,12 @@
           </ItemsControl>
           <Border Height="1" Margin="10,6" Background="{StaticResource Look.Line}" />
           <Button Style="{StaticResource Line}" Command="{Binding ShowLogsCommand}" Content="{i18n:StringLocalizer Text='help.logs'}" />
-          <TextBlock Margin="10,6,0,4" Foreground="{StaticResource Look.Dim}" Text="{Binding Version}" />
+          <Button Style="{StaticResource Line}" Command="{Binding Versions.OpenCommand}" ToolTip="{Binding Versions.Tip}">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{Binding Version}" />
+              <Ellipse Width="8" Height="8" Margin="8,2,0,0" Fill="{StaticResource Look.Good}" aq:Directives.Show="{Binding Versions.HasNewer}" />
+            </StackPanel>
+          </Button>
         </StackPanel>
       </Border>
     </Popup>

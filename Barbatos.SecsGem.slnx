@@ -105,6 +105,7 @@
     <Project Path="apps/SecsGemStudio/src/SecsGem/Barbatos.SecsGemStudio.SecsGem.csproj" />
     <Project Path="apps/SecsGemStudio/src/Simulation.Abstractions/Barbatos.SecsGemStudio.Simulation.Abstractions.csproj" />
     <Project Path="apps/SecsGemStudio/src/Simulation/Barbatos.SecsGemStudio.Simulation.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Updates/Barbatos.SecsGemStudio.Updates.csproj" />
   </Folder>
   <Folder Name="/apps/SecsGemStudio/tests/">
     <Project Path="apps/SecsGemStudio/tests/Application.UnitTests/Barbatos.SecsGemStudio.Application.UnitTests.csproj" />
@@ -115,6 +116,7 @@
     <Project Path="apps/SecsGemStudio/tests/Presentation.UnitTests/Barbatos.SecsGemStudio.Presentation.UnitTests.csproj" />
     <Project Path="apps/SecsGemStudio/tests/SecsGem.UnitTests/Barbatos.SecsGemStudio.SecsGem.UnitTests.csproj" />
     <Project Path="apps/SecsGemStudio/tests/Simulation.UnitTests/Barbatos.SecsGemStudio.Simulation.UnitTests.csproj" />
+    <Project Path="apps/SecsGemStudio/tests/Updates.UnitTests/Barbatos.SecsGemStudio.Updates.UnitTests.csproj" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path=".editorconfig" />

@@ -123,5 +123,34 @@
     "samples": "Samples with a guide",
     "logs": "Open the folder of the log",
     "version": "Version {version}"
+  },
+  "versions": {
+    "title": "Versions of SecsGemStudio",
+    "tip": "What is new, and whether there is a newer version",
+    "tip-newer": "Version {version} is there. Click to see what is new in it.",
+    "this": "this one",
+    "new": "new",
+    "ask": "Ask again",
+    "update": "Update to {version}",
+    "page": "Open its page",
+    "stop": "Stop",
+    "see-page": "Read it on GitHub",
+    "daily": "Ask GitHub once a day",
+    "daily-tip": "GitHub is asked for the list of versions. Nothing is said about you, your projects or this Studio.",
+    "no-notes": "Nobody has written what is new in this version.",
+    "help": "Esc to close",
+    "state": {
+      "NotAsked": "You have version {version}.",
+      "Asking": "Asking GitHub…",
+      "NotReached": "GitHub cannot be reached. Studio works without it.",
+      "Refused": "GitHub does not answer the question now. Try again in an hour.",
+      "Newest": "You have the newest version.",
+      "Newer": "Version {version} is there.",
+      "Fetching": "Fetching version {version}: {percent}",
+      "NotTheSame": "What came is not the file that was published, and was thrown away. Try again, or fetch it by hand from its page.",
+      "Fetched": "Version {version} is here. Press the button when you want to go on with it.",
+      "Installing": "Studio closes now, and opens again as version {version}.",
+      "NotInstalled": "The installer has ended, and version {version} was not installed."
+    }
   }
 }

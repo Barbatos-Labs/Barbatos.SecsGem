@@ -5,6 +5,7 @@
              xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
              xmlns:views="clr-namespace:Barbatos.SecsGemStudio.App.Views"
              xmlns:shell="clr-namespace:Barbatos.SecsGemStudio.Presentation;assembly=Barbatos.SecsGemStudio.Presentation"
+             xmlns:updating="clr-namespace:Barbatos.SecsGemStudio.Presentation.Updating;assembly=Barbatos.SecsGemStudio.Presentation"
              xmlns:finding="clr-namespace:Barbatos.SecsGemStudio.Presentation.Finding;assembly=Barbatos.SecsGemStudio.Presentation"
              xmlns:run="clr-namespace:Barbatos.SecsGemStudio.Presentation.Running;assembly=Barbatos.SecsGemStudio.Presentation"
              xmlns:customers="clr-namespace:Barbatos.SecsGemStudio.Presentation.Customers;assembly=Barbatos.SecsGemStudio.Presentation"
@@ -72,7 +73,15 @@
         </StackPanel>
         <ComboBox Style="{StaticResource Look.Choice}" MinWidth="120" ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}"
                   ToolTip="{i18n:StringLocalizer Text='shell.language'}" />
-        <views:HelpView Margin="8,0,0,0" />
+        <StackPanel aq:Setup.ViewModel="{x:Type updating:VersionsViewModel}">
+          <Button AutomationProperties.AutomationId="Version" Margin="8,0,0,0" Background="Transparent" BorderThickness="0" Command="{Binding OpenCommand}" ToolTip="{Binding Tip}" AutomationProperties.HelpText="{Binding Tip}">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Foreground="{StaticResource Look.Dim}" Text="{Binding Name}" />
+              <Ellipse Width="8" Height="8" Margin="6,0,0,0" VerticalAlignment="Center" Fill="{StaticResource Look.Good}" aq:Directives.Show="{Binding HasNewer}" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <views:HelpView Margin="4,0,0,0" />
       </StackPanel>
 
       <!-- In a narrow window what does not fit goes below, and is not cut off. -->

@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Globalization;
 using Barbatos.SecsGemStudio.Presentation;
 using Barbatos.Wpf.Storage;
 
@@ -17,6 +18,9 @@ internal sealed class StudioSettings(IPreferences preferences) : IStudioSettings
     private const string TraceTimeKey = "studio.trace-time";
     private const string ArrangementKey = "studio.arrangement";
     private const string OwnArrangementsKey = "studio.own-arrangements";
+    private const string AsksForVersionsKey = "studio.versions.ask";
+    private const string VersionsAskedAtKey = "studio.versions.asked-at";
+    private const string NewestVersionKey = "studio.versions.newest";
 
     /// <summary>The file in which the installer writes the language that it was asked to speak.</summary>
     private static readonly string LanguageFile = Path.Combine(AppContext.BaseDirectory, "language.txt");
@@ -53,6 +57,24 @@ internal sealed class StudioSettings(IPreferences preferences) : IStudioSettings
         set => Keep(OwnArrangementsKey, value);
     }
 
+    public bool AsksForVersions
+    {
+        get => preferences.Get(AsksForVersionsKey, true);
+        set => Keep(AsksForVersionsKey, value);
+    }
+
+    public DateTimeOffset? VersionsAskedAt
+    {
+        get => DateTimeOffset.TryParse(preferences.Get<string?>(VersionsAskedAtKey, null), CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at : null;
+        set => Keep(VersionsAskedAtKey, value?.ToString("O", CultureInfo.InvariantCulture));
+    }
+
+    public string? NewestVersion
+    {
+        get => SelfCheck.IsRunning ? null : preferences.Get<string?>(NewestVersionKey, null);
+        set => Keep(NewestVersionKey, value);
+    }
+
     // No path has a line break in it.
     public IReadOnlyList<string> Recent
     {
@@ -60,7 +82,7 @@ internal sealed class StudioSettings(IPreferences preferences) : IStudioSettings
         set => preferences.Set(RecentKey, string.Join('\n', value));
     }
 
-    private void Keep(string key, string? value)
+    private void Keep<T>(string key, T value)
     {
         if (!SelfCheck.IsRunning)
         {

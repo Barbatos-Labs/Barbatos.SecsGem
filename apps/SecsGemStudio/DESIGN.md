@@ -103,10 +103,11 @@ Không project nào dưới `apps/` bị đóng gói, và không project nào d�
 | `Mcp` | MCP server, tool, skill, named pipe | `ModelContextProtocol.Extensions.Skills` 2.4.1, `DependencyInjection.Abstractions`, `Logging.Abstractions` | `net10.0` |
 | `Mcp.Bridge` | Exe nhỏ nối stdio với named pipe; có chế độ không giao diện | không | `net10.0` |
 | `Presentation.Abstractions` | Lựa chọn dùng chung, chữ, luồng của cửa sổ, hợp đồng hộp thoại và cài đặt | không | `net10.0` |
-| `Presentation` | Mọi thứ trên màn hình mà không cần màn hình: view model, tệp ngôn ngữ, kịch bản mẫu | `CommunityToolkit.Mvvm`, `Barbatos.i18n.DependencyInjection`, `.Json` | `net10.0` |
+| `Presentation` | Mọi thứ trên màn hình mà không cần màn hình: view model, tệp ngôn ngữ, kịch bản mẫu | `CommunityToolkit.Mvvm`, `Barbatos.i18n.DependencyInjection`, `.Json`, `Markdig` | `net10.0` |
 | `Presentation.TopDown` | `Viewport3D`, camera, cảnh, hoạt cảnh gói tin | `Barbatos.Wpf.Aquarius`, `Barbatos.i18n.Wpf` | `net10.0-windows…` |
 | `Presentation.Graph` | Canvas của graph, danh sách bước, inspector, và bộ màu chung | như trên, `Nodify` (Q2) | `net10.0-windows…` |
 | `Presentation.Docking` | Các panel: xếp cạnh nhau, thu vào cạnh, tách ra cửa sổ riêng | `Dirkster.AvalonDock`, `Barbatos.i18n.Wpf` | `net10.0-windows…` |
+| `Updates` | Danh sách phiên bản trên GitHub, tải bộ cài và so mã. Project duy nhất hỏi ra bên ngoài | `DependencyInjection.Abstractions` | `net10.0` |
 | `App` | Cửa sổ, bảng trace, bảng bản tin, bảng của máy, hộp thoại, cài đặt, panel AI | `Barbatos.Wpf.Core` | `net10.0-windows…` |
 
 Đến hết Giai đoạn 2 đã có bảy project: bốn project của Giai đoạn 1 (`Domain`, `Application.Abstractions`,
@@ -1171,6 +1172,43 @@ thứ tự nạp may mắn che đi lỗi này. Nay bản đồ nhỏ chỉ vẽ 
 cục ra chữ, đọc lại, so hai bên, rồi xem mọi dây có biết chỗ của mình không.
 
 **Còn thiếu.** Bố cục không điều khiển được qua MCP: nó là của người ngồi trước màn hình, không phải của project.
+
+### 5.16 Kết quả Giai đoạn 11
+
+**Số phiên bản nằm ở góc trên bên phải.** Có bản mới thì cạnh nó hiện một chấm xanh. Bấm vào là ra danh sách: bên
+trái là các bản, bên phải là nội dung mới của bản đang chọn, vẽ ngay trong Studio, bôi đen và sao chép được. Nút
+**Cập nhật** tải bộ cài, so mã, hỏi về những gì chưa lưu, cài, rồi Studio mở lại với đúng project đó.
+
+**Hỏi ít và nói ít.** Studio hỏi GitHub nhiều nhất một lần mỗi ngày, tắt được, và chỉ hỏi danh sách phiên bản. Khi tự
+hỏi mà không có mạng thì nó im lặng và thử lại sau một giờ. Khi người dùng hỏi thì nó nói rõ vì sao không có câu trả
+lời. Đồng hồ máy bị chỉnh lùi cũng không làm nó im mãi.
+
+**Chỉ chạy đúng tệp đã phát hành.** Ba lớp kiểm tra:
+
+- Chỉ nhận tệp nằm trong phần release của repo này, qua HTTPS. Bản nháp, bản thử và tag của các package không được tính.
+- Tệp tải về phải đúng dung lượng và đúng SHA-256 mà GitHub công bố, sai là xóa.
+- Ngay trước khi chạy, tệp được khóa lại và so mã lần nữa, để không ai tráo được ở giữa.
+
+Mã SHA-256 cho biết tệp không bị hỏng hay bị thay trên đường đi, chứ không cho biết ai làm ra nó. Muốn vậy phải có
+chứng chỉ ký số, và Studio chưa có.
+
+**Windows mở lại Studio, không phải Studio tự làm.** Bộ cài nhờ Windows đóng chương trình đang giữ tệp của nó, và mở
+lại chương trình nào đã đăng ký. Studio đăng ký ngay trước khi cài, kèm đường dẫn của project.
+
+**Ghi chú phát hành bằng hai ngôn ngữ.** Mỗi phiên bản có một tệp trong `release-notes`. Trong tệp, dòng
+`<!-- en-US -->` và `<!-- vi-VN -->` chia phần theo ngôn ngữ: Studio chỉ hiện phần của người đọc, còn trang GitHub không
+hiện hai dòng đó. Release tạo ra mà để trống phần mô tả thì workflow lấy tệp này điền vào.
+
+**Phát hành.** Release có tag `app-vX.Y.Z` chạy `secsgemstudio-release.yml`: kiểm tra tag, phiên bản và ghi chú, chạy
+test, làm bộ cài, thử cài, thử cập nhật, rồi gắn tệp vào chính release đó. Workflow NuGet nay chỉ chạy với tag bắt đầu
+bằng `v`. Chạy tay workflow mới là diễn tập: làm đủ mọi việc trừ bước gắn tệp.
+
+**Thử cập nhật trên Windows của CI.** `Test-Update.ps1` cài Studio, đóng vai GitHub ngay trên máy đó với một bản có số
+cao hơn, bấm hai nút như người dùng, rồi xem ba việc: bộ cài đã chạy, tệp bị xóa đã có lại, Studio đã mở lại với
+project cũ. Studio chỉ nhận địa chỉ thay cho GitHub khi địa chỉ đó nằm trên chính máy đang chạy.
+
+**Còn thiếu.** Bản giải nén từ `.zip` không tự cập nhật, nút của nó mở trang tải. Studio không quay lại bản cũ hơn được:
+muốn vậy phải tải bộ cài cũ từ trang của bản đó.
 
 ## 6. Các quyết định
 

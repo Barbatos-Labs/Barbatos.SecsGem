@@ -74,9 +74,9 @@
         }
       ],
 
-      // What went wrong is of no use to anybody without Studio. The projects are the user's, and so is
-      // what they have set.
-      "UninstallDeleteLocalAppData": [ "SecsGemStudio\\logs" ]
+      // What went wrong is of no use to anybody without Studio, and neither is an installer that it has fetched.
+      // The projects are the user's, and so is what they have set.
+      "UninstallDeleteLocalAppData": [ "SecsGemStudio\\logs", "SecsGemStudio\\updates" ]
     }
   },
 

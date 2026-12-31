@@ -17,6 +17,7 @@
     <Project Path="src/SecsGem/Barbatos.SecsGemStudio.SecsGem.csproj" />
     <Project Path="src/Simulation.Abstractions/Barbatos.SecsGemStudio.Simulation.Abstractions.csproj" />
     <Project Path="src/Simulation/Barbatos.SecsGemStudio.Simulation.csproj" />
+    <Project Path="src/Updates/Barbatos.SecsGemStudio.Updates.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Application.UnitTests/Barbatos.SecsGemStudio.Application.UnitTests.csproj" />
@@ -27,6 +28,7 @@
     <Project Path="tests/Presentation.UnitTests/Barbatos.SecsGemStudio.Presentation.UnitTests.csproj" />
     <Project Path="tests/SecsGem.UnitTests/Barbatos.SecsGemStudio.SecsGem.UnitTests.csproj" />
     <Project Path="tests/Simulation.UnitTests/Barbatos.SecsGemStudio.Simulation.UnitTests.csproj" />
+    <Project Path="tests/Updates.UnitTests/Barbatos.SecsGemStudio.Updates.UnitTests.csproj" />
   </Folder>
   <Folder Name="/spikes/">
     <Project Path="spikes/Cable/Barbatos.SecsGemStudio.Spikes.Cable.csproj" />

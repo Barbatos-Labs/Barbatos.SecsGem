@@ -56,15 +56,17 @@ public sealed class PackagingTests
     public void StudioReadsTheLanguageWhereTheInstallerLeavesIt()
         => Assert.Contains($"\"{Text(Installer, "LanguageFile")}\"", File.ReadAllText(Path.Combine(Studio, "src/App/Services/StudioSettings.cs")), StringComparison.Ordinal);
 
-    /// <summary>The logs go with Studio, and nothing else does.</summary>
+    /// <summary>The logs go with Studio, and the installers that it has fetched. Nothing else does.</summary>
     [Fact]
-    public void WhatGoesWithStudioIsWhereItKeepsItsLogs()
+    public void WhatGoesWithStudioIsWhereItKeepsIt()
     {
-        var folder = Assert.Single(Installer.GetProperty("UninstallDeleteLocalAppData").EnumerateArray()).GetString()!.Split('\\');
+        var folders = Installer.GetProperty("UninstallDeleteLocalAppData").EnumerateArray().Select(folder => folder.GetString()!.Split('\\')).ToList();
+        string[] users = ["src/App/Services/StudioHelp.cs", "src/App/App.xaml.cs"];
 
-        Assert.Contains(
-            $"SpecialFolder.LocalApplicationData), {string.Join(", ", folder.Select(name => $"\"{name}\""))})",
-            File.ReadAllText(Path.Combine(Studio, "src/App/Services/StudioHelp.cs")), StringComparison.Ordinal);
+        Assert.Equal(users.Length, folders.Count);
+        Assert.All(folders.Zip(users), pair => Assert.Contains(
+            $"SpecialFolder.LocalApplicationData), {string.Join(", ", pair.First.Select(name => $"\"{name}\""))})",
+            File.ReadAllText(Path.Combine(Studio, pair.Second)), StringComparison.Ordinal));
     }
 
     /// <summary>Everything that the .zip and the installer are made of is found from the folder of Studio.</summary>

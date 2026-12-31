@@ -2,8 +2,8 @@
 
 SecsGemStudio dựng một nhà máy ngay trên máy tính của bạn: một bên là HOST (MES), bên kia là các máy, ở giữa
 là các bản tin SECS/GEM. Bạn vẽ những gì cần xảy ra, cho chạy, rồi đọc từng bản tin đã đi trên đường truyền.
-Giao thức là thật, chỉ có sợi cáp nằm trong bộ nhớ, nên không có gì ra khỏi máy tính này nếu bạn chưa cho
-phép.
+Giao thức là thật, chỉ có sợi cáp nằm trong bộ nhớ, nên không bản tin nào ra khỏi máy tính này nếu bạn chưa
+cho phép.
 
 ![Cửa sổ Studio, với một kịch bản vừa chạy đạt](run.png)
 
@@ -35,5 +35,7 @@ phép.
 
 - Phím F1 mở tài liệu này. Tài liệu nằm sẵn trên máy tính của bạn, không cần mạng.
 - Mọi thay đổi đều hoàn tác được bằng Ctrl+Z, kể cả thay đổi do AI agent làm.
+- Mỗi ngày một lần, Studio hỏi GitHub xem đã có bản mới chưa, và không nói gì về bạn hay công việc của bạn. Việc
+  này [tắt được](install.md#cập-nhật).
 - Studio có tiếng Việt và tiếng Anh. Đổi ở danh sách phía trên bên phải, có hiệu lực ngay.
 - Không có gì được gửi tới máy thật trước khi bạn bật **Máy thật** và đồng ý với từng địa chỉ.

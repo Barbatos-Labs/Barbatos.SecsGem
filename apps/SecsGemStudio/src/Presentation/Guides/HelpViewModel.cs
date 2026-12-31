@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGemStudio.Presentation.Finding;
+using Barbatos.SecsGemStudio.Presentation.Updating;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -17,9 +18,9 @@ public sealed partial class HelpViewModel : ObservableObject, IDisposable
     private readonly ManualReader _manual;
 
     /// <summary>Makes it.</summary>
-    public HelpViewModel(ShellViewModel shell, GuideViewModel guide, KeysViewModel keys, IStudioHelp help, ManualReader manual, IStudioTexts texts)
+    public HelpViewModel(ShellViewModel shell, GuideViewModel guide, KeysViewModel keys, VersionsViewModel versions, IStudioHelp help, ManualReader manual, IStudioTexts texts)
     {
-        (Shell, Guide, Keys, _help, _manual, _texts) = (shell, guide, keys, help, manual, texts);
+        (Shell, Guide, Keys, Versions, _help, _manual, _texts) = (shell, guide, keys, versions, help, manual, texts);
         _texts.Changed += OnLanguageChanged;
     }
 
@@ -31,6 +32,9 @@ public sealed partial class HelpViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the sheet with the keys.</summary>
     public KeysViewModel Keys { get; }
+
+    /// <summary>Gets what knows the other versions.</summary>
+    public VersionsViewModel Versions { get; }
 
     /// <summary>Gets which version this is.</summary>
     public string Version => _texts.Fill("help.version", ("version", _help.Version));

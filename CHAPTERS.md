@@ -246,6 +246,7 @@ was reworded.
 - 221. A test of the data sets waits for what is said after the answer
 - 222. The panels of SecsGemStudio are where somebody wants them
 - 223. The manual of SecsGemStudio shows panels that were moved, which ends phase 10
+- 224. SecsGemStudio finds a newer version of itself, shows what is new and installs it
 
 ## 0. The repository and its build
 
@@ -7639,7 +7640,7 @@ trace's own window, and Studio opened again with that window.
 
 ## 223. The manual of SecsGemStudio shows panels that were moved, which ends phase 10
 
-docs - its hash is added by the next chapter
+docs - `5d4a822`
 
 The pictures of the manual are new, taken on Windows by the run of CI for the chapter before: all of them have the
 heads of the panels and the menu **View**. One was added, the layout **Watch production** with the lists on the left
@@ -7648,3 +7649,34 @@ tucked away.
 Phase 10 was to be done when Studio is closed and opened again with the same layout. On Windows the self-check
 does the same with each of the three layouts and with a panel in a window of its own, in both languages, and every
 line of the drawing knows where it ends.
+
+## 224. SecsGemStudio finds a newer version of itself, shows what is new and installs it
+
+feat - its hash is added by the next chapter
+
+Whoever has Studio had no way to learn of another one, and whoever published one would have pushed the NuGet
+packages with it. Both have to be settled before the first tag: a Studio without this is never told of anything.
+
+- **A green dot beside the version** at the top right says that there is a newer one. A click shows all of them: the
+  list on the left, what is new on the right, in the language of the reader, as a text that can be copied. Nothing
+  opens by itself and nothing asks.
+- **It asks GitHub once a day at the most**, can be told not to, and says nothing of the user, the project or the
+  Studio. Without a network it is quiet and tries again in an hour. Whoever asks is told why there is no answer.
+- **The button fetches, compares, installs and opens again.** A file is taken only from the releases of this
+  repository, has to have the size and the SHA-256 that GitHub names, and is compared once more, while nobody can
+  change it, before it is started. What is not saved is asked about first. Windows closes Studio for the installer
+  and opens it again with the project.
+- **A Studio from the .zip** has no installer that it came from, so its button opens the page.
+
+`Updates` is a project of its own and the only one that asks anybody outside for anything. The notes of a version are
+`release-notes/<version>.md` in both languages, and a test compares the two.
+
+In the repository a release with the tag `app-v0.1.0` starts `secsgemstudio-release.yml`, which makes the installer,
+tries it, tries an update, and puts the files on that release. The workflow that pushes the packages runs for tags
+that begin with `v` only. It would have stopped at its first check before, and red is no way to say "not mine".
+
+`Test-Update.ps1` is the acceptance of this phase, and CI runs it on a Windows that has never seen Studio: GitHub is a
+program on that computer, and everything between the two buttons and the Studio that opens again is what somebody has.
+
+Of 42 rules that were broken in a copy 40 were noticed at once. The two that were not have a test now: the limit on a
+download that never ends, and the notes after the language was changed on a day that both languages write alike.

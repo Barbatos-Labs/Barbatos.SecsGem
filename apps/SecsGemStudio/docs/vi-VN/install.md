@@ -34,8 +34,26 @@ Hai mã phải giống nhau, không phân biệt chữ hoa hay chữ thường. 
 
 ## Cập nhật
 
-Mở bộ cài mới hơn và chọn cài lại, hoặc nâng cấp. Không cần gỡ bản cũ. Nếu Studio đang mở, bộ cài sẽ đóng nó,
-và Studio hỏi bạn trước nếu còn gì chưa lưu.
+Mỗi ngày một lần, Studio hỏi GitHub xem đang có những phiên bản nào. Có bản mới hơn thì cạnh số phiên bản ở góc
+trên bên phải hiện một chấm xanh. Không cửa sổ nào tự mở ra, cũng không có câu hỏi nào chen ngang. Bấm vào số phiên
+bản là đọc được từng bản có gì mới.
+
+Nút màu xanh ở đó tải bản mới về, rồi so tệp vừa tải với mã mà GitHub công bố. Sau đó Studio hỏi về những gì chưa
+lưu, bộ cài đóng Studio lại, và Studio mở lên lần nữa cùng với project của bạn. Nếu trong lúc tải bạn đã đóng danh
+sách này thì Studio chỉ tải thôi, bấm nút lần nữa mới cài.
+
+| Bạn muốn | Làm như sau |
+| --- | --- |
+| Studio đừng tự hỏi | Bỏ dấu tích ở **Mỗi ngày hỏi GitHub một lần**. Khi đó Studio chỉ hỏi lúc bạn mở danh sách, hoặc bấm **Hỏi lại** |
+| Cập nhật cho máy không có mạng | Mang bộ cài mới tới, mở ra rồi chọn cài lại, hoặc nâng cấp. Không cần gỡ bản cũ |
+| Cập nhật bản Studio đã giải nén từ tệp `.zip` | Nút đó mở trang của phiên bản mới. Tải tệp `.zip` mới ở đó và giải nén vào một thư mục mới |
+
+Studio không gửi gì về bạn, về project hay về chính nó. GitHub chỉ thấy những gì họ vẫn thấy ở bất kỳ ai mở trang
+của họ: địa chỉ mạng của bạn, và người hỏi là một bản Studio. Không có mạng thì Studio vẫn chạy như thường và không
+nhắc gì tới chuyện này.
+
+Việc so mã giúp phát hiện tệp bị hỏng hoặc bị thay đổi trên đường tải. Nó không cho biết ai đã làm ra tệp: bộ cài
+chưa được ký số, nên Windows có thể cảnh báo với bản mới giống như lần cài đầu.
 
 ## Gỡ bỏ
 

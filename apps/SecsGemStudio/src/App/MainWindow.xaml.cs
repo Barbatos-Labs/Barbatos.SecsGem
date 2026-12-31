@@ -14,6 +14,7 @@ using Barbatos.SecsGemStudio.Presentation.Finding;
 using Barbatos.SecsGemStudio.Presentation.Graph;
 using Barbatos.SecsGemStudio.Presentation.Guides;
 using Barbatos.SecsGemStudio.Presentation.Running;
+using Barbatos.SecsGemStudio.Presentation.Updating;
 
 namespace Barbatos.SecsGemStudio.App;
 
@@ -26,16 +27,17 @@ public partial class MainWindow : Window
     private readonly HelpViewModel _help;
     private readonly FinderViewModel _finder;
     private readonly KeysViewModel _keys;
+    private readonly VersionsViewModel _versions;
     private readonly PanelsViewModel _panels;
     private bool _mayClose;
     private (string? Path, bool IsProject) _dropped;
 
     /// <summary>Makes it.</summary>
-    public MainWindow(ShellViewModel shell, RunViewModel run, ScenarioGraphViewModel graph, StudioPages pages, HelpViewModel help, FinderViewModel finder, KeysViewModel keys, PanelsViewModel panels)
+    public MainWindow(ShellViewModel shell, RunViewModel run, ScenarioGraphViewModel graph, StudioPages pages, HelpViewModel help, FinderViewModel finder, KeysViewModel keys, VersionsViewModel versions, PanelsViewModel panels)
     {
         ArgumentNullException.ThrowIfNull(pages);
         ArgumentNullException.ThrowIfNull(panels);
-        (_shell, _run, _graph, _help, _finder, _keys, _panels) = (shell, run, graph, help, finder, keys, panels);
+        (_shell, _run, _graph, _help, _finder, _keys, _versions, _panels) = (shell, run, graph, help, finder, keys, versions, panels);
         InitializeComponent();
         pages.Wanted += OnPageWanted;
 
@@ -55,6 +57,9 @@ public partial class MainWindow : Window
 
     /// <summary>Gets what the drawing is in, for a picture of it alone.</summary>
     internal FrameworkElement MiddlePart => Panels.PaneOf(StudioPage.Scenario)!;
+
+    /// <summary>Gets the versions, for a picture of them alone.</summary>
+    internal FrameworkElement VersionsPart => Versions.Sheet;
 
     /// <summary>Shows a panel. The keyboard stays where it is.</summary>
     internal void Show(StudioPage page) => Panels.Show(page);
@@ -85,7 +90,7 @@ public partial class MainWindow : Window
             _panels.End(new WindowPlace(bounds.Left, bounds.Top, bounds.Width, bounds.Height, WindowState == WindowState.Maximized));
         }
 
-        if (_mayClose || SelfCheck.IsRunning)
+        if (_mayClose || SelfCheck.IsRunning || StudioInstaller.IsInstalling)
         {
             // To stop everything takes a moment too, and a panel would be on the screen alone for as long.
             foreach (var window in Panels.Windows.ToList())
@@ -136,6 +141,7 @@ public partial class MainWindow : Window
             (ModifierKeys.Control, Key.Tab) => _graph.NextScenarioCommand,
             (ModifierKeys.Control | ModifierKeys.Shift, Key.Tab) => _graph.ScenarioBeforeCommand,
             (ModifierKeys.None, Key.Escape) when _keys.IsOpen => _keys.CloseCommand,
+            (ModifierKeys.None, Key.Escape) when _versions.IsOpen => _versions.CloseCommand,
             (ModifierKeys.Control, Key.S) => _shell.SaveCommand,
             (ModifierKeys.Control | ModifierKeys.Shift, Key.S) => _shell.SaveAsCommand,
 

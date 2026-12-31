@@ -24,6 +24,7 @@ using Barbatos.SecsGemStudio.Presentation.Messages;
 using Barbatos.SecsGemStudio.Presentation.Projects;
 using Barbatos.SecsGemStudio.Presentation.Running;
 using Barbatos.SecsGemStudio.Presentation.Texts;
+using Barbatos.SecsGemStudio.Presentation.Updating;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -38,7 +39,7 @@ public static class PresentationServiceCollectionExtensions
     public static IReadOnlyList<string> Cultures { get; } = ["en-US", "vi-VN"];
 
     /// <summary>Adds the view models and their texts.</summary>
-    /// <remarks>It needs an <see cref="IUiThread"/>, an <see cref="IStudioDialogs"/>, an <see cref="IStudioSettings"/>, an <see cref="IStudioClipboard"/> and an <see cref="IStudioHelp"/> of whoever has a window, and the door for agents.</remarks>
+    /// <remarks>It needs an <see cref="IUiThread"/>, an <see cref="IStudioDialogs"/>, an <see cref="IStudioSettings"/>, an <see cref="IStudioClipboard"/>, an <see cref="IStudioHelp"/>, an <see cref="IStudioInstaller"/> and an <see cref="IStudioReleases"/> of whoever has a window, and the door for agents.</remarks>
     /// <param name="services">Where they go.</param>
     /// <param name="culture">The language to begin with, such as "vi-VN", or null for that of the computer.</param>
     public static IServiceCollection AddStudioPresentation(this IServiceCollection services, string? culture = null)
@@ -79,6 +80,7 @@ public static class PresentationServiceCollectionExtensions
         services.TryAddSingleton<GuideViewModel>();
         services.TryAddSingleton<HelpViewModel>();
         services.TryAddSingleton<ManualReader>();
+        services.TryAddSingleton<VersionsViewModel>();
         services.TryAddSingleton<ShellViewModel>();
         services.TryAddSingleton<PanelsViewModel>();
         services.TryAddSingleton<AgentsViewModel>();

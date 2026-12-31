@@ -6,7 +6,7 @@
 
 | Ở đâu | Có gì |
 | --- | --- |
-| Trên cùng | Mở và lưu, hoàn tác, menu **Xem**, **Chạy**, tốc độ, xem theo khách hàng nào, ngôn ngữ, và trợ giúp sau nút **?** |
+| Trên cùng | Mở và lưu, hoàn tác, menu **Xem**, **Chạy**, tốc độ, xem theo khách hàng nào, ngôn ngữ, số phiên bản, và trợ giúp sau nút **?** |
 | Bên trái | **Project**: các kịch bản, máy và link. **Các bước**: những gì ghép thành kịch bản. **Bản tin**: đủ 514 bản tin của các tiêu chuẩn |
 | Ở giữa, phía trên | Mặt bằng: nhà máy nhìn từ trên xuống, có các bản tin đang chạy |
 | Ở giữa, phía dưới | **Kịch bản**: bản vẽ. **Máy**: máy có những gì. **Khách hàng**: mỗi khách khác nhau ở đâu |

@@ -2,6 +2,9 @@ name: barbatos-secsgem-cd-nuget
 
 # Publishing a GitHub Release pushes every package to NuGet.org, where a version can be unlisted and
 # never deleted. Started by hand, this does everything except the push: that is the rehearsal.
+#
+# The packages have the tags that begin with v. A release of an application has another one, such as app-v0.1.0 of
+# SecsGemStudio, and pushes nothing: that is secsgemstudio-release.yml.
 on:
   release:
     types: [ published ]
@@ -18,6 +21,7 @@ jobs:
   # Builds, tests and packs once. What it uploads is what the next job pushes, so nothing that was
   # not tested can be published. It reads the signing key and has no right to publish.
   pack:
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: windows-latest
     environment: production
     steps:

@@ -20,8 +20,8 @@
     NuGet.Config has for barbatos-internal. With a token that does not work this stops: whoever gave one
     wants an installer.
 
-    Nothing is published. A GitHub Release of this repository starts the workflow that pushes the NuGet
-    packages, so do not make one for Studio alone.
+    Nothing is published. A GitHub Release with the tag app-v and the version starts the workflow that makes
+    both and puts them there, and that is where Studio looks for a newer one.
 
 .PARAMETER Engine
     A barbatos-pack in place of the one from the feed, for whoever changes the engine.

@@ -64,7 +64,8 @@ Without either there is the .zip alone, and the script says why. Whoever only bu
 | [`packaging`](packaging) | What goes into the installer, as in every application of Barbatos Labs, and nothing that runs |
 | [`packaging/Barbatos.SecsGemStudio.json`](packaging/Barbatos.SecsGemStudio.json) | What the installer is and does |
 | [`packaging/identity.lock.json`](packaging/identity.lock.json) | Who Studio is. `validate` writes it, and it belongs into the commit |
-| [`eng`](eng) | The two scripts: one makes the files, the other tries them |
+| [`eng`](eng) | The scripts: one makes the files, one tries them, one tries an update |
+| [`release-notes`](release-notes) | What is new in each version, in both languages |
 | [`.config/dotnet-tools.json`](.config/dotnet-tools.json) | The version of the engine |
 | [`nuget.config`](nuget.config) | Where the engine comes from |
 
@@ -84,15 +85,30 @@ dotnet tool run barbatos-pack validate --profile packaging/Barbatos.SecsGemStudi
   behind "More info". With a certificate it is `Signing` in the same file.
 - **A newer one goes over the older one.** A Studio that is open is closed for it, and one with work that is
   not saved asks first.
-- **What is removed is the program and its logs.** The projects stay where they are, and so do the settings,
+- **What is removed is the program, its logs and what it has fetched.** The projects stay where they are, and so do the settings,
   in `%LOCALAPPDATA%\Barbatos Labs\{6B0C7C5E-4E0B-4B59-9C53-1F5D0E7A2B94}`. That name stays for good: Windows
   knows by it that a newer one is the same program.
 
 [The workflow](../../.github/workflows/secsgemstudio.yml) makes them on every push, installs, uses and removes
 them with [`Test-Installer.ps1`](eng/Test-Installer.ps1), and keeps them for two weeks as the artifact `setup`.
 
-**Do not make a GitHub Release for Studio.** A release of this repository starts the workflow that pushes the
-NuGet packages, whatever its tag is.
+### A version of its own
+
+Studio is released apart from the packages, with a tag that begins with `app-v`:
+
+1. Write what is new in `release-notes/<version>.md`, in English below `<!-- en-US -->` and in Vietnamese below
+   `<!-- vi-VN -->`. A test compares the two, and says so when the version has no such file.
+2. Set the version in [`Directory.Build.props`](Directory.Build.props) and in the file of the installer.
+3. Publish a GitHub Release with the tag `app-v<version>`. Left empty, it gets the notes of step 1.
+
+[A workflow](../../.github/workflows/secsgemstudio-release.yml) makes the files then, tries them and puts them on
+that release, which takes about ten minutes. Started by hand it is a rehearsal and puts nothing anywhere. The
+workflow that pushes the packages runs for tags that begin with `v` only.
+
+**A Studio that is installed finds it by itself**, within a day: a green dot beside the version at the top right,
+the notes behind it, and a button that fetches, compares, installs and opens again. To try that without a
+release there is [`Test-Update.ps1`](eng/Test-Update.ps1), for a computer that may be changed. It sets
+`SECSGEMSTUDIO_RELEASES` to a list on that computer. An address anywhere else is not taken.
 
 The compiler of the installer is [Inno Setup](https://jrsoftware.org/isinfo.php). Its license allows any use,
 and its author asks companies that use it commercially to buy a license.
@@ -157,6 +173,7 @@ dotnet run --project apps/SecsGemStudio/src/Manual -- apps/SecsGemStudio/docs ar
 | [`Presentation`](src/Presentation) | Everything that is on the screen, without the screen, and all texts in both languages. No WPF, so its tests run anywhere |
 | [`Presentation.Graph`](src/Presentation.Graph) | The canvas, the list of steps and the inspector, in WPF with Nodify, and how Studio looks |
 | [`Presentation.Docking`](src/Presentation.Docking) | The panels: beside one another, at an edge, or in windows of their own, with AvalonDock. Where they are is an `Arrangement`, and that is in `Presentation` |
+| [`Updates`](src/Updates) | Which versions of Studio there are on GitHub, and the installer of a newer one, compared with what was published. No other project asks anybody outside for anything |
 | [`Presentation.TopDown`](src/Presentation.TopDown) | The factory from above, in one `Viewport3D`. Where everything is, and what is on its way, is in `Presentation` |
 | [`App`](src/App) | The window, its tables, its questions, and what puts it all together |
 | [`Manual`](src/Manual) | What the build of `App` starts to make the pages of the manual. It is not in Studio, only its pages are |

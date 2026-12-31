@@ -1,0 +1,109 @@
+name: secsgemstudio-release
+
+# Publishing a GitHub Release with a tag such as app-v0.1.0 makes the installer and the .zip of SecsGemStudio, tries
+# them, and puts them on that release. A Studio that is installed somewhere sees it within a day. Started by hand,
+# this does everything except the last job: that is the rehearsal.
+#
+# The packages have the tags that begin with v, and barbatos-secsgem-cd-nuget.yml.
+on:
+  release:
+    types: [ published ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: secsgemstudio-release
+  cancel-in-progress: false
+
+jobs:
+  # It may read the engine that makes the installer, and may not write to the repository.
+  make:
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'app-v')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: The tag, the version and the notes agree
+        shell: pwsh
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          [xml] $props = Get-Content apps/SecsGemStudio/Directory.Build.props
+          $version = ($props.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+          Write-Host "version $version, tag '$env:TAG'"
+          if ($env:TAG -and $env:TAG -ne "app-v$version") {
+            throw "The release is tagged $env:TAG and apps/SecsGemStudio/Directory.Build.props says $version."
+          }
+          if (-not (Test-Path "apps/SecsGemStudio/release-notes/$version.md")) { throw "Nobody has written what is new in $version." }
+
+      - name: Test
+        run: dotnet test apps/SecsGemStudio/SecsGemStudio.slnx -c Release -m:2
+
+      - name: The installer and the .zip
+        shell: pwsh
+        env:
+          BARBATOS_PACKAGES_TOKEN: ${{ secrets.BARBATOS_PACKAGES_TOKEN }}
+        run: |
+          apps/SecsGemStudio/eng/Build-Installer.ps1
+          if (-not (Test-Path artifacts/setup/secsgemstudio-v*-setup.exe)) { throw 'There is no installer, and a Studio that is installed could not be updated.' }
+
+      - name: Install, use, remove
+        shell: pwsh
+        run: apps/SecsGemStudio/eng/Test-Installer.ps1
+
+      - name: Update
+        shell: pwsh
+        run: apps/SecsGemStudio/eng/Test-Update.ps1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: setup
+          path: artifacts/setup
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: setup-check
+          path: artifacts/setup-check
+          if-no-files-found: warn
+
+  # What it puts there is what was tried. GitHub writes down the SHA-256 of each file, and Studio compares that
+  # with what it has fetched before it starts anything.
+  attach:
+    needs: make
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: setup
+          path: setup
+
+      # Whoever has written something there has said what is new. An empty one gets what the repository has.
+      - name: The notes
+        run: |
+          if [ -z "$(gh release view "$TAG" --json body --jq .body)" ]; then
+            gh release edit "$TAG" --notes-file "apps/SecsGemStudio/release-notes/${TAG#app-v}.md"
+          fi
+
+      # --clobber lets a run that stopped halfway be started again.
+      - name: The files
+        run: gh release upload "$TAG" setup/* --clobber
