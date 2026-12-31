@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 218. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 219. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -152,7 +152,7 @@ Open:
 - **The installer is not signed**, so Windows warns of it, and nothing is published. A GitHub Release of this
   repository pushes the NuGet packages, so Studio needs another way to its users, or a guard in that workflow.
 - **No model has used the tools.** A test plays the agent, and sends every example of the skill
-  `secsgem-studio`. `.claude/evals/secsgem-studio.json` has six requests for a real one. A chat inside the
+  `secsgem-studio`. `.claude/evals/secsgem-studio.json` has seven requests for a real one. A chat inside the
   window, with `ConfigureMcp`, is not there either.
 - **No Claude Code has loaded the skill from Studio's server.** The client of the SDK and one written by hand
   have, byte for byte. That Claude Code does it from 2.1.331 on is what its documentation says.

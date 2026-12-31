@@ -60,8 +60,8 @@ through it:
 | green | A value |
 
 A line does not hold where it makes no sense, and Studio says why before you let go. A step that has a machine
-of its own in **Details** needs no purple line. Click a line to select it, and press Delete to take it away. With many steps about one machine, one step **Machine** joined
-to all of them is less work: another machine is chosen in one place.
+of its own in **Details** needs no purple line. Click a line to select it, and press Delete to take it away. With many
+steps about one machine, one step **Machine** joined to all of them is less work: another machine is chosen in one place.
 
 ## Drag it there
 
@@ -93,6 +93,9 @@ What is on the drawing already can do more, too:
 - Drop a step that has no lines on a line, and it goes in between.
 - Hold Ctrl when you let go of steps, a note or a frame. The original stays, and a copy goes there.
 - Let go of a line anywhere on a step, and it finds the port that fits.
+- Hold Shift and drag on an empty place, to the right or down. Everything beyond the pointer moves along, and there is
+  room in the middle of a drawing. The other way it closes up again.
+- Hold Alt and drag across lines, and all of them are cut.
 
 All of it is one change: Ctrl+Z takes back the step, its lines and the room that was made.
 

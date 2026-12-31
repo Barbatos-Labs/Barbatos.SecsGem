@@ -56,8 +56,8 @@ Dây đi từ cổng bên phải của một bước tới cổng bên trái c�
 | xanh lá | Một giá trị |
 
 Chỗ nào nối không hợp lý thì dây không dính, và Studio nói lý do trước khi bạn thả chuột. Bước nào đã chọn máy
-trong **Chi tiết** thì không cần dây tím. Bấm vào một dây để chọn, rồi bấm Delete để bỏ nó đi. Khi có nhiều bước cùng nói về một máy, dùng một bước **Máy** nối tới
-tất cả sẽ đỡ việc hơn: muốn đổi máy thì chỉ sửa một chỗ.
+trong **Chi tiết** thì không cần dây tím. Bấm vào một dây để chọn, rồi bấm Delete để bỏ nó đi. Khi có nhiều bước cùng
+nói về một máy, dùng một bước **Máy** nối tới tất cả sẽ đỡ việc hơn: muốn đổi máy thì chỉ sửa một chỗ.
 
 ## Kéo thả
 
@@ -89,6 +89,9 @@ Những gì đã có trên bản vẽ cũng thao tác nhanh được:
 - Thả một bước chưa nối dây lên một dây thì bước chen vào giữa dây đó.
 - Giữ Ctrl khi thả các bước, ghi chú hoặc khung: bản gốc ở nguyên chỗ cũ, bản sao nằm ở chỗ mới.
 - Khi kéo dây, thả ở bất kỳ đâu trên một bước thì dây tự tìm cổng phù hợp.
+- Giữ Shift rồi kéo ở chỗ trống, sang phải hoặc xuống dưới: mọi thứ phía sau con trỏ dạt theo, và giữa bản vẽ có thêm
+  chỗ. Kéo ngược lại thì chúng xích lại gần.
+- Giữ Alt rồi kéo ngang qua các dây thì cắt hết các dây đó.
 
 Mỗi lần thả là một thay đổi: bấm Ctrl+Z một lần là bỏ cả bước, dây của nó và khoảng trống vừa tạo.
 

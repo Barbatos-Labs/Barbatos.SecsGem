@@ -11,6 +11,7 @@ using Barbatos.SecsGemStudio.Presentation.Agents;
 using Barbatos.SecsGemStudio.Presentation.Customers;
 using Barbatos.SecsGemStudio.Presentation.Dragging;
 using Barbatos.SecsGemStudio.Presentation.Editing;
+using Barbatos.SecsGemStudio.Presentation.Finding;
 using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Graph;
 using Barbatos.SecsGemStudio.Presentation.Guides;
@@ -30,7 +31,7 @@ namespace Barbatos.SecsGemStudio.Presentation;
 /// <summary>Registers what the window does.</summary>
 public static class PresentationServiceCollectionExtensions
 {
-    private static readonly string[] Files = ["Shell", "Graph", "Nodes", "Diagnostics", "Guides"];
+    private static readonly string[] Files = ["Shell", "Graph", "Nodes", "Diagnostics", "Guides", "Finding"];
 
     /// <summary>Gets the languages that Studio speaks, the first for whoever has none of them.</summary>
     public static IReadOnlyList<string> Cultures { get; } = ["en-US", "vi-VN"];
@@ -80,6 +81,14 @@ public static class PresentationServiceCollectionExtensions
         services.TryAddSingleton<ShellViewModel>();
         services.TryAddSingleton<AgentsViewModel>();
         services.TryAddSingleton<Deeds>();
+        services.TryAddSingleton<KeysViewModel>();
+        services.TryAddSingleton<DrawingFinds>();
+        services.TryAddSingleton<FinderViewModel>();
+
+        // In this order somebody reads what fits equally well.
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IFindSource, CommandFinds>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IFindSource, ProjectFinds>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IFindSource, CatalogueFinds>());
         services.TryAddSingleton<CanvasMenu>();
         services.TryAddSingleton<ProjectMenu>();
         services.TryAddSingleton<FloorMenu>();

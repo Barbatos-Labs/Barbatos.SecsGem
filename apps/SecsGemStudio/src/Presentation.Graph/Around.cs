@@ -9,7 +9,7 @@ using System.Windows.Media;
 namespace Barbatos.SecsGemStudio.Presentation.Graph;
 
 /// <summary>Finds what an element is in.</summary>
-internal static class Around
+public static class Around
 {
     /// <summary>Gives the element and all that it is in, from the inside out.</summary>
     public static IEnumerable<DependencyObject> Of(object? element)

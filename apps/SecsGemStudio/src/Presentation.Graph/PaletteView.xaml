@@ -22,7 +22,7 @@
 
   <DockPanel>
     <TextBlock DockPanel.Dock="Top" Margin="2,0,0,2" Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='palette.search'}" />
-    <TextBox DockPanel.Dock="Top" Style="{StaticResource Look.Field}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
+    <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Style="{StaticResource Look.Field}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
     <TextBlock DockPanel.Dock="Bottom" Margin="2,6,0,0" Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='palette.help'}" />
     <ListBox Margin="0,6,0,0" Style="{StaticResource Look.List}" ItemsSource="{Binding Source={StaticResource Grouped}}" SelectedItem="{Binding Selected}"
              VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.ScrollUnit="Pixel"

@@ -213,6 +213,9 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial TraceRow? Selected { get; set; }
 
+    /// <summary>Gets a value indicating whether anything has happened, whether it is shown or not.</summary>
+    public bool HasLines => _all.Count > 0;
+
     /// <summary>Gets the message of the selected line in SML, or what it says.</summary>
     [ObservableProperty]
     public partial string Detail { get; private set; } = string.Empty;
@@ -228,6 +231,14 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
         _feed.Arrived -= OnTraceArrived;
         _selection.Changed -= OnSelectionChanged;
         _texts.Changed -= OnLanguageChanged;
+    }
+
+    /// <summary>Looks for something that has to be among the lines, such as a step.</summary>
+    /// <remarks>A step that sends nothing has only the lines of its beginning and its end, and those are not always shown.</remarks>
+    public void LookFor(string words)
+    {
+        Search = words;
+        ShowsSteps |= Rows.Count == 0;
     }
 
     internal static TraceKind KindOf(TraceEvent happened) => happened switch

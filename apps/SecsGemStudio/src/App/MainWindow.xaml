@@ -14,7 +14,7 @@
         aq:Setup.ViewModel="{x:Type shell:ShellViewModel}"
         Title="{Binding Title}" Width="1440" Height="860" MinWidth="960" MinHeight="600"
         Background="{StaticResource Look.Canvas}" Foreground="{StaticResource Look.Text}"
-        WindowStartupLocation="CenterScreen" UseLayoutRounding="True" PreviewKeyDown="OnPreviewKeyDown"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True" PreviewKeyDown="OnPreviewKeyDown" PreviewTextInput="OnPreviewTextInput"
         AllowDrop="True" PreviewDragEnter="OnPreviewDragOver" PreviewDragOver="OnPreviewDragOver" PreviewDrop="OnPreviewDrop" DragEnter="OnDragOver" DragOver="OnDragOver">
   <Window.Resources>
     <Style x:Key="Splitter" TargetType="GridSplitter">
@@ -81,116 +81,121 @@
     <KeyBinding Key="O" Modifiers="Control" Command="{Binding OpenCommand}" />
   </Window.InputBindings>
 
-  <DockPanel Background="{StaticResource Look.Canvas}">
-    <views:TopBar DockPanel.Dock="Top" />
+  <Grid>
+    <DockPanel Background="{StaticResource Look.Canvas}">
+      <views:TopBar DockPanel.Dock="Top" />
 
-    <!-- Why something was not done. It goes away with the next thing that is. -->
-    <Border DockPanel.Dock="Top" Padding="14,7" Background="#7A3329" DataContext="{Binding Notice}" aq:Directives.Show="{aq:Expr 'Text != null'}">
-      <DockPanel>
-        <Button DockPanel.Dock="Right" Style="{StaticResource Look.SmallButton}" Content="×" Click="OnNoticeRead" />
-        <TextBlock VerticalAlignment="Center" Foreground="White" Text="{Binding Text}" TextWrapping="Wrap" />
-      </DockPanel>
-    </Border>
-
-    <!-- As whom it is seen is as much a part of what a change does as the change itself. -->
-    <Border DockPanel.Dock="Top" Padding="14,6" Background="#4B2A3C" aq:Setup.ViewModel="{x:Type customers:CustomersViewModel}" aq:Directives.Show="{Binding IsForOne}">
-      <DockPanel>
-        <Button DockPanel.Dock="Right" Margin="12,0,0,0" Style="{StaticResource Look.SmallButton}" Click="OnShowCustomers" Content="{i18n:StringLocalizer Text='shell.tab-customers'}" />
-        <TextBlock VerticalAlignment="Center" Text="{Binding Banner}" TextWrapping="Wrap" />
-      </DockPanel>
-    </Border>
-
-    <Grid>
-      <views:WelcomeView aq:Directives.Show="{aq:Expr '!HasProject'}" />
-
-      <Grid aq:Directives.Show="{Binding HasProject}">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="290" MinWidth="200" />
-          <ColumnDefinition Width="4" />
-          <ColumnDefinition Width="*" MinWidth="300" />
-          <ColumnDefinition Width="4" />
-          <ColumnDefinition Width="320" MinWidth="240" />
-        </Grid.ColumnDefinitions>
-        <Grid.RowDefinitions>
-          <RowDefinition Height="*" MinHeight="200" />
-          <RowDefinition Height="4" />
-          <RowDefinition Height="220" MinHeight="80" />
-        </Grid.RowDefinitions>
-
-        <DockPanel Grid.RowSpan="3" Background="{StaticResource Look.Panel}">
-          <views:GuideView DockPanel.Dock="Bottom" />
-          <TabControl x:Name="Side" Style="{StaticResource Tabs}">
-            <TabItem Header="{i18n:StringLocalizer Text='shell.tab-project'}">
-              <views:ProjectView Margin="8" />
-            </TabItem>
-            <TabItem x:Name="StepsTab" Header="{i18n:StringLocalizer Text='shell.tab-nodes'}">
-              <graph:PaletteView Margin="8" Chosen="OnStepChosen" />
-            </TabItem>
-            <TabItem x:Name="MessagesTab" Header="{i18n:StringLocalizer Text='shell.tab-messages'}">
-              <views:MessagesView Margin="8" />
-            </TabItem>
-          </TabControl>
+      <!-- Why something was not done. It goes away with the next thing that is. -->
+      <Border DockPanel.Dock="Top" Padding="14,7" Background="#7A3329" DataContext="{Binding Notice}" aq:Directives.Show="{aq:Expr 'Text != null'}">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Style="{StaticResource Look.SmallButton}" Content="×" Click="OnNoticeRead" />
+          <TextBlock VerticalAlignment="Center" Foreground="White" Text="{Binding Text}" TextWrapping="Wrap" />
         </DockPanel>
-        <GridSplitter Grid.Column="1" Grid.RowSpan="3" HorizontalAlignment="Stretch" Style="{StaticResource Splitter}" />
+      </Border>
 
-        <Grid Grid.Column="2">
+      <!-- As whom it is seen is as much a part of what a change does as the change itself. -->
+      <Border DockPanel.Dock="Top" Padding="14,6" Background="#4B2A3C" aq:Setup.ViewModel="{x:Type customers:CustomersViewModel}" aq:Directives.Show="{Binding IsForOne}">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Margin="12,0,0,0" Style="{StaticResource Look.SmallButton}" Click="OnShowCustomers" Content="{i18n:StringLocalizer Text='shell.tab-customers'}" />
+          <TextBlock VerticalAlignment="Center" Text="{Binding Banner}" TextWrapping="Wrap" />
+        </DockPanel>
+      </Border>
+
+      <Grid>
+        <views:WelcomeView aq:Directives.Show="{aq:Expr '!HasProject'}" />
+
+        <Grid aq:Directives.Show="{Binding HasProject}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="290" MinWidth="200" />
+            <ColumnDefinition Width="4" />
+            <ColumnDefinition Width="*" MinWidth="300" />
+            <ColumnDefinition Width="4" />
+            <ColumnDefinition Width="320" MinWidth="240" />
+          </Grid.ColumnDefinitions>
           <Grid.RowDefinitions>
-            <RowDefinition Height="5*" MinHeight="0" />
+            <RowDefinition Height="*" MinHeight="200" />
             <RowDefinition Height="4" />
-            <RowDefinition Height="6*" MinHeight="120" />
+            <RowDefinition Height="220" MinHeight="80" />
           </Grid.RowDefinitions>
-          <floor:TopDownView x:Name="Factory" graph:Menu.Source="{x:Type menus:FloorMenu}" />
-          <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Rows" Style="{StaticResource Splitter}" />
-          <TabControl x:Name="Middle" Grid.Row="2" Style="{StaticResource Tabs}">
-            <TabItem>
-              <TabItem.Header>
-                <!-- With the name of the one that is on the canvas. There can be ten of them. -->
-                <StackPanel Orientation="Horizontal" aq:Setup.ViewModel="{x:Type canvas:ScenarioGraphViewModel}">
-                  <TextBlock Text="{i18n:StringLocalizer Text='shell.tab-scenario'}" />
-                  <TextBlock Style="{StaticResource TabName}" Text="{Binding Scenario.Name}" ToolTip="{Binding Scenario.Name}" />
-                </StackPanel>
-              </TabItem.Header>
-              <graph:GraphView />
+
+          <DockPanel Grid.RowSpan="3" Background="{StaticResource Look.Panel}">
+            <views:GuideView DockPanel.Dock="Bottom" />
+            <TabControl x:Name="Side" Style="{StaticResource Tabs}">
+              <TabItem Header="{i18n:StringLocalizer Text='shell.tab-project'}">
+                <views:ProjectView Margin="8" />
+              </TabItem>
+              <TabItem x:Name="StepsTab" Header="{i18n:StringLocalizer Text='shell.tab-nodes'}">
+                <graph:PaletteView Margin="8" Chosen="OnStepChosen" />
+              </TabItem>
+              <TabItem x:Name="MessagesTab" Header="{i18n:StringLocalizer Text='shell.tab-messages'}">
+                <views:MessagesView Margin="8" />
+              </TabItem>
+            </TabControl>
+          </DockPanel>
+          <GridSplitter Grid.Column="1" Grid.RowSpan="3" HorizontalAlignment="Stretch" Style="{StaticResource Splitter}" />
+
+          <Grid Grid.Column="2">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="5*" MinHeight="0" />
+              <RowDefinition Height="4" />
+              <RowDefinition Height="6*" MinHeight="120" />
+            </Grid.RowDefinitions>
+            <floor:TopDownView x:Name="Factory" graph:Menu.Source="{x:Type menus:FloorMenu}" />
+            <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Rows" Style="{StaticResource Splitter}" />
+            <TabControl x:Name="Middle" Grid.Row="2" Style="{StaticResource Tabs}">
+              <TabItem>
+                <TabItem.Header>
+                  <!-- With the name of the one that is on the canvas. There can be ten of them. -->
+                  <StackPanel Orientation="Horizontal" aq:Setup.ViewModel="{x:Type canvas:ScenarioGraphViewModel}">
+                    <TextBlock Text="{i18n:StringLocalizer Text='shell.tab-scenario'}" />
+                    <TextBlock Style="{StaticResource TabName}" Text="{Binding Scenario.Name}" ToolTip="{Binding Scenario.Name}" />
+                  </StackPanel>
+                </TabItem.Header>
+                <graph:GraphView x:Name="Drawing" />
+              </TabItem>
+              <TabItem x:Name="MachineTab">
+                <TabItem.Header>
+                  <StackPanel Orientation="Horizontal" aq:Setup.ViewModel="{x:Type machines:MachineViewModel}">
+                    <TextBlock Text="{i18n:StringLocalizer Text='shell.tab-machine'}" />
+                    <TextBlock Style="{StaticResource TabName}" Text="{Binding Name}" ToolTip="{Binding Name}" />
+                  </StackPanel>
+                </TabItem.Header>
+                <views:MachineView />
+              </TabItem>
+              <TabItem x:Name="CustomersTab" Header="{i18n:StringLocalizer Text='shell.tab-customers'}">
+                <views:CustomersView Opened="OnDifferenceOpened" />
+              </TabItem>
+            </TabControl>
+          </Grid>
+          <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Style="{StaticResource Splitter}" />
+
+          <DockPanel Grid.Column="4" Background="{StaticResource Look.Panel}">
+            <Border DockPanel.Dock="Top" Padding="12,7" BorderBrush="{StaticResource Look.Line}" BorderThickness="0,0,0,1">
+              <TextBlock Margin="0,0,0,2" Text="{i18n:StringLocalizer Text='inspector.title'}" />
+            </Border>
+            <graph:InspectorView />
+          </DockPanel>
+
+          <GridSplitter Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Rows" Style="{StaticResource Splitter}" />
+          <TabControl x:Name="Below" Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="3" Style="{StaticResource Tabs}">
+            <TabItem x:Name="TraceTab" Header="{i18n:StringLocalizer Text='shell.tab-trace'}">
+              <views:TraceView />
             </TabItem>
-            <TabItem x:Name="MachineTab">
+            <TabItem x:Name="IssuesTab">
               <TabItem.Header>
-                <StackPanel Orientation="Horizontal" aq:Setup.ViewModel="{x:Type machines:MachineViewModel}">
-                  <TextBlock Text="{i18n:StringLocalizer Text='shell.tab-machine'}" />
-                  <TextBlock Style="{StaticResource TabName}" Text="{Binding Name}" ToolTip="{Binding Name}" />
-                </StackPanel>
+                <views:IssuesHeader />
               </TabItem.Header>
-              <views:MachineView />
+              <views:IssuesView />
             </TabItem>
-            <TabItem x:Name="CustomersTab" Header="{i18n:StringLocalizer Text='shell.tab-customers'}">
-              <views:CustomersView Opened="OnDifferenceOpened" />
+            <TabItem Header="{i18n:StringLocalizer Text='shell.tab-agents'}">
+              <views:AgentsView />
             </TabItem>
           </TabControl>
         </Grid>
-        <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Style="{StaticResource Splitter}" />
-
-        <DockPanel Grid.Column="4" Background="{StaticResource Look.Panel}">
-          <Border DockPanel.Dock="Top" Padding="12,7" BorderBrush="{StaticResource Look.Line}" BorderThickness="0,0,0,1">
-            <TextBlock Margin="0,0,0,2" Text="{i18n:StringLocalizer Text='inspector.title'}" />
-          </Border>
-          <graph:InspectorView />
-        </DockPanel>
-
-        <GridSplitter Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Rows" Style="{StaticResource Splitter}" />
-        <TabControl x:Name="Below" Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="3" Style="{StaticResource Tabs}">
-          <TabItem x:Name="TraceTab" Header="{i18n:StringLocalizer Text='shell.tab-trace'}">
-            <views:TraceView />
-          </TabItem>
-          <TabItem x:Name="IssuesTab">
-            <TabItem.Header>
-              <views:IssuesHeader />
-            </TabItem.Header>
-            <views:IssuesView />
-          </TabItem>
-          <TabItem Header="{i18n:StringLocalizer Text='shell.tab-agents'}">
-            <views:AgentsView />
-          </TabItem>
-        </TabControl>
       </Grid>
-    </Grid>
-  </DockPanel>
+    </DockPanel>
+
+    <views:FinderView />
+    <views:KeysView />
+  </Grid>
 </Window>

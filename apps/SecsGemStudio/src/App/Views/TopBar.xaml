@@ -5,6 +5,7 @@
              xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
              xmlns:views="clr-namespace:Barbatos.SecsGemStudio.App.Views"
              xmlns:shell="clr-namespace:Barbatos.SecsGemStudio.Presentation;assembly=Barbatos.SecsGemStudio.Presentation"
+             xmlns:finding="clr-namespace:Barbatos.SecsGemStudio.Presentation.Finding;assembly=Barbatos.SecsGemStudio.Presentation"
              xmlns:run="clr-namespace:Barbatos.SecsGemStudio.Presentation.Running;assembly=Barbatos.SecsGemStudio.Presentation"
              xmlns:customers="clr-namespace:Barbatos.SecsGemStudio.Presentation.Customers;assembly=Barbatos.SecsGemStudio.Presentation"
              aq:Setup.ViewModel="{x:Type shell:ShellViewModel}">
@@ -56,6 +57,15 @@
   <Border Padding="10,7,10,3" Background="{StaticResource Look.Panel}" BorderBrush="{StaticResource Look.Line}" BorderThickness="0,0,0,1">
     <DockPanel>
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+        <StackPanel aq:Setup.ViewModel="{x:Type finding:FinderViewModel}">
+          <Button Margin="0,0,8,0" Command="{Binding OpenCommand}" ToolTip="{i18n:StringLocalizer Text='find.title'}">
+            <StackPanel Orientation="Horizontal">
+              <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Find}" />
+              <TextBlock Margin="8,0,10,0" Text="{i18n:StringLocalizer Text='find.button'}" />
+              <TextBlock FontSize="11" VerticalAlignment="Center" Foreground="{StaticResource Look.Dim}" Text="Ctrl+K" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
         <StackPanel Orientation="Horizontal" aq:Setup.ViewModel="{x:Type customers:CustomersViewModel}">
           <ComboBox x:Name="Customers" Style="{StaticResource Look.Choice}" MinWidth="150" MaxWidth="240" Margin="0,0,8,0" ItemsSource="{Binding Choices}" SelectedItem="{Binding Shown}"
                     aq:Directives.Show="{Binding HasCustomers}" ToolTip="{i18n:StringLocalizer Text='customers.shown-as'}" />

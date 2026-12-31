@@ -248,17 +248,5 @@ public sealed partial class NodeViewModel : CanvasItemViewModel
         }
     }
 
-    private List<NodeDetail> Describe(Endpoint? machine)
-    {
-        var values = new ValueTexts(_texts, _project, machine);
-
-        return
-        [
-            .. Model.Parameters.Select(field =>
-            {
-                var definition = _type?.Parameters.Find(parameter => parameter.Name == field.Name);
-                return new NodeDetail(_texts.Find(TextExtensions.ParameterName(field.Name)) ?? field.Name, values.Of(definition, field.Value));
-            }).Where(detail => detail.Value.Length > 0),
-        ];
-    }
+    private IReadOnlyList<NodeDetail> Describe(Endpoint? machine) => new ValueTexts(_texts, _project, machine).Of(Model, _type);
 }

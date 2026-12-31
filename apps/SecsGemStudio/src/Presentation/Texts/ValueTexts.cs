@@ -6,6 +6,7 @@
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Presentation.Graph;
 
 namespace Barbatos.SecsGemStudio.Presentation.Texts;
 
@@ -15,6 +16,14 @@ internal sealed class ValueTexts(IStudioTexts texts, SimulationProject project, 
     private const int MostLetters = 80;
 
     private readonly EquipmentDefinition _definition = machine?.Definition ?? EquipmentDefinition.Empty;
+
+    /// <summary>Writes what the fields of a step hold. One with nothing in it is left out.</summary>
+    public IReadOnlyList<NodeDetail> Of(Node node, NodeType? type) =>
+    [
+        .. node.Parameters
+            .Select(field => new NodeDetail(texts.Find(TextExtensions.ParameterName(field.Name)) ?? field.Name, Of(type?.Parameters.Find(parameter => parameter.Name == field.Name), field.Value)))
+            .Where(detail => detail.Value.Length > 0),
+    ];
 
     public string Of(ParameterDefinition? parameter, ParameterValue value)
     {

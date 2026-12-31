@@ -1,0 +1,131 @@
+{
+  "version": "2.0",
+  "find": {
+    "title": "Tìm hoặc làm bất cứ việc gì",
+    "title-drawing": "Tìm trong bản vẽ này",
+    "hint": "Lệnh, bước, máy, bản tin, event, một con số…",
+    "hint-drawing": "Bước, bản tin, giá trị, hoặc một chữ trong ghi chú…",
+    "nothing": "Không có gì chứa những chữ này.",
+    "more": "Còn {count} dòng nữa. Gõ thêm một chữ để thu hẹp lại.",
+    "help": "↑ ↓ để chọn, Enter để lấy, Esc để đóng",
+    "button": "Tìm…",
+    "command": "làm",
+    "page": "trang",
+    "scenario": "kịch bản",
+    "step": "bước",
+    "add-note": "Đặt một ghi chú lên bản vẽ",
+    "note": "ghi chú",
+    "frame": "khung",
+    "machine": "máy",
+    "host": "host",
+    "link": "link",
+    "variable": "biến",
+    "constant": "hằng số",
+    "event": "event",
+    "report": "report",
+    "alarm": "alarm",
+    "remote": "lệnh của máy",
+    "kept": "bản tin đã lưu",
+    "type": "bước mới",
+    "message": "bản tin",
+    "sample": "mẫu",
+    "recent": "mở lại",
+    "customer": "xem theo khách",
+    "language": "ngôn ngữ",
+    "frame-of": "Khung"
+  },
+  "keys": {
+    "title": "Phím tắt và thao tác chuột",
+    "help": "Bấm Esc để đóng. Ctrl+K tìm được mọi việc ở đây theo tên, và nhiều hơn nữa.",
+    "group": {
+      "window": "Ở mọi nơi",
+      "run": "Khi chạy",
+      "drawing": "Trong bản vẽ",
+      "floor": "Trên mặt bằng",
+      "mouse": "Bằng chuột, trong bản vẽ"
+    },
+    "find": "Tìm hoặc làm bất cứ việc gì",
+    "keys": "Phím tắt và thao tác chuột",
+    "manual": "Tài liệu hướng dẫn",
+    "menu": "Những việc làm được với thứ đang chọn",
+    "next-scenario": "Sang kịch bản kế tiếp",
+    "scenario-before": "Về kịch bản trước",
+    "new": "Tạo project mới",
+    "open": "Mở project",
+    "save": "Lưu",
+    "save-as": "Lưu sang chỗ khác",
+    "undo": "Hoàn tác",
+    "redo": "Làm lại",
+    "run": "Chạy kịch bản đang hiện",
+    "pause": "Dừng đồng hồ, hoặc cho chạy tiếp",
+    "step": "Cho chạy đúng một bước",
+    "run-to": "Chạy tới bước đang chọn",
+    "breakpoint": "Đặt hoặc gỡ điểm dừng ở các bước đang chọn",
+    "stop": "Kết thúc lần chạy",
+    "add-step": "Thêm một bước: tìm theo tên hoặc theo bản tin",
+    "find-step": "Tìm trong bản vẽ",
+    "find-next": "Tới chỗ tìm thấy kế tiếp, hoặc chỗ trước",
+    "go": "Chọn bước nằm bên cạnh",
+    "move": "Dời thứ đang chọn, giữ Shift thì dời xa hơn",
+    "note": "Đặt ghi chú ngay chỗ con trỏ",
+    "write": "Viết lên ghi chú, đổi tiêu đề hoặc đổi tên",
+    "show-all": "Hiện cả kịch bản",
+    "duplicate": "Nhân bản thứ đang chọn",
+    "select-all": "Chọn tất cả",
+    "copy": "Sao chép",
+    "paste": "Dán",
+    "frame": "Đóng khung quanh các bước đang chọn",
+    "no-frame": "Bỏ khung, giữ lại các bước",
+    "delete": "Xóa thứ đang chọn",
+    "floor-all": "Hiện cả mặt bằng",
+    "floor-selected": "Tới thứ đang chọn",
+    "floor-move": "Di chuyển mặt bằng",
+    "floor-zoom": "Phóng to, thu nhỏ",
+    "mouse": {
+      "drop": {
+        "how": "Kéo một dòng từ bất kỳ danh sách nào",
+        "what": "Thành một bước ở đây, hoặc vào trong bước bên dưới"
+      },
+      "line": {
+        "how": "Kéo từ một cổng",
+        "what": "Vẽ một dây. Thả ở chỗ trống thì Studio hỏi bước ở đầu kia"
+      },
+      "insert": {
+        "how": "Kéo một bước lên một dây",
+        "what": "Bước đó chen vào giữa"
+      },
+      "copy": {
+        "how": "Giữ Ctrl trong lúc kéo",
+        "what": "Bản gốc ở lại, một bản sao đi theo"
+      },
+      "select": {
+        "how": "Kéo ở chỗ trống",
+        "what": "Chọn những gì nằm trong khung chữ nhật. Giữ Ctrl để chọn thêm"
+      },
+      "cut": {
+        "how": "Giữ Alt và kéo ngang qua các dây",
+        "what": "Cắt các dây đó"
+      },
+      "push": {
+        "how": "Giữ Shift và kéo sang một phía",
+        "what": "Mọi thứ phía sau dạt ra lấy chỗ, hoặc xích lại gần"
+      },
+      "menu": {
+        "how": "Bấm chuột phải",
+        "what": "Những việc làm được với thứ dưới con trỏ"
+      },
+      "pan": {
+        "how": "Kéo bằng nút phải",
+        "what": "Di chuyển bản vẽ. Trên mặt bằng thì nghiêng góc nhìn, còn nút giữa để di chuyển"
+      },
+      "zoom": {
+        "how": "Lăn chuột",
+        "what": "Phóng to, thu nhỏ"
+      },
+      "double": {
+        "how": "Bấm đúp",
+        "what": "Viết lên ghi chú hoặc tiêu đề. Ở danh sách các bước thì thêm bước đó"
+      }
+    }
+  }
+}

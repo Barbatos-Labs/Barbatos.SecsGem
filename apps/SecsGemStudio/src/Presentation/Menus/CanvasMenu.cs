@@ -12,7 +12,7 @@ namespace Barbatos.SecsGemStudio.Presentation.Menus;
 
 /// <summary>Knows what somebody can do with what is on the canvas.</summary>
 /// <remarks>What has a key says so. The menu is where somebody learns the keys.</remarks>
-public sealed class CanvasMenu(ScenarioGraphViewModel graph, ProjectDesk desk, NodeCatalog catalog, ISelection selection, RunViewModel run, Deeds deeds, IStudioTexts texts)
+public sealed class CanvasMenu(ScenarioGraphViewModel graph, ProjectDesk desk, NodeCatalog catalog, ISelection selection, RunViewModel run, Deeds deeds, TraceViewModel trace, StudioPages pages, IStudioTexts texts)
 {
     // As in the page about a note: the yellow that a note has if nobody chooses is first.
     private static readonly CanvasColour[] Palette = [CanvasColour.Yellow, CanvasColour.Orange, CanvasColour.Pink, CanvasColour.Green, CanvasColour.Blue, CanvasColour.Grey];
@@ -76,6 +76,7 @@ public sealed class CanvasMenu(ScenarioGraphViewModel graph, ProjectDesk desk, N
                 ? new MenuEntry(texts["menu.frame"], () => graph.GroupCommand.Execute(null)) { Detail = "Ctrl+G" }
                 : new MenuEntry(texts["menu.take-out"], () => graph.TakeOutCommand.Execute(null)),
             .. When(step.Outputs.Any(port => port.IsConnected), new MenuEntry(texts["menu.select-after"], () => graph.SelectFrom(step))),
+            .. When(trace.HasLines, new MenuEntry(texts["menu.in-trace"], () => InTrace(step))),
         ],
         Deletes());
 
@@ -151,6 +152,12 @@ public sealed class CanvasMenu(ScenarioGraphViewModel graph, ProjectDesk desk, N
     internal static MenuEntry Run(RunViewModel run, IStudioTexts texts) => run.IsRunning
         ? new MenuEntry(texts["menu.stop"], () => run.StopCommand.Execute(null)) { Detail = "Shift+F5" }
         : new MenuEntry(texts["menu.run"], () => run.StartCommand.Execute(null)) { Detail = "F5" };
+
+    private void InTrace(NodeViewModel step)
+    {
+        trace.LookFor(step.Title);
+        pages.Show(StudioPage.Trace);
+    }
 
     private static IEnumerable<MenuEntry> When(bool isSo, params MenuEntry[] entries) => isSo ? entries : [];
 

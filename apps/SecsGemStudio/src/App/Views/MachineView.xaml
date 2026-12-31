@@ -13,6 +13,7 @@
       <Setter Property="BorderThickness" Value="0" />
     </Style>
     <Style x:Key="Table" TargetType="DataGrid">
+      <EventSetter Event="SelectionChanged" Handler="OnRowSelected" />
       <Setter Property="AutoGenerateColumns" Value="False" />
       <Setter Property="CanUserAddRows" Value="False" />
       <Setter Property="CanUserDeleteRows" Value="False" />
@@ -147,7 +148,7 @@
     <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Look.Help}" aq:Directives.Show="{aq:Expr '!HasMachine'}" Text="{i18n:StringLocalizer Text='machine.none'}" />
     <DockPanel Margin="8" aq:Directives.Show="{Binding HasMachine}">
       <TextBlock DockPanel.Dock="Top" Margin="4,2,0,8" FontSize="18" FontWeight="SemiBold" Text="{Binding Name}" />
-      <TabControl graph:OpensUnderDrag.IsOn="True">
+      <TabControl graph:OpensUnderDrag.IsOn="True" SelectedIndex="{Binding Page}">
         <TabControl.Template>
           <ControlTemplate TargetType="TabControl">
             <DockPanel>

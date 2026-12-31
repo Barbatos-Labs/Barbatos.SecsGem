@@ -156,7 +156,9 @@ public sealed class WindowTests
 
         desk.Run.PauseCommand.Execute(null);
         Assert.True(desk.Run.IsPaused);
-        Assert.Equal("Paused", desk.Run.Status);
+
+        // By now it may stand before a step already, and then it says before which.
+        Assert.StartsWith("Paused", desk.Run.Status, StringComparison.Ordinal);
 
         desk.Run.PauseCommand.Execute(null);
         Assert.False(desk.Run.IsPaused);

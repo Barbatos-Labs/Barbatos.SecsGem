@@ -15,6 +15,7 @@ using Barbatos.SecsGemStudio.Presentation.Menus;
 using Barbatos.Wpf.Aquarius.Composition;
 using CommunityToolkit.Mvvm.Input;
 using Nodify;
+using Nodify.Interactivity;
 using Nodify.Events;
 
 namespace Barbatos.SecsGemStudio.Presentation.Graph;
@@ -33,6 +34,10 @@ public partial class GraphView : UserControl
     private const double PortReach = 14;
     private const double PortSize = 24;
     private const double LineReach = 9;
+
+    // How far an arrow moves something, and how many times as far with Shift.
+    private const double Cell = 10;
+    private const double Farther = 5;
 
     // Whoever comes in from a list goes over a side as well, and wants the canvas to stay as it is.
     private static readonly TimeSpan BeforePan = TimeSpan.FromMilliseconds(500);
@@ -57,6 +62,18 @@ public partial class GraphView : UserControl
 
         // It would only draw what is dragged somewhere else and say at the end where that was. The frame around it and the notes about it are to go along.
         NodifyEditor.EnableDraggingContainersOptimizations = false;
+        NodifyEditor.EnableCuttingLinePreview = true;
+
+        // One key each, and none that somebody has to look up. Ctrl adds to what is selected, so Shift and Alt are free.
+        var gestures = EditorGestures.Mappings.Editor;
+        gestures.Selection.Append.Unbind();
+        gestures.Selection.Remove.Unbind();
+        gestures.Cutting.Value = new Nodify.Interactivity.MouseGesture(MouseAction.LeftClick, ModifierKeys.Alt, true);
+        gestures.PushItems.Value = new Nodify.Interactivity.MouseGesture(MouseAction.LeftClick, ModifierKeys.Shift, true);
+
+        // The arrows move what is selected here, and with Ctrl they go to the step beside it.
+        gestures.Keyboard.NavigateSelection.Unbind();
+        gestures.Keyboard.DragSelection.Unbind();
     }
 
     /// <summary>Makes it.</summary>
@@ -70,6 +87,9 @@ public partial class GraphView : UserControl
     }
 
     private ScenarioGraphViewModel? Graph => DataContext as ScenarioGraphViewModel;
+
+    /// <summary>Lets the keys do something here.</summary>
+    public void TakeKeyboard() => Dispatcher.InvokeAsync(() => Editor.Focus(), DispatcherPriority.Input);
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
@@ -167,7 +187,25 @@ public partial class GraphView : UserControl
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (Keyboard.Modifiers != ModifierKeys.None || e.OriginalSource is TextBoxBase || Graph is not { HasScenario: true } graph)
+        if (e.OriginalSource is TextBoxBase || Graph is not { HasScenario: true } graph)
+        {
+            return;
+        }
+
+        if (SideOf(e.Key) is { } side)
+        {
+            e.Handled = Keyboard.Modifiers switch
+            {
+                ModifierKeys.None => graph.Nudge(side.X * Cell, side.Y * Cell),
+                ModifierKeys.Shift => graph.Nudge(side.X * Cell * Farther, side.Y * Cell * Farther),
+                ModifierKeys.Control => Go(graph, side),
+                _ => false,
+            };
+
+            return;
+        }
+
+        if (Keyboard.Modifiers != ModifierKeys.None)
         {
             return;
         }
@@ -192,6 +230,34 @@ public partial class GraphView : UserControl
                 break;
         }
     }
+
+    /// <summary>With the key it ends, however long somebody has held it down.</summary>
+    private void OnPreviewKeyUp(object sender, KeyEventArgs e)
+    {
+        if (SideOf(e.Key) is not null)
+        {
+            Graph?.EndNudge();
+        }
+    }
+
+    /// <summary>Whoever goes elsewhere with the key still down lets go of it there.</summary>
+    private void OnLostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => Graph?.EndNudge();
+
+    private static bool Go(ScenarioGraphViewModel graph, (int X, int Y) side)
+    {
+        graph.EndNudge();
+        graph.Go(side.X, side.Y);
+        return true;
+    }
+
+    private static (int X, int Y)? SideOf(Key key) => key switch
+    {
+        Key.Left => (-1, 0),
+        Key.Right => (1, 0),
+        Key.Up => (0, -1),
+        Key.Down => (0, 1),
+        _ => null,
+    };
 
     private Point Middle => new(Editor.ViewportLocation.X + (Editor.ViewportSize.Width / 2), Editor.ViewportLocation.Y + (Editor.ViewportSize.Height / 2));
 
@@ -378,13 +444,23 @@ public partial class GraphView : UserControl
 
     private void OnEditorMouseMove(object sender, MouseEventArgs e)
     {
-        if (Editor.IsDragging)
+        if (Editor.IsDragging && !Editor.IsPushingItems)
         {
             Graph?.AimMove(LineUnderStep(), IsCopying);
         }
     }
 
-    private void OnItemsDropped() => Graph?.EndMove(IsCopying ? null : LineUnderStep(), IsCopying);
+    private void OnItemsDropped()
+    {
+        if (Editor.IsPushingItems)
+        {
+            Graph?.EndPush();
+        }
+        else
+        {
+            Graph?.EndMove(IsCopying ? null : LineUnderStep(), IsCopying);
+        }
+    }
 
     /// <summary>Finds the line that the one step which is dragged lies on: with its middle, or where the pointer has it.</summary>
     private EdgeViewModel? LineUnderStep()

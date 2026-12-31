@@ -104,9 +104,24 @@ public sealed partial class MachineViewModel : ObservableObject, IDisposable
     /// <summary>Gets its commands.</summary>
     public DefinitionTable Commands => _commands;
 
+    /// <summary>Gets or sets which of the tables is in front, in their order.</summary>
+    [ObservableProperty]
+    public partial int Page { get; set; }
+
+    // In the order of the kinds of parts, and of the pages.
+    private DefinitionTable[] Tables => [_variables, _constants, _events, _reports, _alarms, _commands];
+
     /// <summary>Finds the table that a row is in.</summary>
-    public DefinitionTable? TableOf(DefinitionRow row)
-        => new DefinitionTable[] { _variables, _constants, _events, _reports, _alarms, _commands }.FirstOrDefault(table => table.Rows.Contains(row));
+    public DefinitionTable? TableOf(DefinitionRow row) => Tables.FirstOrDefault(table => table.Rows.Contains(row));
+
+    /// <summary>Selects something that the machine has, and brings its table to the front.</summary>
+    /// <param name="part">What it is.</param>
+    /// <param name="id">The number of it, or the name of a command.</param>
+    public void Show(MachinePart part, ParameterValue id)
+    {
+        Page = (int)part;
+        Tables[Page].Selected = Tables[Page].Rows.FirstOrDefault(row => row.Dragged is DraggedPart dragged && dragged.Id == id);
+    }
 
     /// <inheritdoc/>
     public void Dispose()

@@ -23,6 +23,16 @@ public partial class MachineView : UserControl
     /// <summary>The row with the keyboard is the one that the button removes.</summary>
     private void OnRowFocused(object sender, KeyboardFocusChangedEventArgs e) => ((DataGridRow)sender).IsSelected = true;
 
+    /// <summary>Whoever has looked for it wants to see it, and not that there are forty others.</summary>
+    private void OnRowSelected(object sender, SelectionChangedEventArgs e)
+    {
+        // What is chosen in a cell of a row comes by here as well.
+        if (sender == e.OriginalSource && sender is DataGrid { SelectedItem: { } row } grid)
+        {
+            grid.ScrollIntoView(row);
+        }
+    }
+
     private void OnDragOver(object sender, DragEventArgs e)
     {
         if (AimAt(sender, e) is { } aim)

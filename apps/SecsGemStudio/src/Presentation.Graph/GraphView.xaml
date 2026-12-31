@@ -8,7 +8,7 @@
              xmlns:domain="clr-namespace:Barbatos.SecsGemStudio.Domain.Graph;assembly=Barbatos.SecsGemStudio.Domain"
              xmlns:model="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation"
              aq:Setup.ViewModel="{x:Type model:ScenarioGraphViewModel}"
-             AllowDrop="True" PreviewDrop="OnDrop" PreviewDragOver="OnDragOver" PreviewDragLeave="OnDragLeave" PreviewKeyDown="OnPreviewKeyDown">
+             AllowDrop="True" PreviewDrop="OnDrop" PreviewDragOver="OnDragOver" PreviewDragLeave="OnDragLeave" PreviewKeyDown="OnPreviewKeyDown" PreviewKeyUp="OnPreviewKeyUp" LostKeyboardFocus="OnLostKeyboardFocus">
   <UserControl.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
@@ -566,6 +566,7 @@
                          ConnectionCompletedCommand="{Binding EndLineCommand}"
                          DisconnectConnectorCommand="{Binding ReleaseCommand}"
                          RemoveConnectionCommand="{Binding RemoveEdgeCommand}"
+                         CuttingStartedCommand="{Binding BeginCutCommand}" CuttingCompletedCommand="{Binding EndCutCommand}"
                          PreviewMouseMove="OnEditorMouseMove" ContextMenuOpening="OnMenuOpening">
       <nodify:NodifyEditor.Style>
         <Style TargetType="{x:Type nodify:NodifyEditor}" BasedOn="{StaticResource {x:Type nodify:NodifyEditor}}">
@@ -580,6 +581,15 @@
             </Trigger>
             <Trigger Property="IsSelecting" Value="True">
               <Setter Property="Cursor" Value="Cross" />
+              <Setter Property="ForceCursor" Value="True" />
+            </Trigger>
+            <Trigger Property="IsCutting" Value="True">
+              <Setter Property="Cursor" Value="Cross" />
+              <Setter Property="ForceCursor" Value="True" />
+            </Trigger>
+            <!-- It is a drag as well, and says something else. -->
+            <Trigger Property="IsPushingItems" Value="True">
+              <Setter Property="Cursor" Value="ScrollAll" />
               <Setter Property="ForceCursor" Value="True" />
             </Trigger>
           </Style.Triggers>

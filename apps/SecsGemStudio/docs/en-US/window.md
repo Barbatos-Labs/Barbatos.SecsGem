@@ -38,25 +38,72 @@ over the ports, where lines begin.
 
 ## Keys
 
+A press on **?** shows all of them on one sheet, together with what the mouse does.
+
 | Key | What it does |
 | --- | --- |
+| Ctrl+K | Find or do anything: see below |
+| ? | All keys on one sheet |
 | F1 | This manual |
+| Shift+F10 | The menu of what is selected |
+| Ctrl+Tab, Ctrl+Shift+Tab | The next scenario, and the one before |
+| Ctrl+Z, Ctrl+Y | Take back, do again |
+| Ctrl+S, Ctrl+Shift+S | Save, save somewhere else |
+| Ctrl+O, Ctrl+N | Open a project, begin a new one |
+
+A run:
+
+| Key | What it does |
+| --- | --- |
 | F5 | Run the scenario that is shown |
 | F6 | Stop the clock, and let it go on |
 | F10 | One step |
 | Ctrl+F10 | Run to the selected step |
 | F9 | Put a breakpoint at the selected steps, or take it away |
 | Shift+F5 | End the run |
-| Ctrl+S, Ctrl+Shift+S | Save, save somewhere else |
-| Ctrl+Z, Ctrl+Y | Take back, do again |
-| Space in the drawing | Look for a step, by its name or its message |
-| Delete, Ctrl+A, Ctrl+C, Ctrl+V | Remove, select all, copy and paste steps. Delete also removes a line that is selected |
-| Ctrl+G, Ctrl+Shift+G | A frame around the selected steps, and no frame |
+
+In the drawing:
+
+| Key | What it does |
+| --- | --- |
+| Space | Look for a step to add, by its name or its message |
+| Ctrl+F | Find something that is there. In a list it goes to the search of that list |
+| F3, Shift+F3 | What was found next, and before |
+| Ctrl+← ↑ ↓ → | Select the step that is beside the selected one |
+| ← ↑ ↓ → | Move what is selected. With Shift it goes five times as far |
 | N | A note where the mouse is |
-| Ctrl+D | Duplicate what is selected: steps, notes, a frame, or a row of the list on the left |
 | F2 | Write on the selected note, or change the title of the selected frame or the name of the selected row |
 | F | Show the whole scenario |
-| Home on the floor | Show the whole floor |
+| Ctrl+D | Duplicate what is selected: steps, notes, a frame, or a row of the list on the left |
+| Ctrl+A, Ctrl+C, Ctrl+V | Select all, copy and paste |
+| Ctrl+G, Ctrl+Shift+G | A frame around the selected steps, and no frame |
+| Delete | Remove what is selected: steps, notes, a line, or a row of the list on the left |
+
+On the floor:
+
+| Key | What it does |
+| --- | --- |
+| Home | Show the whole floor |
+| F | Go to what is selected |
+| ← ↑ ↓ → | Move the floor |
+| +, − | Nearer and farther |
+
+## Find or do anything
+
+Ctrl+K, or **Find…** at the top, opens one field for everything. Type a word or two and press Enter:
+
+- a step, a note, a frame, a machine or a scenario by its name, and it is shown;
+- an event, an alarm, a command or a variable by its name or its number, such as 102, and the page **Machine** opens at
+  its row;
+- a message, such as S6F11, and the page **Messages** opens there;
+- a kind of step, and one is put behind the step that is selected;
+- something to do, such as **Remove all breakpoints**. The key that does the same stands beside it.
+
+Several words narrow it down, in whatever order: *102 event*. Nobody has to type the marks of Vietnamese letters. With
+nothing typed yet the list begins with what you have done last.
+
+Ctrl+F looks in the drawing alone, and also in what the steps hold: a value, a CEID, the name of a machine. F3 goes on
+to the next place without the list.
 
 ## The button on the right
 

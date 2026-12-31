@@ -241,6 +241,7 @@ was reworded.
 - 216. A run of SecsGemStudio takes something that is done by hand
 - 217. A right click in SecsGemStudio offers what can be done there
 - 218. A run of SecsGemStudio pauses where somebody wants to look
+- 219. Find anything with Ctrl+K, and move, cut and push without a menu
 
 ## 0. The repository and its build
 
@@ -7483,7 +7484,7 @@ Fifty-three breaks in a copy. Four were not noticed at first, and have a test no
 
 ## 218. A run of SecsGemStudio pauses where somebody wants to look
 
-feat - its hash is added by the next chapter
+feat - `bd37dd3`
 
 Whoever wanted to see how things are at one step had to press F10 until the run was there. Now F9 puts a breakpoint at the
 selected steps, a red dot, and every run pauses before them, each time round a loop. Ctrl+F10 runs to the selected step
@@ -7508,3 +7509,46 @@ was over, and sometimes that was before the machine had written that it heard so
 
 Fifty-one breaks in a copy. Six were not noticed at first: two lines did nothing and are gone, and tests notice the rest
 now.
+
+## 219. Find anything with Ctrl+K, and move, cut and push without a menu
+
+feat - its hash is added by the next chapter
+
+SecsGemStudio could do more and more things quickly, and nobody could know where. This is the second half
+of phase 9e: one field that knows everything, keys for what only the mouse could do, and one move of the
+mouse for what took many.
+
+**Ctrl+K opens one field for everything**: a step, a note, a frame, a scenario, a machine, an event by its
+name or its number, one of the 514 messages, a kind of step to add, a page, a customer, a language, and
+whatever can be done now with its key beside it. Each source gives a list of what it has (IFindSource), and
+the field knows nothing of what is behind it. What is called exactly so comes first, then what begins so,
+then its words, its kind and its number ("102 event"), and last what is only said beside its name. Nobody
+has to type the marks of Vietnamese letters. The five last things done are at the top while nothing is
+typed. What cannot be done is not there, unlike in a menu: whoever has typed its name has no use for a row
+that does nothing.
+
+**Ctrl+F looks in the drawing, and F3 goes on.** It finds what the steps hold: a CEID, a value, the name of
+a machine. The order is the one in which somebody reads, a frame after the one above it, and from left to
+right in each. By place alone, a step of the third row came before the second one of the first.
+
+**Keys**: the arrows move what is selected, with Shift five times as far; with Ctrl they go to the step
+beside it, where the same row counts twice; Ctrl+Tab goes to the next scenario; ? shows all of them on one
+sheet with what the mouse does. The sheet, the field and a test read one list (StudioKeys). The test holds it
+against the code of the window and the drawing and against the manual in both languages, so no key can work
+without anybody being told, and none can be written down that does nothing.
+
+**Alt and a drag cut every line on the way, Shift and a drag push everything beyond aside.** Each is one
+change and one Undo, and so is an arrow that is held down: the drawing moves at once, and the project hears
+of it when the key comes up or the keyboard goes elsewhere. A frame that is folded up is pushed as a whole or
+not at all, because nobody sees which of its steps are beyond the line.
+
+**Find it in the trace** is in the menu of a step: only its lines are left, and the ones about steps are
+turned on if it sends nothing.
+
+CI was red on Ubuntu for the chapter before: a test wanted to read exactly "Paused" where the window says
+since then where the run stands. It was the test, and Windows had only been slower.
+
+Tests: 21 new ones. Sixty rules were broken one at a time in a copy. Seven were not noticed at first, and tests notice
+them now. Seen under Wine:
+the field, the sheet, the search in the drawing, the arrows, three lines cut at once and one Undo, and a
+frame that grows while what is in it is pushed.

@@ -10,12 +10,13 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Barbatos.SecsGemStudio.Presentation.Graph;
 using Barbatos.SecsGemStudio.Presentation.Running;
 
 namespace Barbatos.SecsGemStudio.App.Views;
 
 /// <summary>What happened in the run.</summary>
-public partial class TraceView : UserControl
+public partial class TraceView : UserControl, IHasSearch
 {
     /// <summary>Which column of the trace a column of the list is.</summary>
     public static readonly DependencyProperty ColumnProperty = DependencyProperty.RegisterAttached("Column", typeof(TraceColumn), typeof(TraceView), new PropertyMetadata(TraceColumn.Time));
@@ -37,6 +38,13 @@ public partial class TraceView : UserControl
     }
 
     private TraceViewModel? Trace => DataContext as TraceViewModel;
+
+    /// <inheritdoc/>
+    public void BeginSearch()
+    {
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+    }
 
     /// <summary>Gets which column of the trace a column of the list is.</summary>
     public static TraceColumn GetColumn(DependencyObject element)

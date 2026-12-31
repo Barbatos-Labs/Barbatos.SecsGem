@@ -1,0 +1,131 @@
+{
+  "version": "2.0",
+  "find": {
+    "title": "Find or do anything",
+    "title-drawing": "Find in this drawing",
+    "hint": "A command, a step, a machine, a message, an event, a number…",
+    "hint-drawing": "A step, a message, a value, or a word of a note…",
+    "nothing": "Nothing has these words.",
+    "more": "{count} more. Another word makes the list shorter.",
+    "help": "↑ ↓ chooses, Enter takes it, Esc closes",
+    "button": "Find…",
+    "command": "do",
+    "page": "page",
+    "scenario": "scenario",
+    "step": "step",
+    "add-note": "Put a note on the drawing",
+    "note": "note",
+    "frame": "frame",
+    "machine": "machine",
+    "host": "host",
+    "link": "link",
+    "variable": "variable",
+    "constant": "constant",
+    "event": "event",
+    "report": "report",
+    "alarm": "alarm",
+    "remote": "command of a machine",
+    "kept": "kept message",
+    "type": "new step",
+    "message": "message",
+    "sample": "sample",
+    "recent": "open again",
+    "customer": "show as",
+    "language": "language",
+    "frame-of": "Frame"
+  },
+  "keys": {
+    "title": "Keys, and what the mouse does",
+    "help": "Press Esc to close. Ctrl+K finds all of this by its name, and more.",
+    "group": {
+      "window": "Everywhere",
+      "run": "A run",
+      "drawing": "In the drawing",
+      "floor": "On the floor",
+      "mouse": "With the mouse, in the drawing"
+    },
+    "find": "Find or do anything",
+    "keys": "Keys, and what the mouse does",
+    "manual": "The manual",
+    "menu": "What can be done with what is selected",
+    "next-scenario": "The next scenario",
+    "scenario-before": "The scenario before",
+    "new": "Begin a new project",
+    "open": "Open a project",
+    "save": "Save",
+    "save-as": "Save somewhere else",
+    "undo": "Take back",
+    "redo": "Do again",
+    "run": "Run the scenario that is shown",
+    "pause": "Stop the clock, or let it go on",
+    "step": "Let one step run",
+    "run-to": "Run to the selected step",
+    "breakpoint": "A breakpoint at the selected steps, or none",
+    "stop": "End the run",
+    "add-step": "Add a step: find it by its name or its message",
+    "find-step": "Find something in the drawing",
+    "find-next": "Go to what was found next, or before",
+    "go": "Select the step beside it",
+    "move": "Move what is selected, and farther with Shift",
+    "note": "A note where the mouse is",
+    "write": "Write on a note, or change a title or a name",
+    "show-all": "Show the whole scenario",
+    "duplicate": "Duplicate what is selected",
+    "select-all": "Select all",
+    "copy": "Copy",
+    "paste": "Paste",
+    "frame": "A frame around the selected steps",
+    "no-frame": "Take the frame away, and leave the steps",
+    "delete": "Delete what is selected",
+    "floor-all": "Show the whole floor",
+    "floor-selected": "Go to what is selected",
+    "floor-move": "Move the floor",
+    "floor-zoom": "Nearer and farther",
+    "mouse": {
+      "drop": {
+        "how": "Drag a row out of any list",
+        "what": "It becomes a step here, or goes into the one under it"
+      },
+      "line": {
+        "how": "Drag from a port",
+        "what": "A line. Let go where nothing is, and Studio asks for the step at its end"
+      },
+      "insert": {
+        "how": "Drag a step onto a line",
+        "what": "It goes in between"
+      },
+      "copy": {
+        "how": "Hold Ctrl while dragging",
+        "what": "The original stays, and a copy goes there"
+      },
+      "select": {
+        "how": "Drag where nothing is",
+        "what": "Selects what is in the rectangle. With Ctrl it adds to what is selected"
+      },
+      "cut": {
+        "how": "Alt and drag across lines",
+        "what": "Cuts them"
+      },
+      "push": {
+        "how": "Shift and drag to a side",
+        "what": "All that is behind makes room, or comes closer"
+      },
+      "menu": {
+        "how": "Right click",
+        "what": "What can be done with what is under the mouse"
+      },
+      "pan": {
+        "how": "Drag with the right button",
+        "what": "Moves the drawing. On the floor it tilts it, and the middle button moves it"
+      },
+      "zoom": {
+        "how": "Wheel",
+        "what": "Nearer and farther"
+      },
+      "double": {
+        "how": "Double-click",
+        "what": "Writes on a note or a title. In the list of steps it adds the step"
+      }
+    }
+  }
+}

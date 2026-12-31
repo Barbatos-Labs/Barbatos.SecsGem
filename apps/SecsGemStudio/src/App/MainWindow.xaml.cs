@@ -7,6 +7,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
 using Barbatos.SecsGemStudio.Presentation;
+using Barbatos.SecsGemStudio.Presentation.Finding;
 using Barbatos.SecsGemStudio.Presentation.Graph;
 using Barbatos.SecsGemStudio.Presentation.Guides;
 using Barbatos.SecsGemStudio.Presentation.Running;
@@ -20,14 +21,16 @@ public partial class MainWindow : Window
     private readonly RunViewModel _run;
     private readonly ScenarioGraphViewModel _graph;
     private readonly HelpViewModel _help;
+    private readonly FinderViewModel _finder;
+    private readonly KeysViewModel _keys;
     private bool _mayClose;
     private (string? Path, bool IsProject) _dropped;
 
     /// <summary>Makes it.</summary>
-    public MainWindow(ShellViewModel shell, RunViewModel run, ScenarioGraphViewModel graph, StudioPages pages, HelpViewModel help)
+    public MainWindow(ShellViewModel shell, RunViewModel run, ScenarioGraphViewModel graph, StudioPages pages, HelpViewModel help, FinderViewModel finder, KeysViewModel keys)
     {
         ArgumentNullException.ThrowIfNull(pages);
-        (_shell, _run, _graph, _help) = (shell, run, graph, help);
+        (_shell, _run, _graph, _help, _finder, _keys) = (shell, run, graph, help, finder, keys);
         InitializeComponent();
         pages.Wanted += OnPageWanted;
 
@@ -83,6 +86,14 @@ public partial class MainWindow : Window
     /// <summary>The keys that are about the window, wherever the keyboard is. What is being typed is taken over first.</summary>
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && Around.Of(e.OriginalSource).OfType<IHasSearch>().FirstOrDefault() is { } list)
+        {
+            // Whoever is in a list looks in that one.
+            list.BeginSearch();
+            e.Handled = true;
+            return;
+        }
+
         var command = (Keyboard.Modifiers, e.Key == Key.System ? e.SystemKey : e.Key) switch
         {
             (ModifierKeys.None, Key.F1) => _help.ShowManualCommand,
@@ -92,6 +103,13 @@ public partial class MainWindow : Window
             (ModifierKeys.None, Key.F9) => _graph.ToggleBreakpointCommand,
             (ModifierKeys.None, Key.F10) => _run.StepCommand,
             (ModifierKeys.Control, Key.F10) => _run.RunToHereCommand,
+            (ModifierKeys.Control, Key.K) => _finder.OpenCommand,
+            (ModifierKeys.Control, Key.F) => _finder.OpenDrawingCommand,
+            (ModifierKeys.None, Key.F3) => _finder.NextCommand,
+            (ModifierKeys.Shift, Key.F3) => _finder.BeforeCommand,
+            (ModifierKeys.Control, Key.Tab) => _graph.NextScenarioCommand,
+            (ModifierKeys.Control | ModifierKeys.Shift, Key.Tab) => _graph.ScenarioBeforeCommand,
+            (ModifierKeys.None, Key.Escape) when _keys.IsOpen => _keys.CloseCommand,
             (ModifierKeys.Control, Key.S) => _shell.SaveCommand,
             (ModifierKeys.Control | ModifierKeys.Shift, Key.S) => _shell.SaveAsCommand,
 
@@ -103,13 +121,31 @@ public partial class MainWindow : Window
 
         if (command is not null)
         {
+            // What lies over the window is out of the way before anything happens behind it.
+            _finder.CloseCommand.Execute(null);
+            _keys.CloseCommand.Execute(null);
             Typing.End();
+
+            if (e.Key == Key.Tab)
+            {
+                ShowScenario();
+            }
 
             if (command.CanExecute(null))
             {
                 command.Execute(null);
             }
 
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>A question mark is another key on each keyboard, and the same letter on all of them.</summary>
+    private void OnPreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (e.Text == "?" && e.OriginalSource is not System.Windows.Controls.Primitives.TextBoxBase)
+        {
+            _keys.ToggleCommand.Execute(null);
             e.Handled = true;
         }
     }
@@ -133,6 +169,7 @@ public partial class MainWindow : Window
 
             case StudioPage.Scenario:
                 ShowScenario();
+                Drawing.TakeKeyboard();
                 break;
 
             case StudioPage.Machine:

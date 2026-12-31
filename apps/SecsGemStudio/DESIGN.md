@@ -1103,6 +1103,25 @@ vì thế trông như nhau, có đủ hai ngôn ngữ, và test chọn được 
   (`RenameMessage`) nằm ở engine cũng vì lý do này: bước nào, khách nào đang nhắc tới nó đều phải đổi theo.
 - Agent không nhân bản được máy có link ra ngoài Studio, cũng như không tự tạo được một link như vậy.
 
+**Một ô để tìm mọi thứ (Ctrl+K).** Càng nhiều thao tác nhanh thì càng khó nhớ chúng nằm ở đâu, nên có một chỗ biết hết.
+Mỗi nguồn (`IFindSource`) trả về danh sách `Found`: chữ, loại, việc sẽ làm. Ô tìm không biết bên dưới là gì.
+
+- **Thứ tự**: đúng tên, bắt đầu bằng chữ đã gõ, có đủ các từ trong tên, rồi mới tới loại và số (*102 event*), sau cùng là
+  phần ghi thêm. Cùng hạng thì việc làm được ngay đứng trước. Chưa gõ gì thì năm việc vừa làm đứng đầu.
+- **Chỉ có việc làm được lúc này.** Không giống menu, ở đây không hiện việc chưa làm được: người dùng đã gõ tên nó ra,
+  gặp một dòng không bấm được thì chỉ mất thêm thời gian.
+- **Ctrl+F tìm trong bản vẽ, F3 đi tiếp.** Tìm cả giá trị, CEID, tên máy trong từng bước. Kết quả theo thứ tự đọc: khung
+  này xong tới khung dưới, trong khung thì từ trái sang phải.
+
+**Phím tắt là dữ liệu** (`StudioKeys`). Bảng phím (phím `?`), chữ phím trong Ctrl+K và test cùng đọc một danh sách. Test so
+nó với code của cửa sổ và với manual hai ngôn ngữ, nên không thể có phím chạy được mà không ai biết, hay phím ghi trong
+tài liệu mà không chạy.
+
+- Giữ phím mũi tên lâu bao nhiêu cũng là một lần Undo: `Nudge` chỉ dời trên bản vẽ, `EndNudge` mới ghi vào project khi thả
+  phím hoặc khi bàn phím chuyển đi nơi khác.
+- Cắt nhiều dây bằng một nhát (Alt+kéo) và đẩy chỗ (Shift+kéo) cũng vậy. Khung đang thu gọn thì hoặc đi cả, hoặc đứng yên,
+  vì người dùng không thấy bước nào bên trong nằm ở phía nào của đường đẩy.
+
 
 ---
 

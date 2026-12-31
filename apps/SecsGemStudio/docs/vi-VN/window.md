@@ -37,25 +37,71 @@ Bàn tay mở nghĩa là kéo đi được, bàn tay chỉ nghĩa là bấm đư
 
 ## Phím tắt
 
+Bấm phím **?** là hiện tất cả trên một bảng, kèm theo những thao tác bằng chuột.
+
 | Phím | Tác dụng |
 | --- | --- |
+| Ctrl+K | Tìm hoặc làm bất cứ việc gì: xem bên dưới |
+| ? | Mọi phím tắt trên một bảng |
 | F1 | Tài liệu này |
+| Shift+F10 | Menu của thứ đang chọn |
+| Ctrl+Tab, Ctrl+Shift+Tab | Sang kịch bản kế tiếp, về kịch bản trước |
+| Ctrl+Z, Ctrl+Y | Hoàn tác, làm lại |
+| Ctrl+S, Ctrl+Shift+S | Lưu, lưu sang chỗ khác |
+| Ctrl+O, Ctrl+N | Mở project, tạo project mới |
+
+Khi chạy:
+
+| Phím | Tác dụng |
+| --- | --- |
 | F5 | Chạy kịch bản đang hiện |
 | F6 | Dừng đồng hồ, rồi cho chạy tiếp |
 | F10 | Một bước |
 | Ctrl+F10 | Chạy tới bước đang chọn |
 | F9 | Đặt điểm dừng ở các bước đang chọn, hoặc gỡ ra |
 | Shift+F5 | Kết thúc lần chạy |
-| Ctrl+S, Ctrl+Shift+S | Lưu, lưu sang chỗ khác |
-| Ctrl+Z, Ctrl+Y | Hoàn tác, làm lại |
-| Space trong bản vẽ | Tìm một bước theo tên hoặc theo bản tin |
-| Delete, Ctrl+A, Ctrl+C, Ctrl+V | Xóa, chọn hết, chép và dán các bước. Delete cũng xóa dây đang chọn |
-| Ctrl+G, Ctrl+Shift+G | Tạo khung quanh các bước đang chọn, bỏ khung |
+
+Trong bản vẽ:
+
+| Phím | Tác dụng |
+| --- | --- |
+| Space | Tìm một bước để thêm vào, theo tên hoặc theo bản tin |
+| Ctrl+F | Tìm thứ đã có trong bản vẽ. Đang ở một danh sách thì tới ô tìm của danh sách đó |
+| F3, Shift+F3 | Chỗ tìm thấy kế tiếp, và chỗ trước |
+| Ctrl+← ↑ ↓ → | Chọn bước nằm bên cạnh bước đang chọn |
+| ← ↑ ↓ → | Dời thứ đang chọn. Giữ Shift thì dời xa gấp năm lần |
 | N | Đặt ghi chú ngay chỗ con trỏ |
-| Ctrl+D | Nhân bản thứ đang chọn: các bước, ghi chú, khung, hoặc một dòng trong danh sách bên trái |
 | F2 | Viết lên ghi chú đang chọn, đổi tiêu đề khung đang chọn, hoặc đổi tên dòng đang chọn |
 | F | Hiện cả kịch bản |
-| Home trên mặt bằng | Hiện cả mặt bằng |
+| Ctrl+D | Nhân bản thứ đang chọn: các bước, ghi chú, khung, hoặc một dòng trong danh sách bên trái |
+| Ctrl+A, Ctrl+C, Ctrl+V | Chọn hết, chép và dán |
+| Ctrl+G, Ctrl+Shift+G | Tạo khung quanh các bước đang chọn, bỏ khung |
+| Delete | Xóa thứ đang chọn: các bước, ghi chú, một dây, hoặc một dòng trong danh sách bên trái |
+
+Trên mặt bằng:
+
+| Phím | Tác dụng |
+| --- | --- |
+| Home | Hiện cả mặt bằng |
+| F | Tới thứ đang chọn |
+| ← ↑ ↓ → | Di chuyển mặt bằng |
+| +, − | Phóng to, thu nhỏ |
+
+## Tìm hoặc làm bất cứ việc gì
+
+Ctrl+K, hoặc nút **Tìm…** ở trên cùng, mở một ô duy nhất cho mọi thứ. Gõ một hai chữ rồi bấm Enter:
+
+- tên một bước, ghi chú, khung, máy hoặc kịch bản thì Studio đưa bạn tới đó;
+- tên hoặc số của một event, alarm, lệnh hay biến, ví dụ 102, thì trang **Máy** mở ra đúng dòng của nó;
+- một bản tin, ví dụ S6F11, thì trang **Bản tin** mở ra ở đó;
+- tên một loại bước thì một bước mới được đặt ngay sau bước đang chọn;
+- một việc cần làm, ví dụ **Gỡ mọi điểm dừng**. Việc nào có phím tắt thì phím đó ghi sẵn bên cạnh.
+
+Gõ nhiều chữ để thu hẹp lại, theo thứ tự nào cũng được: *102 event*. Không cần gõ dấu tiếng Việt. Khi chưa gõ gì,
+danh sách bắt đầu bằng những việc bạn vừa làm gần đây.
+
+Ctrl+F chỉ tìm trong bản vẽ, và tìm cả trong nội dung của các bước: một giá trị, một CEID, tên một máy. F3 đi tiếp tới
+chỗ kế tiếp mà không cần mở danh sách.
 
 ## Chuột phải
 

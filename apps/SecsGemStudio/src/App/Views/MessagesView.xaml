@@ -19,7 +19,7 @@
 
     <StackPanel>
       <TextBlock Margin="2,0,0,2" Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='messages.search'}" />
-      <TextBox Style="{StaticResource Look.Field}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
+      <TextBox x:Name="SearchBox" Style="{StaticResource Look.Field}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
     </StackPanel>
 
     <ListBox Grid.Row="1" Margin="0,6,0,0" Style="{StaticResource Look.List}" graph:DragSource.IsOn="True" graph:Menu.Source="{x:Type menus:MessagesMenu}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">

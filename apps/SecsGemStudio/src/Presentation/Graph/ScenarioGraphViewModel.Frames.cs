@@ -166,7 +166,7 @@ public sealed partial class ScenarioGraphViewModel
 
     /// <summary>Tells the project where everything is that somebody has dragged.</summary>
     /// <remarks>A note that is dropped on a step is about that step from then on, and a step that is dropped in a frame belongs to it.</remarks>
-    private void KeepPlaces()
+    private void KeepPlaces(string label = "edit.move")
     {
         if (Scenario is not { } scenario)
         {
@@ -195,7 +195,7 @@ public sealed partial class ScenarioGraphViewModel
 
         if (edits.Count > 0)
         {
-            _desk.Apply("edit.move", [.. edits]);
+            _desk.Apply(label, [.. edits]);
         }
     }
 

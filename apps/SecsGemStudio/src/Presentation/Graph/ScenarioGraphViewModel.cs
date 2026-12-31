@@ -171,8 +171,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         var way = last is not null && PastOf(last) is { IsConnected: false } past && PaletteViewModel.Partner(offer.Type, past) is not null ? past : null;
 
         var at = last is not null && way is not null ? new CanvasPoint(last.Location.X + Across, last.Location.Y)
-            : Nodes.Count == 0 ? new CanvasPoint(0, 0)
-            : new CanvasPoint(Nodes.Min(node => node.Location.X), Nodes.Max(node => node.Location.Y + node.Extent.Y) + Aside);
+            : FreeRoom;
 
         var added = Put(offer, at, way);
 
@@ -183,6 +182,9 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
         return added;
     }
+
+    /// <summary>Gets the place below all that there is.</summary>
+    private CanvasPoint FreeRoom => Nodes.Count == 0 ? new CanvasPoint(0, 0) : new CanvasPoint(Nodes.Min(node => node.Location.X), Nodes.Max(node => node.Location.Y + node.Extent.Y) + Aside);
 
     /// <summary>Joins two ports, in whichever order they come.</summary>
     /// <remarks>Where there is room for one line only, the one that was there goes.</remarks>
@@ -313,9 +315,18 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     [RelayCommand]
     private void RemoveEdge(EdgeViewModel? edge)
     {
-        if (edge is not null && Scenario is { } scenario)
+        if (edge is null)
         {
-            _desk.Apply("edit.disconnect", new Disconnect(scenario.Id, edge.Model));
+            return;
+        }
+
+        if (_cut is { } cut)
+        {
+            cut.Add(edge);
+        }
+        else
+        {
+            Remove([edge]);
         }
     }
 

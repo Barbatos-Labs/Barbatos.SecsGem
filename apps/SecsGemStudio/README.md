@@ -287,9 +287,15 @@ and fails if somebody asks for it by name.
 
 | Key | |
 | --- | --- |
+| Ctrl+K | Find or do anything: a step, an event by its number, a message, a machine, or a command |
+| ? | All keys on one sheet, and what the mouse does |
 | F5, F6, F10, Shift+F5 | Run, pause or go on, one step, stop |
 | Ctrl+F10, F9 | Run to the selected step; a breakpoint at the selected steps, or none |
 | Space on the canvas, or a line let go there | Search for a step, by its name or its message |
+| Ctrl+F, F3 | Find in the drawing, by what its steps hold as well; the next place |
+| The arrows, with Ctrl | Move what is selected; go to the step beside it |
+| Shift+drag, Alt+drag | Push what is beyond aside, or close it up; cut the lines that are crossed |
+| Ctrl+Tab | The next scenario |
 | F | Show the whole scenario, or on the floor what is selected |
 | Home, the wheel, the arrows on the floor | Show all of it, nearer or farther, move over it |
 | Delete, Ctrl+A, C, V, Z, Y | As everywhere. Every change can be taken back, and the button says what it would be |

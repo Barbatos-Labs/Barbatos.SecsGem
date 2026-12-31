@@ -17,10 +17,17 @@ public sealed class StepChosenEventArgs(PaletteItem item) : EventArgs
 }
 
 /// <summary>The kinds of steps, to drag onto the canvas or to put after the one that is selected.</summary>
-public partial class PaletteView : UserControl
+public partial class PaletteView : UserControl, IHasSearch
 {
     /// <summary>Makes it.</summary>
     public PaletteView() => InitializeComponent();
+
+    /// <inheritdoc/>
+    public void BeginSearch()
+    {
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+    }
 
     /// <summary>Occurs when somebody chose one without saying where it goes.</summary>
     public event EventHandler<StepChosenEventArgs>? Chosen;
