@@ -224,6 +224,7 @@ was reworded.
 - 199. A skill for the agent that works in SecsGemStudio
 - 200. The manual of SecsGemStudio has its pictures
 - 201. SecsGemStudio has a logo of its own
+- 202. SecsGemStudio is packaged as every application of Barbatos is
 
 ## 0. The repository and its build
 
@@ -7093,7 +7094,7 @@ breaks in a copy were noticed.
 
 ## 201. SecsGemStudio has a logo of its own
 
-feat - its hash is added by the next chapter
+feat - `fbf3a92`
 
 The program and its installer had the logo of the libraries, on a dark square. It said nothing of
 Studio, and at 16 pixels it was two grey lines.
@@ -7109,3 +7110,35 @@ message. Each was looked at in its real size, on light and on dark.
 The installer has it on its side and in its corner, twice as large as Inno Setup asks for, so that
 it stays sharp on a screen that enlarges. The drawings are in the repository beside what is made of
 them.
+
+## 202. SecsGemStudio is packaged as every application of Barbatos is
+
+feat - its hash is added by the next chapter
+
+Studio had an Inno Setup script of its own. `barbatos-pack`, the packaging engine of Barbatos Labs,
+makes the installer now, from a file that says what Studio is:
+`packaging/Barbatos.SecsGemStudio.json`. The engine has learned for it what the script could do:
+open a package on a double click, tell Studio the language that was chosen, install for one user or
+for all, refuse an older Windows, and take the logs along when Studio goes. Everything that makes a
+package is in one folder, `packaging`.
+
+What is different for whoever installs it:
+
+- Studio is under "Barbatos Labs", in the start menu and on the disk.
+- The settings are in a folder with the identity of Studio and not with its name. A renamed Studio
+  finds them again, and another program with the same name does not.
+- An installer that finds a Studio asks whether to install over it or to remove it.
+
+The engine is in a private feed. This repository is public, so the build does without it: whoever
+has no token gets the .zip, made as the engine would make it, and a line that says what is missing.
+CI is in the same position until the secret is there. `check.ps1` then looks at the .zip alone.
+
+Whose work is in Studio went into the package by a script. Now publishing it puts the notices there,
+whoever publishes it.
+
+Tried under Wine, with the engine fetched from a feed as in CI: installed in Vietnamese, over that
+in English and back, run, checked by itself, removed with its logs gone and its settings there, and
+the same for everybody with /ALLUSERS. On Windows it has not been tried.
+
+Tests hold that the file for the engine and Studio say the same: the version, who it is, the kind of
+file, the language file, the logs. Thirteen breaks in a copy were noticed.

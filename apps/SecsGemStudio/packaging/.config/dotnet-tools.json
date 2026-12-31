@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "isRoot": true,
+  "tools": {
+    "barbatos.packagingengine.cli": {
+      "version": "1.2.0",
+      "commands": [ "barbatos-pack" ],
+      "rollForward": false
+    }
+  }
+}

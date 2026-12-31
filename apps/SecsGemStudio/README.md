@@ -37,40 +37,50 @@ It compiles on Linux as well, and a window runs on Windows only. Nothing under `
 ## Giving it to somebody
 
 ```
-pwsh apps/SecsGemStudio/setup/build.ps1
+pwsh apps/SecsGemStudio/packaging/build.ps1
 ```
 
-makes three files in `artifacts/setup`. The installer needs Windows to be made, the rest is made anywhere:
+makes three files in `artifacts/setup`:
 
 | File | |
 | --- | --- |
-| `SecsGemStudio-<version>-setup.exe` | Installs it, in English or Vietnamese. Studio then speaks the language that was chosen |
-| `SecsGemStudio-<version>-portable.zip` | The same program in a folder, for a computer where nothing may be installed |
+| `secsgemstudio-v<version>-setup.exe` | Installs it, in English or Vietnamese. Studio then speaks the language that was chosen |
+| `secsgemstudio-v<version>-portable.zip` | The same program in a folder, for a computer where nothing may be installed |
 | `SHA256SUMS.txt` | How to tell that a copy is the one that was made |
 
+The .zip is made anywhere. **The installer needs two things**: Windows, and `BARBATOS_PACKAGES_TOKEN`. It is
+made by `barbatos-pack`, the packaging engine of Barbatos Labs, which is in a private feed of GitHub, and the
+token is a classic one that may read packages there (`read:packages`). In the workflow it is a secret of this
+repository with the same name. Without it there is the .zip alone, and the script says why.
+
+What the installer is and does is in [`Barbatos.SecsGemStudio.json`](packaging/Barbatos.SecsGemStudio.json),
+and the version of the engine in [`dotnet-tools.json`](packaging/.config/dotnet-tools.json). The version of
+Studio is in that file and in [`Directory.Build.props`](Directory.Build.props), and a test compares them. When
+the engine is asked to `validate`, it writes `identity.lock.json`, which belongs into the commit.
+
 - **Nothing is needed beforehand.** .NET is in both. Windows 10 1809 or later, 64 bits.
-- **No administrator.** It is installed for whoever installs it, in `%LOCALAPPDATA%\Programs\SecsGemStudio`.
-  For everybody on a computer, and then an administrator is needed: `setup.exe /ALLUSERS`. Without a question,
-  for many computers: `/VERYSILENT /LANG=vi`.
+- **No administrator.** It is installed for whoever installs it, in `%LOCALAPPDATA%\Programs\Barbatos
+  Labs\SecsGemStudio`. For everybody on a computer, and then an administrator is needed: `setup.exe
+  /ALLUSERS`. Without a question, for many computers: `/VERYSILENT /LANG=vietnamese`.
 - **Windows warns of it**, because neither file is signed: "Windows protected your PC", and "Run anyway" is
-  behind "More info". To sign them needs a certificate, and that has to be bought.
+  behind "More info". With a certificate it is `Signing` in the same file.
 - **A newer one goes over the older one.** A Studio that is open is closed for it, and one with work that is
   not saved asks first.
 - **What is removed is the program and its logs.** The projects stay where they are, and so do the settings,
-  in `%LOCALAPPDATA%\Barbatos Labs\SecsGemStudio`.
+  in `%LOCALAPPDATA%\Barbatos Labs\{6B0C7C5E-4E0B-4B59-9C53-1F5D0E7A2B94}`. That name stays for good: Windows
+  knows by it that a newer one is the same program.
 
-The version is in [`Directory.Build.props`](Directory.Build.props). [Its
-workflow](../../.github/workflows/secsgemstudio.yml) makes both on every push, installs, uses and removes them
-with [`check.ps1`](setup/check.ps1), and keeps them for two weeks as the artifact `setup`.
+[The workflow](../../.github/workflows/secsgemstudio.yml) makes them on every push, installs, uses and removes
+them with [`check.ps1`](packaging/check.ps1), and keeps them for two weeks as the artifact `setup`.
 
 **Do not make a GitHub Release for Studio.** A release of this repository starts the workflow that pushes the
 NuGet packages, whatever its tag is.
 
-The installer is made with [Inno Setup](https://jrsoftware.org/isinfo.php). Its license allows any use, and
-its author asks companies that use it commercially to buy a license.
+The compiler of the installer is [Inno Setup](https://jrsoftware.org/isinfo.php). Its license allows any use,
+and its author asks companies that use it commercially to buy a license.
 
 A package that Studio has not used before has to be in
-[`THIRD-PARTY-NOTICES.txt`](setup/THIRD-PARTY-NOTICES.txt), or `build.ps1` stops and says which one is
+[`THIRD-PARTY-NOTICES.txt`](packaging/THIRD-PARTY-NOTICES.txt), or `build.ps1` stops and says which one is
 missing.
 
 ## The logo
@@ -83,6 +93,8 @@ A cable between a host and a machine, in the shape of an S, with a message on it
 | `logo.svg` | `barbatos.ico` from 48 pixels up, and `barbatos-small.bmp`, the corner of the installer |
 | `logo-32.svg`, `logo-16.svg` | The same at 32, 24 and 20 pixels, and at 16, with what cannot be seen there left out |
 | `side.svg` | `barbatos-wizard.bmp`, the side of the installer |
+
+What is made of them is called as the engine looks for it.
 
 ## The manual
 

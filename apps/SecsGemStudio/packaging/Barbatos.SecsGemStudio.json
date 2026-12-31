@@ -1,0 +1,90 @@
+// What an installer of SecsGemStudio is made of. barbatos-pack reads it, build.ps1 calls that, and the
+// paths are from the folder of Studio, which is the one above this.
+{
+  "ProfileVersion": 1,
+
+  "Identity": {
+    // Windows knows by this that a newer one is the same program, and what somebody has set in Studio is
+    // kept in a folder with this name. It stays for good; identity.lock.json is there to notice.
+    "AppGuid": "{6B0C7C5E-4E0B-4B59-9C53-1F5D0E7A2B94}",
+    "AppName": "SecsGemStudio",
+    // The same as in Directory.Build.props. A test compares them.
+    "Version": "0.1.0",
+    "Copyright": "(c) 2026 Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors."
+  },
+
+  "Publisher": {
+    "Name": "Barbatos Labs",
+    "Website": "https://github.com/Barbatos-Labs/Barbatos.SecsGem",
+    "SupportUrl": "https://github.com/Barbatos-Labs/Barbatos.SecsGem/issues"
+  },
+
+  "Build": {
+    "Project": "src/App/Barbatos.SecsGemStudio.App.csproj",
+    "Configuration": "Release",
+    "RuntimeIdentifier": "win-x64",
+    // .NET is in it, so the computer needs nothing beforehand.
+    "SelfContained": true,
+    "ExpectedTargetFramework": "net10.0-windows10.0.17763.0",
+    // The name is the one of the folder that somebody sees who opens the .zip.
+    "OutputDirectory": "../../artifacts/setup/SecsGemStudio-{Version}",
+    // What only somebody who changes Studio needs stays out.
+    "Properties": {
+      "DebugType": "none",
+      "PublishDocumentationFiles": "false",
+      "PublishReferencesDocumentationFiles": "false"
+    }
+  },
+
+  // There is no certificate. With one: Enabled, the Mode, and SignedUninstaller below.
+  "Signing": {
+    "Enabled": false,
+    "Mode": "None"
+  },
+
+  "Targets": {
+    "InnoSetup": {
+      "Enabled": true,
+
+      // For whoever is at the computer, without an administrator. With /ALLUSERS it is for all, and then
+      // one is needed.
+      "PrivilegesRequired": "lowest",
+      "PrivilegesRequiredOverridesAllowed": "commandline",
+      "SignedUninstaller": false,
+
+      // Windows 10 1809.
+      "MinimumWindowsVersion": "10.0.17763",
+
+      "OutputBaseName": "{Slug}-v{Version}-setup",
+      "AllowUserToChooseInstallLocation": true,
+      "AllowUserToChooseStartMenuFolder": false,
+
+      // Studio reads the file and speaks the language that was chosen, until somebody chooses one there.
+      "Languages": [ "english", "vietnamese" ],
+      "LanguageFile": "language.txt",
+
+      // A double click on a package opens it.
+      "FileAssociations": [
+        {
+          "Extension": ".sgspkg",
+          "ProgId": "SecsGemStudio.Package",
+          "Description": { "english": "SecsGemStudio package", "vietnamese": "Gói SecsGemStudio" }
+        }
+      ],
+
+      // What went wrong is of no use to anybody without Studio. The projects are the user's, and so is
+      // what they have set.
+      "UninstallDeleteLocalAppData": [ "SecsGemStudio\\logs" ]
+    }
+  },
+
+  "Release": {
+    "Feed": {
+      // Nothing is sent anywhere. This is where build.ps1 leaves what it makes.
+      "Root": "../../artifacts/setup",
+      "Channels": [ "stable" ],
+      "DefaultChannel": "stable",
+      "KeepPreviousVersions": 1
+    }
+  }
+}

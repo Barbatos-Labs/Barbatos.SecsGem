@@ -15,6 +15,13 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
+  <!-- Who it is, for itself: what somebody has set is in a folder with the first name, and Windows lists what
+       is installed under the second. The profile in packaging/ has the same one, and a test compares them. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="Barbatos.Wpf.ApplicationModel.AppInfo.AppId" Value="{6B0C7C5E-4E0B-4B59-9C53-1F5D0E7A2B94}" />
+    <AssemblyMetadata Include="Barbatos.Wpf.ApplicationModel.AppInfo.UninstallRegistryKey" Value="{6B0C7C5E-4E0B-4B59-9C53-1F5D0E7A2B94}_is1" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- The SDK takes it out of the implicit ones where UseWPF is on. -->
     <Using Include="System.IO" />
@@ -28,7 +35,7 @@
     <ProjectReference Include="..\Application\Barbatos.SecsGemStudio.Application.csproj" />
     <!-- A tool of the build and no part of the program, so it is for the computer that builds. -->
     <ProjectReference Include="..\Manual\Barbatos.SecsGemStudio.Manual.csproj" ReferenceOutputAssembly="false" OutputItemType="ManualTool" Private="false"
-                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" SkipGetTargetFrameworkProperties="true" UndefineProperties="RuntimeIdentifier;SelfContained" />
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;TargetFramework" SkipGetTargetFrameworkProperties="true" UndefineProperties="RuntimeIdentifier;SelfContained;TargetFramework" />
     <ProjectReference Include="..\Mcp\Barbatos.SecsGemStudio.Mcp.csproj" />
     <ProjectReference Include="..\Mcp.Bridge\Barbatos.SecsGemStudio.Mcp.Bridge.csproj" />
     <ProjectReference Include="..\Persistence\Barbatos.SecsGemStudio.Persistence.csproj" />
@@ -42,6 +49,20 @@
   <ItemGroup>
     <None Include="..\..\..\..\.claude\skills\secsgem-studio\**\*" Link="skills\secsgem-studio\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- Whose work is in it, and under which license. Only what is given to somebody needs them. -->
+  <ItemGroup>
+    <None Include="..\..\..\..\LICENSE.md" Link="LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\packaging\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- With .NET inside, its own notices belong there as well, and they are where the SDK takes .NET from. -->
+  <Target Name="AddNoticesOfDotnet" BeforeTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="ResolveFrameworkReferences" Condition="'$(SelfContained)' == 'true'">
+    <ItemGroup>
+      <RuntimeInside Include="@(ResolvedRuntimePack)" Condition="'%(FrameworkName)' == 'Microsoft.NETCore.App'" />
+      <ResolvedFileToPublish Include="%(RuntimeInside.PackageDirectory)/THIRD-PARTY-NOTICES.TXT" RelativePath="dotnet-THIRD-PARTY-NOTICES.txt" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
   <!-- The manual is beside the program, in both languages. -->
   <ItemGroup>

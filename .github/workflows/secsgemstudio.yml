@@ -105,6 +105,8 @@ jobs:
 
   # What is given to somebody: made, installed, used and removed on a Windows that has never seen it.
   # Nothing is published. The two files are an artifact of the run, for whoever wants to try them.
+  # The installer needs the secret BARBATOS_PACKAGES_TOKEN, which barbatos-pack is fetched with. Without it
+  # there is the .zip alone, and a warning in the log.
   setup:
     runs-on: windows-latest
     timeout-minutes: 15
@@ -117,11 +119,13 @@ jobs:
 
       - name: The installer and the .zip
         shell: pwsh
-        run: apps/SecsGemStudio/setup/build.ps1
+        env:
+          BARBATOS_PACKAGES_TOKEN: ${{ secrets.BARBATOS_PACKAGES_TOKEN }}
+        run: apps/SecsGemStudio/packaging/build.ps1
 
       - name: Install, use, remove
         shell: pwsh
-        run: apps/SecsGemStudio/setup/check.ps1
+        run: apps/SecsGemStudio/packaging/check.ps1
 
       - name: Upload what was made
         uses: actions/upload-artifact@v7
