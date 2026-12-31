@@ -4,6 +4,15 @@
 // All Rights Reserved.
 
 using System.IO.Pipes;
+using System.Text;
+using Barbatos.SecsGemStudio.Headless;
+
+if (args is ["run", ..])
+{
+    // The names in a project are in any language, and a log of a build server is UTF-8.
+    Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+    return await HeadlessRun.RunAsync(args[1..], Console.Out, Console.Error);
+}
 
 // An MCP client starts a program and talks to it over stdin and stdout. Studio is running already and has a
 // window, so this program stands in between. Nothing but the protocol may go to stdout.

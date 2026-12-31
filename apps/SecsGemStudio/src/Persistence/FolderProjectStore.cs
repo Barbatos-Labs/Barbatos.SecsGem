@@ -94,7 +94,10 @@ internal sealed class FolderProjectStore : IProjectStore
 
             if (onDisk != hash && !isUntouched)
             {
-                await WriteAsync(InFolder(folder, path), content, cancellationToken).ConfigureAwait(false);
+                await WholeFile.WriteAsync(
+                    InFolder(folder, path),
+                    async (file, token) => await file.WriteAsync(content, token).ConfigureAwait(false),
+                    cancellationToken).ConfigureAwait(false);
                 onDisk = hash;
             }
 
@@ -133,31 +136,6 @@ internal sealed class FolderProjectStore : IProjectStore
     /// <summary>Stands for what a file says. Git may give the same file another line end on another system.</summary>
     private static string Hash(byte[] content)
         => Convert.ToHexString(SHA256.HashData(content.AsSpan().Contains((byte)'\r') ? Array.FindAll(content, letter => letter != '\r') : content));
-
-    private static async Task WriteAsync(string path, byte[] content, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var beside = $"{path}.{Guid.NewGuid():n}.tmp";
-
-        try
-        {
-            var file = new FileStream(beside, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.Asynchronous);
-
-            await using (file.ConfigureAwait(false))
-            {
-                await file.WriteAsync(content, cancellationToken).ConfigureAwait(false);
-                file.Flush(flushToDisk: true);
-            }
-
-            File.Move(beside, path, overwrite: true);
-        }
-        catch
-        {
-            File.Delete(beside);
-            throw;
-        }
-    }
 
     /// <summary>One file, as it was when it was last read or written.</summary>
     /// <param name="OnDisk">What it was, or nothing if there was none.</param>

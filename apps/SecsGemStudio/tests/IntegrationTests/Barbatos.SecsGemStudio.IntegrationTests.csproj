@@ -23,8 +23,10 @@
     <ProjectReference Include="..\..\src\Simulation\Barbatos.SecsGemStudio.Simulation.csproj" />
   </ItemGroup>
 
-  <!-- A program that is started, and not a library that is called: the machine at the other end of a TCP link. -->
+  <!-- Programs that are started, and not libraries that are called: Studio without its window, and the machine at
+       the other end of a TCP link. -->
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Mcp.Bridge\Barbatos.SecsGemStudio.Mcp.Bridge.csproj" />
     <ProjectReference Include="..\..\..\..\samples\Barbatos.SecsGem.Samples.Equipment\Barbatos.SecsGem.Samples.Equipment.csproj" />
   </ItemGroup>
 

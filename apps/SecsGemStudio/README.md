@@ -38,13 +38,13 @@ It compiles on Linux as well, and a window runs on Windows only. Nothing under `
 | [`Domain`](src/Domain) | A project as records that never change: endpoints, links, what a machine has, scenarios. The kinds of node, and the validator |
 | [`Application.Abstractions`](src/Application.Abstractions) | The changes there are, `IProjectCommandBus`, `IProjectSession`, `IProjectStore`, `IRunControl` |
 | [`Application`](src/Application) | The one way a project is changed: all of a batch or nothing, and one step to take it back. Starts what is open |
-| [`Persistence`](src/Persistence) | A project as a folder of text files |
+| [`Persistence`](src/Persistence) | A project as a folder of text files, and as one file for somebody else |
 | [`Simulation.Abstractions`](src/Simulation.Abstractions) | A run, its trace, and what a kit of nodes has to be |
 | [`Simulation`](src/Simulation) | Goes through a graph on a clock of its own. Knows the nodes that lead the way, and no SECS |
 | [`SecsGem`](src/SecsGem) | The hosts and machines, the cable between them, and the nodes that make them talk |
 | [`Mcp.Abstractions`](src/Mcp.Abstractions) | What the window has to know of the agents: who is there, what they may do, what they did |
 | [`Mcp`](src/Mcp) | An MCP server inside Studio, on a named pipe, and its tools |
-| [`Mcp.Bridge`](src/Mcp.Bridge) | A small program that an MCP client starts. It carries bytes between stdio and the pipe, and knows nothing |
+| [`Mcp.Bridge`](src/Mcp.Bridge) | The program without a window. An MCP client starts it, and it carries bytes between stdio and the pipe. A build server starts it with `run`, and it runs scenarios |
 | [`Presentation.Abstractions`](src/Presentation.Abstractions) | What is selected, the texts, the thread of the window, its dialogs and settings |
 | [`Presentation`](src/Presentation) | Everything that is on the screen, without the screen, and all texts in both languages. No WPF, so its tests run anywhere |
 | [`Presentation.Graph`](src/Presentation.Graph) | The canvas, the list of steps and the inspector, in WPF with Nodify, and how Studio looks |
@@ -127,6 +127,23 @@ A link over TCP is one that does, and it needs somebody's word: `IOutsideAccess.
 turns it on, is kept nowhere, and stops what is out there when it is turned off. Such a run goes by a real clock, so
 its speed is 1, and it goes on while the scenario is paused. `RunControlTests` has one that works with the
 [sample machine](../../samples/Barbatos.SecsGem.Samples.Equipment) of the libraries.
+
+## Without a window
+
+```
+dotnet run --project apps/SecsGemStudio/src/Mcp.Bridge -c Release -- run Fab12.sgs --all-customers --report out/junit.xml
+```
+
+It runs every scenario that no other one calls, as all have it and then as each customer has it, on Windows and on
+Linux. `--scenario` and `--customer` choose, `--speed` is 10 and `--timeout` 300 seconds for each if nothing else is
+said. `--help` has all of it. It ends with 0 if none failed, with 1 if one did, and with 2 if nothing was run: a
+wrong name, a project that cannot be read, or only scenarios that lead out of Studio.
+
+The report is JUnit XML, which Jenkins, GitLab and Azure DevOps read. A scenario that failed has its trace in it,
+with the messages in SML, so nobody has to run it again to see why.
+
+It never reaches a real machine, because nobody is there to say that it may. A scenario over TCP is skipped, and
+fails if somebody asks for it by name.
 
 ## The window
 

@@ -36,12 +36,14 @@ public sealed class ArchitectureTests
             ["Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions"]),
         ["Persistence"] = (["Application.Abstractions"], ["Microsoft.Extensions.DependencyInjection.Abstractions"]),
 
-        // An agent asks and works through these. The bridge only carries bytes, and knows nothing at all.
+        // An agent asks and works through these.
         ["Mcp.Abstractions"] = ([], []),
         ["Mcp"] = (
             ["Application.Abstractions", "Mcp.Abstractions"],
             ["Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions", "ModelContextProtocol.Core"]),
-        ["Mcp.Bridge"] = ([], []),
+
+        // It carries the bytes of an agent. For a build server it is Studio without a window, and puts that together.
+        ["Mcp.Bridge"] = (["Application", "Persistence", "SecsGem", "Simulation"], ["Microsoft.Extensions.DependencyInjection"]),
 
         // What is on the screen, without the screen: it is tested where there is none.
         ["Presentation.Abstractions"] = (["Domain"], []),
@@ -88,7 +90,7 @@ public sealed class ArchitectureTests
 
     /// <summary>A person lets a scenario out to real machines, and what an agent works through does not know how.</summary>
     [Fact]
-    public void AnAgentDoesNotKnowTheWayOut()
+    public void NeitherAnAgentNorABuildServerKnowsTheWayOut()
     {
         var sources = Projects(Path.Combine(Studio, "src"))
             .Where(project => File.ReadAllText(project).Contains("ModelContextProtocol", StringComparison.Ordinal) || ShortName(project).StartsWith("Mcp", StringComparison.Ordinal))
@@ -135,8 +137,8 @@ public sealed class ArchitectureTests
         {
             var names = Sources(project).SelectMany(File.ReadLines).Where(line => line.StartsWith("namespace ", StringComparison.Ordinal)).Distinct().ToList();
 
-            // The bridge is one file of statements. Any other project without a namespace was not read.
-            Assert.Equal(ShortName(project) == "Mcp.Bridge", names.Count == 0);
+            // A project without a namespace was not read.
+            Assert.NotEmpty(names);
             Assert.All(names, name => Assert.DoesNotContain("Application", name["namespace ".Length..].TrimEnd(';').Split('.')));
         }
     }

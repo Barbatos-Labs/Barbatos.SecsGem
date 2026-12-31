@@ -12,10 +12,11 @@ namespace Barbatos.SecsGemStudio.Persistence;
 /// <summary>Registers the files.</summary>
 public static class PersistenceServiceCollectionExtensions
 {
-    /// <summary>Keeps projects as folders of text files.</summary>
+    /// <summary>Keeps projects as folders of text files, and packs them into one file for others.</summary>
     public static IServiceCollection AddStudioPersistence(this IServiceCollection services)
     {
         services.TryAddSingleton<IProjectStore, FolderProjectStore>();
+        services.TryAddSingleton<IProjectPackages, ZipProjectPackages>();
         return services;
     }
 }

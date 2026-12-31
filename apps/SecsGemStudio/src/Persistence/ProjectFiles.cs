@@ -31,7 +31,11 @@ internal static class ProjectFiles
     /// <summary>The folder with the messages.</summary>
     public const string MessageFolder = "messages";
 
+    /// <summary>The folder with what is different for each customer.</summary>
     public const string CustomerFolder = "customers";
+
+    private static readonly (string Folder, string Extension)[] Folders =
+        [(EquipmentFolder, ".json"), (ScenarioFolder, ".json"), (CustomerFolder, ".json"), (MessageFolder, ".sml")];
 
     /// <summary>Gets how JSON is written, and how strictly it is read.</summary>
     /// <remarks>
@@ -60,10 +64,15 @@ internal static class ProjectFiles
     /// <summary>Names the file of a scenario.</summary>
     public static string Scenario(string id) => $"{ScenarioFolder}/{id}.json";
 
-    /// <summary>Names the file of a message.</summary>
+    /// <summary>Names the file of a customer.</summary>
     public static string Customer(string id) => $"{CustomerFolder}/{id}.json";
 
+    /// <summary>Names the file of a message.</summary>
     public static string Message(string id) => $"{MessageFolder}/{id}.sml";
+
+    /// <summary>Asks whether a project has a file with this path, whatever is in it.</summary>
+    public static bool IsOne(string path) => path is Project or Layout || path.Split('/') is [var folder, var name]
+        && Folders.Any(known => known.Folder == folder && Path.GetExtension(name) == known.Extension);
 
     /// <summary>Finds the files in a folder that belong to a project there, whatever is in them.</summary>
     public static IEnumerable<string> Find(string location)
@@ -76,7 +85,7 @@ internal static class ProjectFiles
             }
         }
 
-        foreach (var (folder, extension) in new[] { (EquipmentFolder, ".json"), (ScenarioFolder, ".json"), (CustomerFolder, ".json"), (MessageFolder, ".sml") })
+        foreach (var (folder, extension) in Folders)
         {
             foreach (var name in In(location, folder, extension))
             {

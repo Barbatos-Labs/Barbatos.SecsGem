@@ -109,6 +109,15 @@ public sealed class RunControlTests : IAsyncLifetime
             About("ended", "host.wait-for-event", new Field("event", 1001), new Field("seconds", 40))));
         _services.GetRequiredService<IOutsideAccess>().IsAllowed = true;
 
+        // It keeps on its disk what it could not report when it was stopped, and after that no event comes before a
+        // host has asked for them. An earlier run of this test is none of this one's business.
+        var spool = Path.Combine(AppContext.BaseDirectory, "spool");
+
+        if (Directory.Exists(spool))
+        {
+            Directory.Delete(spool, recursive: true);
+        }
+
         using var machine = Process.Start(new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "Barbatos.SecsGem.Samples.Equipment.dll")]) { RedirectStandardOutput = true })!;
 
         try

@@ -215,6 +215,7 @@ was reworded.
 - 190. Closing a TCP connection sends what was written to it first
 - 191. SecsGemStudio reaches a real machine over TCP
 - 192. A call that nobody answers is not one that nobody made
+- 193. SecsGemStudio goes into one file, and runs without its window
 
 ## 0. The repository and its build
 
@@ -6873,7 +6874,7 @@ by itself as well, six of them at a time.
 
 ## 192. A call that nobody answers is not one that nobody made
 
-fix - its hash is added by the next chapter
+fix - `2fa88c6`
 
 The chapter before passed on Linux and failed on Windows, in two tests that are about one difference: at a port
 where nobody listens, Linux refuses a call at once and Windows after two seconds.
@@ -6885,3 +6886,32 @@ only silent, and it sends them to the address and not to the other end's setting
 
 The other test tried a call twenty times to see that it is refused, and that took forty seconds there. Once is
 enough, because it waits now until the port is open, or until the connection that closes it is there.
+
+## 193. SecsGemStudio goes into one file, and runs without its window
+
+feat - its hash is added by the next chapter
+
+A project is a folder, which is right for working in and wrong for giving away. A package (.sgspkg) is the same
+files in one zip. It has the project as whoever gets it has it: for a customer it is their numbers and values,
+and no customer is in it any more, not even by name. The same project is the same bytes, whenever it is written,
+so that two packages can be compared.
+
+What comes from somebody else is read with care. Only the files that a project has are looked at, into memory and
+never to the disk, so that no name in a package can lead out of a folder. There is a most for how large it may
+become and for how many files it may have, and a file that is there twice is refused.
+
+The Bridge runs scenarios for a build server: `run <folder or package>`, one scenario or all, for one customer or
+for each of them. It ends with 0 if none failed, with 1 if one did and with 2 if nothing could be run, and writes
+a report as JUnit does, with the trace and the messages in SML for whatever failed. A scenario that another one
+calls is not run by itself. One that leads outside is left out and said to be, and fails when somebody asks for
+it by name: a build server never sends a command to a real machine, and an architecture test holds the Bridge
+to that.
+
+A test that had passed since chapter 191 failed when it was run often. The machine of the samples keeps on its
+disk what it could not report when it was stopped, and on a build server the disk is new each time. It is the
+machine that is right: with a spool that is not empty no event comes before a host has asked for the old ones. So the
+test throws that away before it starts the machine.
+
+17 rules of the program without a window and 10 of the package were broken in a copy, and a test noticed each. Two
+of the 17 were noticed at first by nothing but the test with the machine of the samples, which fails when three
+copies want the same port. There are stricter tests for those two now.

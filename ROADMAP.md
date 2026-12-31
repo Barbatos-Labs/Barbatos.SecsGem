@@ -125,4 +125,5 @@ they delivered. What a version brings to somebody who uses it is in [`CHANGELOG.
 | 190 | **What was written before closing arrives.** A message posted right before a TCP connection was closed was lost 9 times in 10, and nobody was told. The connection sends it first now, for at most T8. | Done |
 | 191 | **SecsGemStudio reaches a real machine.** A link over TCP, with one end in Studio or both: a host of Studio runs a lot on the sample machine. What comes from outside is in the trace as what is sent inside is. Nothing leaves until a person turns a switch on, and an agent can neither turn it nor start what needs it. | Done |
 | 192 | **A call that nobody answers.** An end of SecsGemStudio that calls a machine behind a firewall said that nobody came. It says that nobody answered. Two tests knew only how Linux refuses a call. | Done |
+| 193 | SecsGemStudio packages (.sgspkg) and runs without a window for a build server | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |

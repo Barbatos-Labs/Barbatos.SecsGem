@@ -784,7 +784,8 @@ dưới Wine, sửa và chạy kịch bản mẫu.
 
 ### 5.10 Kết quả Giai đoạn 6
 
-Đang làm. Xong phần dữ liệu của hồ sơ khách hàng, các node gây lỗi và link TCP. Giao diện chưa có.
+Đang làm. Xong phần dữ liệu của hồ sơ khách hàng, các node gây lỗi, link TCP, gói `.sgspkg` và chạy không giao
+diện. Giao diện cho những phần này chưa có.
 
 | Việc | Kết quả |
 | --- | --- |
@@ -792,6 +793,8 @@ dưới Wine, sửa và chạy kịch bản mẫu.
 | Chạy | Một project chạy với hai khách hàng trong cùng một test, qua giao thức thật: khác CEID, VID, tên lệnh và tham số lệnh |
 | Agent | Đọc, sửa, kiểm tra và chạy như một khách hàng |
 | Link TCP | HOST của Studio chạy với `Samples.Equipment` thật qua TCP: Select, S1F13, đặt report, `START`, event kết thúc lô |
+| Gói `.sgspkg` | Xuất project như một khách thấy, không có khách nào khác trong đó. Cùng một project luôn cho ra cùng một tệp |
+| Chạy không giao diện | `SecsGemStudio.Bridge run`, trên Windows và Linux, có báo cáo JUnit và mã thoát 0, 1, 2 |
 | Node gây lỗi | Năm loại: Không trả lời (T3), Trả lời muộn, Làm hỏng nội dung (S9F7), Dừng giữa bản tin (T8), Cắt cáp |
 
 **Node gây lỗi hoạt động thế nào**
@@ -814,11 +817,23 @@ dưới Wine, sửa và chạy kịch bản mẫu.
 - Hết lần chạy thì Studio gửi `Separate.req` rồi mới đóng. Đang cắt cáp hoặc đã có người kết nối thì ai gọi tới cũng
   bị từ chối ngay, không phải chờ.
 - Máy ngoài có thể tự mở lời bằng S1F13 hoặc chờ HOST. Studio chờ 2 giây sau khi chọn link rồi đi tiếp.
-- Không kết nối được thì trace nói lý do bằng `SGS3015`: không ai ở đó, không ai gọi tới, hoặc có người nhưng Select
-  không thành.
+- Không kết nối được thì trace nói lý do bằng `SGS3015`: bị từ chối, không ai trả lời, không ai gọi tới, hoặc có
+  người nhưng Select không thành.
 
 Trong lúc làm đã tìm ra một lỗi của thư viện: bản tin gửi ngay trước khi đóng kết nối TCP bị mất 9 trên 10 lần. Đã
 sửa ở chương 190.
+
+**Gói và chạy không giao diện**
+
+- Gói là zip của đúng những tệp trong thư mục project. Khi mở, app chỉ đọc vào bộ nhớ những tên tệp mà project có,
+  tối đa 64 MB và 10.000 tệp. Không giải nén gì ra ổ đĩa.
+- Mở gói thì được một project mới, chưa lưu ở đâu. App không ghi ngược vào gói.
+- Tên và ghi chú trong kịch bản đi theo gói. Nếu ai đó viết tên khách khác vào ghi chú thì app không biết được.
+- Chạy không giao diện nằm trong Bridge, vì đó đã là chương trình dòng lệnh đi kèm app. Khi phục vụ agent thì nó
+  vẫn chỉ chuyển byte như trước.
+- Tốc độ mặc định là 10x, không phải 20x, vì máy CI có thể đang bận việc khác.
+- Không bao giờ nối ra máy thật. Kịch bản có link TCP bị bỏ qua, hoặc thất bại nếu được gọi đích danh.
+- Kịch bản được kịch bản khác gọi thì không chạy riêng, trừ khi được gọi đích danh.
 
 **Những gì phải nhớ**
 
