@@ -55,6 +55,11 @@ internal sealed partial class SecsGemNodes
         {
             // The other end said no, and that is an answer too. The scenario can look at it.
         }
+        catch (SecsDecodeException exception)
+        {
+            NoteUnreadable(context, exception);
+            return "next";
+        }
         catch (SecsException exception) when (!connection.IsSelected)
         {
             throw Down(context, session, exception);

@@ -39,6 +39,9 @@
         <DataTrigger Binding="{Binding Kind}" Value="Alarm">
           <Setter Property="Foreground" Value="{StaticResource Look.Wait}" />
         </DataTrigger>
+        <DataTrigger Binding="{Binding Kind}" Value="Fault">
+          <Setter Property="Foreground" Value="{StaticResource Look.Wait}" />
+        </DataTrigger>
         <DataTrigger Binding="{Binding Kind}" Value="Issue">
           <Setter Property="Foreground" Value="{StaticResource Look.Wait}" />
         </DataTrigger>

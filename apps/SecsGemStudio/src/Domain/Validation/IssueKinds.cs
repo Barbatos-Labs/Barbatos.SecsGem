@@ -173,6 +173,9 @@ public static class IssueKinds
     /// <summary>An event or an alarm of which the host hears nothing.</summary>
     public static IssueKind NotReported { get; } = new("SGS3013", IssueSeverity.Warning, "The {what} {id} is not reported to the host: {reason}.");
 
+    /// <summary>An answer that is no SECS-II.</summary>
+    public static IssueKind Unreadable { get; } = new("SGS3014", IssueSeverity.Warning, "The answer cannot be read: {error}");
+
     /// <summary>Two of the same number or name.</summary>
     public static IssueKind DefinedTwice { get; } = new("SGS4001", IssueSeverity.Error, "The machine has {what} {id} more than once.");
 
@@ -198,7 +201,7 @@ public static class IssueKinds
         NotDefined, NoTimeout, UnknownType, NoEndpoint, MissingParameter, BadParameter, BadEdge, Unreachable, RunsItself, NoSuchVariable,
         MissingInput, NotInProject, DiffersFromCatalogue, BadSml,
         SpeedWithTcp, OutsideNotAllowed, Failed, NotAsExpected, LeadsNowhere, NoValue, BadValue, LinkDown, Unexpected, StillRunning,
-        NeverWaits, CannotAnswer, NotReported,
+        NeverWaits, CannotAnswer, NotReported, Unreadable,
         DefinedTwice, PartNotDefined, DoesNotFit, AlarmZero,
         LostOverride,
     ];

@@ -54,6 +54,7 @@
     "SGS3011": "It took {count} steps and never waited for anything, so it would go on for ever.",
     "SGS3012": "{message} cannot be answered: {reason}.",
     "SGS3013": "The {what} {id} is not reported to the host: {reason}.",
+    "SGS3014": "The answer cannot be read: {error}",
     "SGS4001": "The machine has {what} {id} more than once.",
     "SGS4002": "{where} names {what} {id}, which the machine does not have.",
     "SGS4003": "{what} {id} is {format}, and {value} does not go into that.",
@@ -140,6 +141,13 @@
       "Offline": "off-line",
       "OnlineLocal": "on-line, local",
       "OnlineRemote": "on-line, remote"
+    },
+    "fault": {
+      "Lost": "is not sent: a fault of the scenario",
+      "Late": "is held back: a fault of the scenario",
+      "Corrupt": "is sent with spoiled content",
+      "Stalled": "stops halfway, and nothing follows",
+      "Cut": "the cable is cut"
     },
     "alarm-set": "alarm {alarm}",
     "alarm-cleared": "alarm {alarm} is over"

@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Globalization;
 using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
@@ -114,6 +115,30 @@ public sealed class CustomerTests
 
         Assert.Equal([(102, "LotStarted"), (101, "LotCompleted")], numbers.Apply(ours).Events.Select(@event => (@event.Id, @event.Name)));
         Assert.Equal(ours, numbers.Back().Apply(numbers.Apply(ours)));
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("1>2 2>1", "1>2 2>1")]
+    [InlineData("1>3 2>3 3>2", null)]
+    [InlineData("1>2 2>3", "1>2 2>3 3>1")]
+    [InlineData("9>1", "9>1")]
+    [InlineData("", "")]
+    public async Task ANewThingMayHaveTheNumberOfOneThatIsGone(string known, string? learned)
+    {
+        // What is said about 1 and 2 is about nothing any more, and may even go in a circle. Now a 1 is added.
+        var before = new Renumbering { Events = Read(known) };
+
+        var after = await Task.Run(() => before.Learn(new EquipmentDefinition(), new EquipmentDefinition { Events = [new() { Id = 1, Name = "New" }] })).WaitAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotNull(after);
+
+        if (learned is not null)
+        {
+            Assert.Equal(Read(learned), after.Events);
+        }
+
+        static ValueList<Renamed<uint>> Read(string text)
+            => [.. text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(pair => pair.Split('>')).Select(pair => new Renamed<uint>(uint.Parse(pair[0], CultureInfo.InvariantCulture), uint.Parse(pair[1], CultureInfo.InvariantCulture)))];
     }
 
     [Fact]

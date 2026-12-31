@@ -103,6 +103,7 @@ internal enum TraceKind
     Alarm,
     Log,
     Issue,
+    Fault,
     End,
 }
 
@@ -500,6 +501,7 @@ internal sealed class AgentTools(
         LinkChanged or MachineChanged => TraceKind.State,
         AlarmChanged => TraceKind.Alarm,
         IssueNoted => TraceKind.Issue,
+        FaultHappened => TraceKind.Fault,
         RunEnded => TraceKind.End,
         _ => TraceKind.Log,
     };
@@ -527,6 +529,12 @@ internal sealed class AgentTools(
                 shown["name"] = frames.NameOf(frame);
                 shown["answers"] = frame.Answers;
                 shown["sml"] = withSml && frame.Kind == FrameKind.Data ? frames.ToSml(frame) : null;
+                break;
+            case FaultHappened fault:
+                shown["link"] = fault.Link.Value;
+                shown["from"] = fault.From is { } from ? Word(from) : null;
+                shown["message"] = fault.Name.Length == 0 ? null : fault.Name;
+                shown["what"] = Word(fault.Fault);
                 break;
             case NodeWaiting waiting:
                 shown["what"] = "waits";

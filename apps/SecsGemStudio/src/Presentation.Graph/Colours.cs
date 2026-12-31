@@ -32,6 +32,7 @@ internal static class Colours
         ["host"] = Of("#2B5FA8"),
         ["equipment"] = Of("#A3582B"),
         ["message"] = Of("#8A6D1F"),
+        ["fault"] = Of("#9A2F3F"),
     };
 
     private static readonly Brush Unknown = Of("#7A3340");

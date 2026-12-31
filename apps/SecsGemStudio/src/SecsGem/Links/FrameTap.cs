@@ -92,6 +92,16 @@ internal sealed class FrameTap(Id<Link> link, ITraceSink trace, TimeProvider clo
         });
     }
 
+    /// <summary>Writes down that something was made to go wrong.</summary>
+    /// <param name="from">Who sent the message, if it is about one.</param>
+    /// <param name="fault">What went wrong.</param>
+    /// <param name="bytes">The message, as it should have been.</param>
+    public void Note(EndpointRole? from, FaultKind fault, byte[]? bytes)
+    {
+        var header = bytes is null ? default : MessageHeader.Parse(bytes.AsSpan(LengthBytes));
+        trace.Add(stamp => new FaultHappened(stamp, link, from, fault, header.Stream, header.Function));
+    }
+
     private static FrameKind KindOf(MessageHeader header) => header.MessageType switch
     {
         MessageType.DataMessage => header.IsDataMessage ? FrameKind.Data : FrameKind.Unknown,

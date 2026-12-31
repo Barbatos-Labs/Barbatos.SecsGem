@@ -109,10 +109,12 @@ internal sealed class LinkSession : IAsyncDisposable
     /// <returns>Whether they can.</returns>
     public async Task<bool> ConnectAsync(TimeSpan limit, Action waiting, CancellationToken cancellationToken)
     {
+        // Even if both ends think that they are connected: the cable may be out, and nobody has noticed.
+        Cable.Plug();
+
         if (!HostSide.Connection.IsSelected || !MachineSide.Connection.IsSelected)
         {
             using var over = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            Cable.Plug();
 
             try
             {
@@ -160,10 +162,15 @@ internal sealed class LinkSession : IAsyncDisposable
     }
 
     /// <summary>Ends the connection and waits until both ends know.</summary>
-    public async Task DisconnectAsync(EndpointRole by, bool separate, CancellationToken cancellationToken)
+    public Task DisconnectAsync(EndpointRole by, bool separate, CancellationToken cancellationToken)
     {
         Cable.Unplug(by, separate);
+        return BothGoneAsync(cancellationToken);
+    }
 
+    /// <summary>Waits until neither end has a connection any more.</summary>
+    public async Task BothGoneAsync(CancellationToken cancellationToken)
+    {
         await Task.WhenAll(
             HostSide.Changed.UntilAsync(() => HostSide.Connection.State == HsmsConnectionState.NotConnected, cancellationToken),
             MachineSide.Changed.UntilAsync(() => MachineSide.Connection.State == HsmsConnectionState.NotConnected, cancellationToken)).ConfigureAwait(false);

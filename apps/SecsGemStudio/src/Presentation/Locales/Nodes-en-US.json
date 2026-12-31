@@ -8,6 +8,7 @@
     "host": "Host",
     "equipment": "Machine",
     "message": "Any message",
+    "fault": "Faults",
     "unknown": "Unknown"
   },
   "node": {
@@ -204,6 +205,28 @@
         "name": "Reply",
         "summary": "Answers a message that arrived."
       }
+    },
+    "fault": {
+      "no-reply": {
+        "name": "No reply",
+        "summary": "Keeps an answer back, so that whoever asked waits for T3. Without a message it is the next answer."
+      },
+      "late-reply": {
+        "name": "Late reply",
+        "summary": "Sends an answer later than it was given. Without a message it is the next answer."
+      },
+      "corrupt": {
+        "name": "Corrupt content",
+        "summary": "Spoils the content of a message, so that nobody can read it. Without one it is the next message."
+      },
+      "stall": {
+        "name": "Stop halfway",
+        "summary": "Stops halfway through a message. Nothing gets through behind it, until T8 ends the connection. Without one it is the next message."
+      },
+      "cut-cable": {
+        "name": "Cut the cable",
+        "summary": "Cuts the cable, and what is on its way is lost. When nobody notices, it is found out only by Linktest or T3. Connect puts it back."
+      }
     }
   },
   "port": {
@@ -263,6 +286,8 @@
     "samples": "Samples",
     "group": "Samples per message",
     "hcack": "HCACK",
+    "times": "Times",
+    "noticed": "Both ends notice at once",
     "values": "Values",
     "template": "Kept message",
     "sml": "SML",

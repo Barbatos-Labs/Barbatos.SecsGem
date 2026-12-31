@@ -97,6 +97,12 @@ public sealed record EndpointOverride
             return ours;
         }
 
+        // A host has no more of a machine for one than it has for all.
+        if (ours.Role == EndpointRole.Host)
+        {
+            return ours with { Drive = Drive ?? ours.Drive };
+        }
+
         var definition = Numbers.Apply(ours.Definition);
 
         return ours with

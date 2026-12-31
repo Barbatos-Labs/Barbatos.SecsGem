@@ -8,6 +8,7 @@
     "host": "Phía HOST",
     "equipment": "Phía máy",
     "message": "Bản tin bất kỳ",
+    "fault": "Gây lỗi",
     "unknown": "Không rõ"
   },
   "node": {
@@ -204,6 +205,28 @@
         "name": "Trả lời",
         "summary": "Trả lời một bản tin vừa nhận."
       }
+    },
+    "fault": {
+      "no-reply": {
+        "name": "Không trả lời",
+        "summary": "Giữ lại câu trả lời, để bên hỏi chờ tới hết T3. Không ghi bản tin nào thì là câu trả lời kế tiếp."
+      },
+      "late-reply": {
+        "name": "Trả lời muộn",
+        "summary": "Gửi câu trả lời muộn hơn bình thường. Không ghi bản tin nào thì là câu trả lời kế tiếp."
+      },
+      "corrupt": {
+        "name": "Làm hỏng nội dung",
+        "summary": "Làm hỏng nội dung bản tin để không ai đọc được. Không ghi bản tin nào thì là bản tin kế tiếp."
+      },
+      "stall": {
+        "name": "Dừng giữa bản tin",
+        "summary": "Gửi nửa bản tin rồi dừng. Không gì qua được nữa, cho tới khi hết T8 và kết nối bị đóng. Không ghi bản tin nào thì là bản tin kế tiếp."
+      },
+      "cut-cable": {
+        "name": "Cắt cáp",
+        "summary": "Cắt cáp; những gì đang trên đường bị mất. Nếu không ai nhận ra ngay thì chỉ Linktest hoặc T3 mới phát hiện được. Bước “Kết nối” sẽ cắm lại cáp."
+      }
     }
   },
   "port": {
@@ -263,6 +286,8 @@
     "samples": "Số mẫu",
     "group": "Số mẫu mỗi bản tin",
     "hcack": "HCACK",
+    "times": "Số lần",
+    "noticed": "Hai đầu biết ngay",
     "values": "Giá trị kèm theo",
     "template": "Bản tin đã lưu",
     "sml": "SML",

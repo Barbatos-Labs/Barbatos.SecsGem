@@ -211,6 +211,7 @@ was reworded.
 - 186. SecsGemStudio lets an agent in
 - 187. SecsGemStudio says what an agent only tried
 - 188. SecsGemStudio knows what is different for a customer
+- 189. SecsGemStudio makes a link fail on purpose
 
 ## 0. The repository and its build
 
@@ -6761,7 +6762,7 @@ It was found by driving the bridge by hand and looking at the page, and by no te
 
 ## 188. SecsGemStudio knows what is different for a customer
 
-feat - its hash is added by the next chapter
+feat - `93cd2b3`
 
 A factory runs the same scenario for several customers, and each of them has something of their own: the end of
 a process is event 1001 for one and 30021 for the other, one waits 120 seconds for an answer, one wants the name
@@ -6790,3 +6791,32 @@ The window does not show customers yet.
 One project ran for two customers in one test, over the protocol: with another command name, CEID and VID,
 and with one more parameter. 26 rules were broken one at a time in a copy. 24 were noticed at once, and the two
 others after their tests had been made to look closer.
+
+## 189. SecsGemStudio makes a link fail on purpose
+
+feat - its hash is added by the next chapter
+
+Whoever writes the software of a host wants to know what it does when a machine does not answer, answers too
+late, sends something that nobody can read, or goes silent in the middle of a message. A real machine does that
+once a year and at night. Five kinds of steps do it now when a scenario says so: no reply, a late reply, content
+that is spoiled, a message that stops halfway, and a cable that is cut.
+
+A step says what is to happen to which message, how often, and goes on. It happens when that message is sent, on
+the wire between the two ends, which are the library as it is and know of nothing. So what comes of it is what
+the library makes of it: T3 for an answer that does not come, S9F7 for content that is no SECS-II, T8 for half a
+message, and a new connection after T5.
+
+A cable can be cut in two ways. Both ends know at once, as when a switch goes down; or nobody notices, as when a
+plug comes loose somewhere between them. Then it takes Linktest or T3 to find out, and if the cable is back in
+time nothing is lost, because TCP sends again what did not get through.
+
+The trace has a line for each fault, and a message that was held back or that stopped halfway is not among those
+that were sent. An answer that cannot be read is no yes: the step goes on at "refused", and says why.
+
+The chapter before had a defect, and its own test found it as soon as it met other nodes. Where two numbers of a
+customer change places and one of the two things is gone, adding a third went round in a circle for ever. The
+test was then run 2,000 times over with 300 changes each. That showed one more: a machine that becomes a host
+taught its customers numbers of things that it does not have any more.
+
+20 rules were broken one at a time in a copy. Two of them needed a closer look by their tests, and one turned out
+to be no rule at all and is gone.

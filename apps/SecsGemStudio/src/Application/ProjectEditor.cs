@@ -218,7 +218,7 @@ internal static class ProjectEditor
     }
 
     /// <summary>A host has no definition, whatever it had before it was one.</summary>
-    private static Endpoint Tidy(Endpoint endpoint)
+    internal static Endpoint Tidy(Endpoint endpoint)
         => endpoint.Role == EndpointRole.Host ? endpoint with { Definition = EquipmentDefinition.Empty } : endpoint;
 
     private static EditStep? Add<T, TOwner>(ValueList<T> items, T item, Func<T, Id<TOwner>> id, string what, IssueLocation where)

@@ -54,6 +54,7 @@
     "SGS3011": "Kịch bản đã đi {count} bước mà không chờ gì, nên sẽ chạy mãi không dừng.",
     "SGS3012": "Không trả lời {message} được: {reason}.",
     "SGS3013": "HOST không nhận được {what} {id}: {reason}.",
+    "SGS3014": "Không đọc được câu trả lời: {error}",
     "SGS4001": "Máy khai báo {what} {id} nhiều hơn một lần.",
     "SGS4002": "{where} nhắc tới {what} {id}, nhưng máy không có.",
     "SGS4003": "{what} {id} có kiểu {format}, không chứa được {value}.",
@@ -140,6 +141,13 @@
       "Offline": "off-line",
       "OnlineLocal": "on-line, điều khiển tại máy",
       "OnlineRemote": "on-line, điều khiển từ xa"
+    },
+    "fault": {
+      "Lost": "không được gửi: lỗi do kịch bản gây ra",
+      "Late": "bị giữ lại: lỗi do kịch bản gây ra",
+      "Corrupt": "được gửi với nội dung bị hỏng",
+      "Stalled": "dừng giữa chừng, và không gì đi tiếp được",
+      "Cut": "cáp bị cắt"
     },
     "alarm-set": "báo alarm {alarm}",
     "alarm-cleared": "hết alarm {alarm}"

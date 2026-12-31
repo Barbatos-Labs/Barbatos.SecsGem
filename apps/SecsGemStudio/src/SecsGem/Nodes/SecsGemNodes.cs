@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using System.Collections.Concurrent;
+using Barbatos.SecsGem;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.SecsGem.Links;
@@ -23,7 +24,7 @@ internal sealed partial class SecsGemNodes : INodeSet
     {
         _setup = setup;
         _loggers = loggers;
-        Executors = new Dictionary<string, INodeExecutor>([.. Links(), .. Hosts(), .. Machines(), .. Messages()]);
+        Executors = new Dictionary<string, INodeExecutor>([.. Links(), .. Hosts(), .. Machines(), .. Messages(), .. Faults()]);
     }
 
     /// <inheritdoc/>
@@ -58,6 +59,10 @@ internal sealed partial class SecsGemNodes : INodeSet
             ? session
             : throw context.Fail(IssueKinds.LinkDown, null, ("endpoint", session.MachineEndpoint.Name), ("error", "it has not been connected, or no longer is."));
     }
+
+    /// <summary>Says that an answer came which is no SECS-II. The library has told the other end so already.</summary>
+    private static void NoteUnreadable(INodeContext context, SecsDecodeException exception)
+        => context.Trace.Add(stamp => new IssueNoted(stamp, IssueKinds.Unreadable.At(context.Where, ("error", exception.Message))));
 
     private static EndpointRole From(INodeContext context) => context.Text("from") == "equipment" ? EndpointRole.Equipment : EndpointRole.Host;
 

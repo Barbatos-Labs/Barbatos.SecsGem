@@ -37,6 +37,9 @@ public enum TraceKind
     /// <summary>Something that is not as it should be.</summary>
     Issue,
 
+    /// <summary>Something that the scenario made to go wrong.</summary>
+    Fault,
+
     /// <summary>The end, and it is good.</summary>
     Passed,
 
@@ -67,7 +70,7 @@ public sealed class TraceRow
     public string To => _trace.Names(Event).To;
 
     /// <summary>Gets a value indicating whether it went from the host to the machine.</summary>
-    public bool? IsFromHost => (Event as FrameSent)?.From switch
+    public bool? IsFromHost => (Event is FaultHappened fault ? fault.From : (Event as FrameSent)?.From) switch
     {
         EndpointRole.Host => true,
         EndpointRole.Equipment => false,
@@ -75,7 +78,7 @@ public sealed class TraceRow
     };
 
     /// <summary>Gets the short name of a message, such as "S2F41".</summary>
-    public string Name => (Event as FrameSent)?.Name ?? string.Empty;
+    public string Name => (Event as FrameSent)?.Name ?? (Event as FaultHappened)?.Name ?? string.Empty;
 
     /// <summary>Gets what it says.</summary>
     public string Text => _trace.TextOf(Event);
@@ -158,6 +161,7 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
         LinkChanged or MachineChanged => TraceKind.State,
         AlarmChanged => TraceKind.Alarm,
         IssueNoted => TraceKind.Issue,
+        FaultHappened => TraceKind.Fault,
         RunEnded { Result.Outcome: RunOutcome.Failed } => TraceKind.Failed,
         RunEnded => TraceKind.Passed,
         _ => TraceKind.Log,
@@ -171,8 +175,10 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
         switch (happened)
         {
             case FrameSent frame when project?.FindLink(frame.Link) is { } link:
-                var (host, machine) = (NameOf(link.Host.Endpoint), NameOf(link.Equipment.Endpoint));
-                return frame.From == EndpointRole.Host ? (host, machine) : (machine, host);
+                return Between(link, frame.From);
+
+            case FaultHappened fault when project?.FindLink(fault.Link) is { } link:
+                return Between(link, fault.From ?? EndpointRole.Host);
 
             case LinkChanged change when project?.FindLink(change.Link) is { } link:
                 return (NameOf(change.End == EndpointRole.Host ? link.Host.Endpoint : link.Equipment.Endpoint), string.Empty);
@@ -185,6 +191,12 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
 
             default:
                 return (string.Empty, string.Empty);
+        }
+
+        (string, string) Between(Link link, EndpointRole from)
+        {
+            var (host, machine) = (NameOf(link.Host.Endpoint), NameOf(link.Equipment.Endpoint));
+            return from == EndpointRole.Host ? (host, machine) : (machine, host);
         }
 
         string NameOf(Id<Endpoint> id) => project?.FindEndpoint(id)?.Name ?? id.Value;
@@ -202,6 +214,7 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
         NodeFinished => _texts["trace.finished"],
         LogWritten log => log.Text,
         IssueNoted noted => $"{noted.Issue.Code}: {_texts.Of(noted.Issue)}",
+        FaultHappened fault => _texts[$"trace.fault.{fault.Fault}"],
         LinkChanged change => _texts[$"trace.link.{change.State}"],
         MachineChanged change => _texts[$"trace.machine.{change.State}"],
         AlarmChanged change => _texts.Fill(change.IsSet ? "trace.alarm-set" : "trace.alarm-cleared", ("alarm", AlarmOf(change))),
@@ -283,6 +296,7 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
             {
                 FrameSent frame => frame.Link,
                 LinkChanged change => change.Link,
+                FaultHappened fault => fault.Link,
                 _ => (Id<Link>?)null,
             };
 

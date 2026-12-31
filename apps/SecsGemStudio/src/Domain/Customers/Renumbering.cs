@@ -181,11 +181,12 @@ public sealed record Renumbering
 
         foreach (var number in after.Except(before))
         {
-            // A new one may have the number that something else has for all others. Then the two change places, so
-            // that nobody has one number twice.
+            // A new one may have the number that something else has for all others. Then it gets one that is free for
+            // them, so that nobody has one number twice: the first from there on that is not another again.
             if (changes.Find(change => change.From.Equals(number)) is { } taken)
             {
-                while (changes.Find(change => change.From.Equals(taken.To)) is { } next)
+                // Not for ever: a file that somebody wrote may go in a circle.
+                for (var step = 0; step < changes.Count && changes.Find(change => change.From.Equals(taken.To)) is { } next; step++)
                 {
                     taken = next;
                 }

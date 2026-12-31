@@ -64,6 +64,8 @@ Which may refer to which is a table in
   files of whoever has used it.
 - **What a node does is in a kit**, an `INodeKit`: the nodes of the flow in `Simulation`, those of the
   protocol in `SecsGem`. A test holds that somebody does the work of every row of `StandardNodes.cs`.
+- **What goes wrong on purpose is done to the wire**, in `Links/Wire.cs`: a `fault.*` node says what is to happen to
+  which message, and it happens when that message is sent. The two ends are the library as it is, and know nothing.
 - **A run has a copy of the project and a clock of its own.** What is changed meanwhile is not in it, and
   every timer of the protocol goes by that clock: paused, step by step, or up to 20 times as fast.
 - **A customer is what is different for them**, in `Domain/Customers`, and no copy. `ProjectState.For(customer)`

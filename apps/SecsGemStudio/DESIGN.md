@@ -782,13 +782,22 @@ dưới Wine, sửa và chạy kịch bản mẫu.
 
 ### 5.10 Kết quả Giai đoạn 6
 
-Đang làm. Xong phần dữ liệu của hồ sơ khách hàng.
+Đang làm. Xong phần dữ liệu của hồ sơ khách hàng và các node gây lỗi.
 
 | Việc | Kết quả |
 | --- | --- |
 | Hồ sơ khách hàng | Lớp ghi đè theo mục 3.7, một tệp cho mỗi khách, chỉ ghi phần khác. Project cũ mở được như trước |
 | Chạy | Một project chạy với hai khách hàng trong cùng một test, qua giao thức thật: khác CEID, VID, tên lệnh và tham số lệnh |
 | Agent | Đọc, sửa, kiểm tra và chạy như một khách hàng |
+| Node gây lỗi | Năm loại: Không trả lời (T3), Trả lời muộn, Làm hỏng nội dung (S9F7), Dừng giữa bản tin (T8), Cắt cáp |
+
+**Node gây lỗi hoạt động thế nào**
+
+- Node chỉ **đặt sẵn** lỗi rồi đi tiếp ngay. Lỗi xảy ra khi bên được chọn gửi đúng bản tin đó, bao nhiêu lần thì do
+  ô "Số lần". Hai đầu link là thư viện nguyên bản và không biết gì.
+- Cắt cáp có hai kiểu. Hai đầu biết ngay, như khi switch tắt; hoặc không ai biết, như khi dây tuột ở giữa: lúc đó chỉ
+  Linktest hay T3 mới phát hiện, và cắm lại kịp thì không mất gì, như TCP thật.
+- Trace ghi một dòng riêng cho mỗi lỗi. Bản tin bị giữ lại hay bị dừng giữa chừng thì **không** được tính là đã gửi.
 
 **Những gì phải nhớ**
 

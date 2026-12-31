@@ -63,6 +63,7 @@ internal static class CustomerEditor
 
     private static EditStep Change(SimulationProject project, CustomerProfile customer, Endpoint ours, Endpoint after, NodeCatalog catalog)
     {
+        after = ProjectEditor.Tidy(after);
         var change = customer.For(ours.Id);
         var before = change.ApplyTo(ours);
         var numbers = after.Definition == before.Definition ? change.Numbers : change.Numbers.Learn(ours.Definition, after.Definition);
@@ -80,6 +81,11 @@ internal static class CustomerEditor
             Numbers = numbers,
         };
 
+        if (after.Role == EndpointRole.Host)
+        {
+            change = change with { Model = null, Revision = null };
+        }
+
         var forAll = after with
         {
             Drive = ours.Drive,
@@ -87,6 +93,7 @@ internal static class CustomerEditor
                 ? ours.Definition
                 : numbers.Back().Apply(after.Definition) with { Model = ours.Definition.Model, Revision = ours.Definition.Revision },
         };
+        forAll = ProjectEditor.Tidy(forAll);
 
         // Whatever goes where, the customer has what was written, or it is not done.
         if (change.ApplyTo(forAll) != after)

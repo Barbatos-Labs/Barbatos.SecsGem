@@ -3,19 +3,19 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-using System.Buffers;
 using System.IO.Pipelines;
-using System.Threading.Channels;
 using Barbatos.SecsGem;
 using Barbatos.SecsGem.Hsms;
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Simulation;
 
 namespace Barbatos.SecsGemStudio.SecsGem.Links;
 
 /// <summary>A cable between a host and a machine that are both in Studio.</summary>
 /// <remarks>
 /// Both ends run from the beginning, as they do in a factory, and nothing comes of it until the cable is
-/// plugged in. Everything that goes over it is seen here: a frame when it is sent, and not when it arrives.
+/// plugged in. What goes over it is seen in its <see cref="Wire"/>s: a frame when it is sent, and not when it
+/// arrives.
 /// </remarks>
 internal sealed class Cable(Link link, TimeProvider clock, FrameTap tap) : IDisposable
 {
@@ -28,12 +28,17 @@ internal sealed class Cable(Link link, TimeProvider clock, FrameTap tap) : IDisp
     /// <summary>Gets one end of it.</summary>
     public ISecsTransport End(EndpointRole side, bool isActive) => new CableEnd(this, side, isActive);
 
-    /// <summary>Lets the two ends meet.</summary>
+    /// <summary>Gets what is to go wrong on it.</summary>
+    public Faults Faults { get; } = new();
+
+    /// <summary>Lets the two ends meet, or meet again.</summary>
     public void Plug()
     {
         lock (_gate)
         {
             _isPlugged = true;
+            _line?.ToHost.Release();
+            _line?.ToMachine.Release();
         }
 
         _changed.Pulse();
@@ -64,8 +69,43 @@ internal sealed class Cable(Link link, TimeProvider clock, FrameTap tap) : IDisp
             outward.Send(ControlFrame(MessageType.SeparateRequest));
         }
 
+        // A cable that was pulled is put back for this: whoever hangs up is heard.
+        outward.Release();
         outward.Complete();
         inward.Cut();
+    }
+
+    /// <summary>Has something happen to the cable, and keeps the two apart until it is plugged in again.</summary>
+    /// <param name="isNoticed">
+    /// Whether both ends know at once. If they do not, what they send is on its way until the cable is back, and
+    /// each of them believes in the connection for as long as its timers do.
+    /// </param>
+    public void Pull(bool isNoticed)
+    {
+        Line? line;
+
+        lock (_gate)
+        {
+            _isPlugged = false;
+            line = _line;
+
+            if (isNoticed)
+            {
+                _line = null;
+            }
+        }
+
+        tap.Note(null, FaultKind.Cut, null);
+
+        if (isNoticed)
+        {
+            line?.Cut();
+        }
+        else
+        {
+            line?.ToHost.Hold();
+            line?.ToMachine.Hold();
+        }
     }
 
     /// <inheritdoc/>
@@ -73,8 +113,7 @@ internal sealed class Cable(Link link, TimeProvider clock, FrameTap tap) : IDisp
     {
         lock (_gate)
         {
-            _line?.ToHost.Cut();
-            _line?.ToMachine.Cut();
+            _line?.Cut();
             _line = null;
         }
     }
@@ -117,19 +156,32 @@ internal sealed class Cable(Link link, TimeProvider clock, FrameTap tap) : IDisp
                 return null;
             }
 
+            // Both ends have left the last one, or they would not be here.
+            _line?.Cut();
             tap.BeginConnection();
-            _line = new Line(new Wire(EndpointRole.Host, link.Delay, clock, tap), new Wire(EndpointRole.Equipment, link.Delay, clock, tap));
+            var (atHost, atMachine) = (new Pipe(new PipeOptions(useSynchronizationContext: false)), new Pipe(new PipeOptions(useSynchronizationContext: false)));
+
+            _line = new Line(
+                new Wire(EndpointRole.Host, link.Delay, clock, tap, Faults, atMachine.Writer),
+                new Wire(EndpointRole.Equipment, link.Delay, clock, tap, Faults, atHost.Writer));
             _listener = null;
 
-            var host = new Connection(_line.ToHost, _line.ToMachine);
-            var machine = new Connection(_line.ToMachine, _line.ToHost);
+            var host = new Connection(atHost.Reader, _line.ToMachine);
+            var machine = new Connection(atMachine.Reader, _line.ToHost);
             listener.SetResult(side == EndpointRole.Host ? machine : host);
             return side == EndpointRole.Host ? host : machine;
         }
     }
 
     /// <summary>The two directions of one connection.</summary>
-    private sealed record Line(Wire ToMachine, Wire ToHost);
+    private sealed record Line(Wire ToMachine, Wire ToHost)
+    {
+        public void Cut()
+        {
+            ToMachine.Cut();
+            ToHost.Cut();
+        }
+    }
 
     private sealed class CableEnd(Cable cable, EndpointRole side, bool isActive) : ISecsTransport
     {
@@ -143,9 +195,9 @@ internal sealed class Cable(Link link, TimeProvider clock, FrameTap tap) : IDisp
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private sealed class Connection(Wire input, Wire output) : ISecsTransportConnection
+    private sealed class Connection(PipeReader input, Wire output) : ISecsTransportConnection
     {
-        public IDuplexPipe Pipe { get; } = new DuplexPipe(input.Reader, new TappedWriter(output));
+        public IDuplexPipe Pipe { get; } = new DuplexPipe(input, output.Writer());
 
         public string RemoteDescription => "cable";
 
@@ -153,122 +205,7 @@ internal sealed class Cable(Link link, TimeProvider clock, FrameTap tap) : IDisp
         public async ValueTask DisposeAsync()
         {
             output.Complete();
-            await input.Reader.CompleteAsync().ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>One direction, in which a frame takes as long as the link says.</summary>
-    private sealed class Wire
-    {
-        private readonly Pipe _pipe = new(new PipeOptions(useSynchronizationContext: false));
-        private readonly Channel<(byte[] Frame, Task Travel)> _onTheWay = Channel.CreateUnbounded<(byte[] Frame, Task Travel)>(new() { SingleReader = true });
-        private readonly CancellationTokenSource _cut = new();
-        private readonly Lock _gate = new();
-        private readonly EndpointRole _from;
-        private readonly TimeSpan _delay;
-        private readonly TimeProvider _clock;
-        private readonly FrameTap _tap;
-        private readonly int _connection;
-        private bool _isComplete;
-
-        public Wire(EndpointRole from, TimeSpan delay, TimeProvider clock, FrameTap tap)
-        {
-            (_from, _delay, _clock, _tap, _connection) = (from, delay, clock, tap, tap.Connection);
-
-            using (ExecutionContext.SuppressFlow())
-            {
-                _ = Task.Run(DeliverAsync);
-            }
-        }
-
-        public PipeReader Reader => _pipe.Reader;
-
-        /// <summary>Sends a frame, if there is still somebody at the other end.</summary>
-        public bool Send(byte[] frame)
-        {
-            // Both under one lock, so that the trace has them in the order in which they arrive.
-            lock (_gate)
-            {
-                if (_isComplete)
-                {
-                    return false;
-                }
-
-                // Its time begins here, before anybody can see it in the trace and move the clock.
-                var travel = _delay > TimeSpan.Zero ? Task.Delay(_delay, _clock, _cut.Token) : Task.CompletedTask;
-                _tap.Add(_from, _connection, frame);
-                return _onTheWay.Writer.TryWrite((frame, travel));
-            }
-        }
-
-        /// <summary>Takes no more. What is on its way still arrives.</summary>
-        public void Complete()
-        {
-            lock (_gate)
-            {
-                _isComplete = true;
-                _onTheWay.Writer.TryComplete();
-            }
-        }
-
-        /// <summary>Takes no more, and what is on its way is lost.</summary>
-        public void Cut()
-        {
-            Complete();
-            _ = _cut.CancelAsync();
-        }
-
-        private async Task DeliverAsync()
-        {
-            try
-            {
-                await foreach (var (frame, travel) in _onTheWay.Reader.ReadAllAsync(_cut.Token).ConfigureAwait(false))
-                {
-                    await travel.ConfigureAwait(false);
-                    await _pipe.Writer.WriteAsync(frame, _cut.Token).ConfigureAwait(false);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // It was cut.
-            }
-
-            await _pipe.Writer.CompleteAsync().ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>What the library writes into. It writes a frame and flushes it, one at a time.</summary>
-    /// <remarks>
-    /// It does so on the flow of whoever sends, so a flush is one frame, and the node that runs there is the
-    /// one that sent it.
-    /// </remarks>
-    private sealed class TappedWriter(Wire wire) : PipeWriter
-    {
-        private readonly ArrayBufferWriter<byte> _pending = new();
-
-        public override void Advance(int bytes) => _pending.Advance(bytes);
-
-        public override Memory<byte> GetMemory(int sizeHint = 0) => _pending.GetMemory(sizeHint);
-
-        public override Span<byte> GetSpan(int sizeHint = 0) => _pending.GetSpan(sizeHint);
-
-        public override void CancelPendingFlush()
-        {
-            // There is never one: a flush hands over and is done.
-        }
-
-        public override void Complete(Exception? exception = null) => wire.Complete();
-
-        public override ValueTask<FlushResult> FlushAsync(CancellationToken cancellationToken = default)
-        {
-            if (_pending.WrittenCount == 0)
-            {
-                return new(new FlushResult(isCanceled: false, isCompleted: false));
-            }
-
-            var frame = _pending.WrittenSpan.ToArray();
-            _pending.ResetWrittenCount();
-            return new(new FlushResult(isCanceled: false, isCompleted: !wire.Send(frame)));
+            await input.CompleteAsync().ConfigureAwait(false);
         }
     }
 }

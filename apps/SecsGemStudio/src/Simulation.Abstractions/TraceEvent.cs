@@ -173,6 +173,38 @@ public sealed record MachineChanged(TraceStamp Stamp, Id<Endpoint> Machine, Mach
 /// <summary>An alarm of a machine was set or cleared, whether or not the host hears of it.</summary>
 public sealed record AlarmChanged(TraceStamp Stamp, Id<Endpoint> Machine, ulong Alarm, bool IsSet) : TraceEvent(Stamp);
 
+/// <summary>What was made to go wrong on a link.</summary>
+public enum FaultKind
+{
+    /// <summary>A message was not sent.</summary>
+    Lost,
+
+    /// <summary>A message was held back, and is sent later.</summary>
+    Late,
+
+    /// <summary>The content of a message was spoiled.</summary>
+    Corrupt,
+
+    /// <summary>Only half of a message was sent.</summary>
+    Stalled,
+
+    /// <summary>The cable was cut.</summary>
+    Cut,
+}
+
+/// <summary>Something went wrong on a link because the scenario wants that.</summary>
+/// <param name="Stamp">Where it stands. The node is the one that sent the message, and not the one that spoiled it.</param>
+/// <param name="Link">The link.</param>
+/// <param name="From">Who sent the message, or nobody for a cable that was cut.</param>
+/// <param name="Fault">What went wrong.</param>
+/// <param name="Stream">The stream of the message.</param>
+/// <param name="Function">The function of the message.</param>
+public sealed record FaultHappened(TraceStamp Stamp, Id<Link> Link, EndpointRole? From, FaultKind Fault, byte Stream = 0, byte Function = 0) : TraceEvent(Stamp)
+{
+    /// <summary>Gets what people call the message, or nothing.</summary>
+    public string Name => From is null ? string.Empty : $"S{Stream}F{Function}";
+}
+
 /// <summary>The run is over. Nothing comes after it.</summary>
 public sealed record RunEnded(TraceStamp Stamp, RunResult Result) : TraceEvent(Stamp);
 

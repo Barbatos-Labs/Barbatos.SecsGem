@@ -10,8 +10,7 @@ namespace Barbatos.SecsGemStudio.Domain.Graph;
 
 /// <summary>The kinds of node that Studio comes with.</summary>
 /// <remarks>
-/// A key and the names of its ports and fields are in the files of whoever has used it, so they stay. What
-/// makes a link fail on purpose comes with the customers' profiles.
+/// A key and the names of its ports and fields are in the files of whoever has used it, so they stay.
 /// </remarks>
 public static class StandardNodes
 {
@@ -28,9 +27,10 @@ public static class StandardNodes
     private static readonly PortDefinition Machine = new(NodeType.MachinePort, PortKind.Endpoint, Input);
     private static readonly ParameterDefinition Enabled = new("enabled", ParameterKind.Flag) { Default = true };
     private static readonly ParameterDefinition From = new("from", ParameterKind.Choice) { Choices = ["host", "equipment"], Default = "host" };
+    private static readonly ParameterDefinition Culprit = From with { Default = "equipment" };
 
     /// <summary>Gets them.</summary>
-    public static NodeCatalog Catalog { get; } = new([.. Steering(), .. Checking(), .. Data(), .. Links(), .. Hosts(), .. Machines(), .. Messages()]);
+    public static NodeCatalog Catalog { get; } = new([.. Steering(), .. Checking(), .. Data(), .. Links(), .. Hosts(), .. Machines(), .. Messages(), .. Faults()]);
 
     private static IEnumerable<NodeType> Steering() =>
     [
@@ -276,6 +276,39 @@ public static class StandardNodes
         Do("equipment.set-alarm", "S5F1", "Sets an alarm.", [new("alarm", ParameterKind.Alarm, IsRequired: true)]),
         Do("equipment.clear-alarm", "S5F1", "Clears an alarm.", [new("alarm", ParameterKind.Alarm, IsRequired: true)]),
     ];
+
+    /// <summary>What makes a link fail on purpose. Each is done at once, and strikes when such a message is sent.</summary>
+    private static IEnumerable<NodeType> Faults() =>
+    [
+        Fault("fault.no-reply", "T3", "Keeps an answer back, so that whoever asked waits for T3. Without a message it is the next answer."),
+        Fault(
+            "fault.late-reply",
+            "T3",
+            "Sends an answer later than it was given. Without a message it is the next answer.",
+            new ParameterDefinition("seconds", ParameterKind.Seconds, IsRequired: true)),
+        Fault("fault.corrupt", "S9F7", "Spoils the content of a message, so that nobody can read it. Without one it is the next message."),
+        Fault("fault.stall", "T8", "Stops halfway through a message. Nothing gets through behind it, until T8 ends the connection. Without one it is the next message."),
+        new()
+        {
+            Key = "fault.cut-cable",
+            Summary = "Cuts the cable, and what is on its way is lost. When nobody notices, it is found out only by Linktest or T3. Connect puts it back.",
+            Messages = "Linktest",
+            NeedsEndpoint = true,
+            Ports = [In, Machine, Next],
+            Parameters = [new("noticed", ParameterKind.Flag) { Default = true }],
+        },
+    ];
+
+    private static NodeType Fault(string key, string messages, string summary, params ValueList<ParameterDefinition> more) => new()
+    {
+        Key = key,
+        Summary = summary,
+        Messages = messages,
+        NeedsEndpoint = true,
+        Side = NodeSide.Either,
+        Ports = [In, Machine, Next],
+        Parameters = [Culprit, new("message", ParameterKind.StreamFunction), .. more, new("times", ParameterKind.Count) { Least = 1, Default = 1 }],
+    };
 
     private static IEnumerable<NodeType> Messages() =>
     [

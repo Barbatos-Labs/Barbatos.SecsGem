@@ -63,6 +63,12 @@ internal sealed partial class SecsGemNodes
         {
             port = "refused";
         }
+        catch (SecsDecodeException exception)
+        {
+            // It is no yes, and nobody can say what it is.
+            NoteUnreadable(context, exception);
+            return "refused";
+        }
         catch (SecsException exception) when (!session.HostSide.Connection.IsSelected)
         {
             throw Down(context, session, exception);

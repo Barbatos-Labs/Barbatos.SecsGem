@@ -156,6 +156,24 @@ public sealed class CustomerEditTests
     }
 
     [Fact(Timeout = 15_000)]
+    public async Task AMachineThatBecomesAHostTeachesNoNumbers()
+    {
+        using var studio = await Studio.OpenAsync(TestContext.Current.CancellationToken, ForTwo);
+        var machine = SeenMachine(studio);
+
+        Applied(Apply(studio, new ChangeEndpoint(machine with
+        {
+            Role = EndpointRole.Host,
+            Definition = machine.Definition with { Model = "MES", Events = machine.Definition.Events.Map(@event => @event with { Id = @event.Id + 1 }) },
+        })));
+
+        Assert.Equal(EquipmentDefinition.Empty, SeenMachine(studio).Definition);
+        Assert.Equal(EquipmentDefinition.Empty, studio.State.Project.FindEndpoint(Etcher)!.Definition);
+        Assert.Equal(30021, Seen(studio, Started)["event"]);
+        Assert.Null(Own(studio).For(Etcher).Model);
+    }
+
+    [Fact(Timeout = 15_000)]
     public async Task TwoThingsDoNotGetOneNumber()
     {
         using var studio = await Studio.OpenAsync(TestContext.Current.CancellationToken, ForTwo);
