@@ -23,6 +23,7 @@
               TextElement.Foreground="{StaticResource Look.Text}" Button.Click="OnChosen">
         <StackPanel>
           <Button Style="{StaticResource Line}" Command="{Binding Guide.ReturnCommand}" Content="{i18n:StringLocalizer Text='guide.return'}" aq:Directives.Show="{Binding Guide.CanReturn}" />
+          <Button Style="{StaticResource Line}" Command="{Binding ShowManualCommand}" Content="{i18n:StringLocalizer Text='help.manual'}" />
           <TextBlock Margin="10,6,0,2" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='help.samples'}" />
           <ItemsControl Focusable="False" ItemsSource="{Binding Shell.Samples}">
             <ItemsControl.ItemTemplate>

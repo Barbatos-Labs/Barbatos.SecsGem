@@ -118,6 +118,8 @@
   "help": {
     "button": "?",
     "title": "Help",
+    "manual": "Manual (F1)",
+    "no-browser": "No program on this computer shows a page of the manual. The pages are in the folder docs, beside SecsGemStudio.exe.",
     "samples": "Samples with a guide",
     "logs": "Open the folder of the log",
     "version": "Version {version}"

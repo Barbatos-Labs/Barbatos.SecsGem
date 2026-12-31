@@ -118,6 +118,8 @@
   "help": {
     "button": "?",
     "title": "Trợ giúp",
+    "manual": "Tài liệu hướng dẫn (F1)",
+    "no-browser": "Máy tính này không có chương trình nào mở được trang tài liệu. Các trang nằm trong thư mục docs, cạnh SecsGemStudio.exe.",
     "samples": "Kịch bản mẫu có hướng dẫn",
     "logs": "Mở thư mục nhật ký",
     "version": "Phiên bản {version}"

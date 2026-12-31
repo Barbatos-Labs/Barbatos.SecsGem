@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Makes the pages of the manual out of docs/ when Studio is built. Nothing of it is in Studio but what it has made. -->
+  <PropertyGroup>
+    <TargetFramework>$(StudioTargetFramework)</TargetFramework>
+    <RootNamespace>Barbatos.SecsGemStudio.Manual</RootNamespace>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Markdig" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="manual.css" LogicalName="manual.css" />
+  </ItemGroup>
+
+</Project>

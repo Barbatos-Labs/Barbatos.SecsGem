@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Reflection;
 using Barbatos.SecsGemStudio.Presentation;
@@ -17,6 +18,23 @@ internal sealed class StudioHelp : IStudioHelp
 
     /// <inheritdoc/>
     public string Version { get; } = typeof(StudioHelp).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? string.Empty;
+
+    /// <summary>Gets where a page of the manual is.</summary>
+    public static string PageOf(string culture, string page) => Path.Combine(AppContext.BaseDirectory, "docs", culture, $"{page.Replace('/', Path.DirectorySeparatorChar)}.html");
+
+    /// <inheritdoc/>
+    public bool ShowManual(string culture, string page)
+    {
+        try
+        {
+            using var _ = Process.Start(new ProcessStartInfo(PageOf(culture, page)) { UseShellExecute = true });
+            return true;
+        }
+        catch (Win32Exception)
+        {
+            return false;
+        }
+    }
 
     /// <inheritdoc/>
     public void ShowLogs()

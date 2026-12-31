@@ -72,6 +72,7 @@ public static class PresentationServiceCollectionExtensions
         services.TryAddSingleton<MessagesViewModel>();
         services.TryAddSingleton<GuideViewModel>();
         services.TryAddSingleton<HelpViewModel>();
+        services.TryAddSingleton<ManualReader>();
         services.TryAddSingleton<ShellViewModel>();
         services.TryAddSingleton<AgentsViewModel>();
         services.TryAddSingleton(TimeProvider.System);

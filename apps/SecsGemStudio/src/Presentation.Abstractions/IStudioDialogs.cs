@@ -62,6 +62,12 @@ public interface IStudioHelp
 
     /// <summary>Opens the folder in which Studio writes what went wrong.</summary>
     void ShowLogs();
+
+    /// <summary>Opens a page of the manual. It is beside the program, so that it is there without a network.</summary>
+    /// <param name="culture">The language of the reader, such as "vi-VN".</param>
+    /// <param name="page">Which one, without its extension: "index", or "codes/SGS2003" for what a code means.</param>
+    /// <returns>Whether there is a program on this computer that shows it.</returns>
+    bool ShowManual(string culture, string page);
 }
 
 /// <summary>What Studio remembers from one time to the next.</summary>

@@ -258,7 +258,18 @@ internal sealed class TestHelp : IStudioHelp
 
     public string Version => "1.2.3";
 
+    public List<(string Culture, string Page)> Pages { get; } = [];
+
     public void ShowLogs() => Logs++;
+
+    /// <summary>Gets or sets a value indicating whether this computer has a program that shows a page.</summary>
+    public bool HasBrowser { get; set; } = true;
+
+    public bool ShowManual(string culture, string page)
+    {
+        Pages.Add((culture, page));
+        return HasBrowser;
+    }
 }
 
 internal sealed class TestSettings : IStudioSettings

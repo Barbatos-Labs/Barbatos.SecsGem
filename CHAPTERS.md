@@ -220,6 +220,7 @@ was reworded.
 - 195. A link that closes under a handler is no error of the handler
 - 196. SecsGemStudio teaches itself, with three samples and a guide for each
 - 197. SecsGemStudio has an installer, and a .zip for where nothing may be installed
+- 198. SecsGemStudio has a manual in English and Vietnamese, and F1 opens it
 
 ## 0. The repository and its build
 
@@ -6984,7 +6985,7 @@ nothing. A sample that nobody has changed no longer asks to be saved.
 
 ## 197. SecsGemStudio has an installer, and a .zip for where nothing may be installed
 
-feat - its hash is added by the next chapter
+feat - `538c806`
 
 To try Studio somebody needed the .NET SDK and this repository. Now one script makes an installer in English and
 Vietnamese and a .zip with the same program. .NET is in both. The installer needs no administrator, Studio speaks the
@@ -7004,3 +7005,27 @@ so Windows warns of them, and nothing is published: a release of this repository
 
 Changes under `src/` build and test Studio as well from now on. Nine rules were broken in a copy, and a test noticed
 each.
+
+## 198. SecsGemStudio has a manual in English and Vietnamese, and F1 opens it
+
+feat - its hash is added by the next chapter
+
+Whoever got Studio had the guides of its samples and nobody to ask after them. There is a manual now, thirteen pages
+in each language: installing, the first ten minutes, the window and its keys, a scenario drawn from nothing, what a
+machine has, a link that fails, customers, real machines, a build server, an AI agent, every code and the words of
+SECS/GEM. A code in the list of issues opens what it means and what to do about it.
+
+The texts are Markdown in docs/, and the build of Studio makes pages of them that lie beside the program. They have no
+script and need no network, because a computer in a factory often has none. Where nothing can show a page, Studio says
+where the pages are.
+
+A manual that is wrong is worse than none, so tests hold it against Studio. One does what the page about drawing says,
+until the scenario passes and until it fails as the page says. The others compare the messages, the keys, the codes, the
+options of the bridge and every bold word with what there is, and one language with the other. That found two samples
+under names that they do not have, in the README too. Reading it beside the code found a switch that is only there when
+it is needed, which the page did not say.
+
+The self-check draws the pictures of the manual as well, on a screen as large as one in an office. They come from the
+next run on Windows.
+
+Fourteen rules were broken in a copy, and a test noticed each.

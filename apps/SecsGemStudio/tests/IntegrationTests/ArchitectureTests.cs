@@ -54,13 +54,16 @@ public sealed class ArchitectureTests
         // These three are the only ones that know WPF, and the first is the only one that knows the canvas.
         ["Presentation.Graph"] = (["Presentation"], ["Barbatos.i18n.Wpf", "Barbatos.Wpf.Aquarius", "Nodify"]),
         ["Presentation.TopDown"] = (["Presentation"], ["Barbatos.i18n.Wpf", "Barbatos.Wpf.Aquarius"]),
+
+        // Makes the pages of the manual while Studio is built. No other one knows it, and it knows none.
+        ["Manual"] = ([], ["Markdig"]),
         ["App"] = (
-            ["Application", "Mcp", "Mcp.Bridge", "Persistence", "Presentation.Graph", "Presentation.TopDown", "SecsGem", "Simulation"],
+            ["Application", "Manual", "Mcp", "Mcp.Bridge", "Persistence", "Presentation.Graph", "Presentation.TopDown", "SecsGem", "Simulation"],
             ["Barbatos.Wpf.Core"]),
     };
 
     private static readonly string Repository = FindRepository();
-    private static readonly string Studio = Path.Combine(Repository, "apps", "SecsGemStudio");
+    internal static readonly string Studio = Path.Combine(Repository, "apps", "SecsGemStudio");
 
     [Fact]
     public void AProjectRefersToWhatItsRowSaysAndToNothingElse()

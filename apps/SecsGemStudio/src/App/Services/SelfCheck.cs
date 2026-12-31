@@ -22,11 +22,17 @@ using Barbatos.SecsGemStudio.Presentation.Running;
 namespace Barbatos.SecsGemStudio.App.Services;
 
 /// <summary>Opens the samples, runs them and keeps pictures of the window, so that a computer without anybody at it can tell whether Studio works.</summary>
-/// <remarks><c>SecsGemStudio --self-check folder [--language vi-VN]</c> ends with 0 if every scenario passed and nothing went wrong.</remarks>
+/// <remarks>
+/// <c>SecsGemStudio --self-check folder [--language vi-VN]</c> ends with 0 if every scenario passed and nothing went wrong.
+/// The pictures that the manual has are in <c>manual</c> below that folder, under the names that it has for them.
+/// </remarks>
 internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceViewModel trace, FloorViewModel floor, ScenarioGraphViewModel graph, ProjectTreeViewModel tree, MessagesViewModel messages, CustomersViewModel customers, InspectorViewModel inspector, GuideViewModel guide, ISelection selection, IStudioTexts texts, FileLoggerProvider log)
 {
     /// <summary>What Studio ends with when its log has an error.</summary>
     public const int SomethingWentWrong = 3;
+
+    /// <summary>Where the pictures of the manual go.</summary>
+    private const string Manual = "manual";
 
     private const double Scale = 1.5;
 
@@ -39,7 +45,7 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
 
     public async Task<int> RunAsync(MainWindow window, string folder)
     {
-        Directory.CreateDirectory(folder);
+        Directory.CreateDirectory(Path.Combine(folder, Manual));
 
         try
         {
@@ -64,6 +70,9 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
             trace.Selected = trace.Rows.FirstOrDefault(row => row.Name == "S2F41");
             await SettleAsync();
             Picture(window, folder, "4-run");
+            window.ShowProject();
+            await SettleAsync();
+            Picture(window, folder, $"{Manual}/window");
 
             // The messages go on for a while on the floor, and the lamps are what they are when all have arrived.
             await UntilAsync(() => !floor.IsMoving, TimeSpan.FromSeconds(30));
@@ -72,11 +81,13 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
             await UntilAsync(() => floor.Packets.Count > 0, TimeSpan.FromSeconds(5));
             await Task.Delay(PacketPlayer.Trip / 2);
             Picture(window, folder, "4-replay");
+            Picture(window, folder, $"{Manual}/run");
 
             window.ShowMachine();
             tree.SelectCommand.Execute(tree.Links[0]);
             await SettleAsync();
             Picture(window, folder, "5-machine");
+            Picture(window, folder, $"{Manual}/machine", window.MiddlePart);
 
             window.ShowMessages();
             messages.Selected = messages.Rows.First(row => row.Key == "S2F41");
@@ -90,6 +101,7 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
             tree.SelectCommand.Execute(tree.Links[0]);
             await SettleAsync();
             Picture(window, folder, "7-customer");
+            Picture(window, folder, $"{Manual}/customers", window.MiddlePart);
 
             window.ShowScenario();
             customers.Shown = customers.Choices[1];
@@ -126,6 +138,14 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
                     run.StartCommand.Execute(null);
                     await UntilAsync(() => !run.IsRunning, TimeSpan.FromSeconds(30));
                     hasPassed &= run.HasPassed == true;
+
+                    if (sample.Key == "trouble" && scenario == tree.Scenarios[0])
+                    {
+                        // The floor shows it at its own pace, so it comes there after the run is over.
+                        await UntilAsync(() => floor.Strikes.Count > 0, TimeSpan.FromSeconds(10));
+                        await SettleAsync();
+                        Picture(window, folder, $"{Manual}/faults", window.FloorPart);
+                    }
                 }
 
                 tree.SelectCommand.Execute(tree.Scenarios[0]);
@@ -142,6 +162,16 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
                 await SettleAsync();
                 Picture(ask, folder, name);
                 ask.Close();
+            }
+
+            // F1 has to have something to open, in whichever language Studio is.
+            foreach (var culture in shell.Languages.Select(language => language.Culture.Name))
+            {
+                if (!File.Exists(StudioHelp.PageOf(culture, "index")))
+                {
+                    await File.WriteAllTextAsync(Path.Combine(folder, "error.txt"), $"There is no manual in {culture}.");
+                    return SomethingWentWrong;
+                }
             }
 
             // A window that is only half there has said so in the log, and nowhere else.
@@ -201,7 +231,8 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
         }
     }
 
-    private static void Picture(Window window, string folder, string name)
+    /// <summary>Keeps a picture of a window, or of a part of it.</summary>
+    private static void Picture(Window window, string folder, string name, FrameworkElement? part = null)
     {
         var content = (FrameworkElement)window.Content;
 
@@ -220,8 +251,16 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
         }
 
         var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(picture));
+        encoder.Frames.Add(BitmapFrame.Create(part is null ? picture : new CroppedBitmap(picture, PlaceOf(part, window))));
         using var file = File.Create(Path.Combine(folder, $"{name}.png"));
         encoder.Save(file);
+    }
+
+    /// <summary>Gets where a part is in the picture of its window. Half a dot at the edge is left out.</summary>
+    private static Int32Rect PlaceOf(FrameworkElement part, Window window)
+    {
+        var at = part.TransformToAncestor(window).TransformBounds(new Rect(part.RenderSize));
+        var (left, top) = ((int)Math.Ceiling(at.Left * Scale), (int)Math.Ceiling(at.Top * Scale));
+        return new Int32Rect(left, top, (int)(at.Right * Scale) - left, (int)(at.Bottom * Scale) - top);
     }
 }

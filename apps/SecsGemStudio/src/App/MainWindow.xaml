@@ -119,7 +119,7 @@
             <RowDefinition Height="4" />
             <RowDefinition Height="6*" MinHeight="120" />
           </Grid.RowDefinitions>
-          <floor:TopDownView />
+          <floor:TopDownView x:Name="Factory" />
           <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Rows" Style="{StaticResource Splitter}" />
           <TabControl x:Name="Middle" Grid.Row="2" Style="{StaticResource Tabs}">
             <TabItem Header="{i18n:StringLocalizer Text='shell.tab-scenario'}">

@@ -19,19 +19,29 @@ public partial class MainWindow : Window
     private readonly ShellViewModel _shell;
     private readonly RunViewModel _run;
     private readonly ScenarioGraphViewModel _graph;
+    private readonly HelpViewModel _help;
     private bool _mayClose;
 
     /// <summary>Makes it.</summary>
-    public MainWindow(ShellViewModel shell, RunViewModel run, ScenarioGraphViewModel graph, GuideViewModel guide)
+    public MainWindow(ShellViewModel shell, RunViewModel run, ScenarioGraphViewModel graph, GuideViewModel guide, HelpViewModel help)
     {
         ArgumentNullException.ThrowIfNull(guide);
-        (_shell, _run, _graph) = (shell, run, graph);
+        (_shell, _run, _graph, _help) = (shell, run, graph, help);
         InitializeComponent();
         guide.PageWanted += OnPageWanted;
 
         // On a small screen all of it is to be seen. "Maximized" from the start would lose the size to go back to.
         (Width, Height) = (Math.Min(Width, SystemParameters.WorkArea.Width), Math.Min(Height, SystemParameters.WorkArea.Height));
     }
+
+    /// <summary>Gets the floor, for a picture of it alone.</summary>
+    internal FrameworkElement FloorPart => Factory;
+
+    /// <summary>Gets what is below the floor, for a picture of it alone.</summary>
+    internal FrameworkElement MiddlePart => Middle;
+
+    /// <summary>Shows what is in the project.</summary>
+    internal void ShowProject() => Side.SelectedIndex = 0;
 
     /// <summary>Shows what the machine has.</summary>
     internal void ShowMachine() => Middle.SelectedItem = MachineTab;
@@ -74,6 +84,7 @@ public partial class MainWindow : Window
     {
         var command = (Keyboard.Modifiers, e.Key == Key.System ? e.SystemKey : e.Key) switch
         {
+            (ModifierKeys.None, Key.F1) => _help.ShowManualCommand,
             (ModifierKeys.None, Key.F5) => _run.StartCommand,
             (ModifierKeys.Shift, Key.F5) => _run.StopCommand,
             (ModifierKeys.None, Key.F6) => _run.PauseCommand,
@@ -106,7 +117,7 @@ public partial class MainWindow : Window
         switch (e.Page)
         {
             case GuidePage.Project:
-                Side.SelectedIndex = 0;
+                ShowProject();
                 break;
 
             case GuidePage.Steps:

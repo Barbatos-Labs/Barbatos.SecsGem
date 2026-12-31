@@ -29,7 +29,7 @@
     "tab-trace": "Trace",
     "tab-agents": "AI agent",
     "tab-issues": "Issues",
-    "welcome": "Draw a scenario, run it, and read what went over the wire.",
+    "welcome": "Draw a scenario, run it, and read what went over the wire. F1 opens the manual.",
     "welcome-new": "Begin a new project",
     "welcome-new-help": "With a host and an empty scenario.",
     "welcome-learn": "Learn it with a sample",

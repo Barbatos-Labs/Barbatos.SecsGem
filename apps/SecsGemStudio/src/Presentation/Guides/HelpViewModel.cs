@@ -8,16 +8,17 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Barbatos.SecsGemStudio.Presentation.Guides;
 
-/// <summary>What is behind the question mark: the samples, the guide that was put away, and what somebody needs to report a fault.</summary>
+/// <summary>What is behind the question mark: the manual, the samples, the guide that was put away, and what somebody needs to report a fault.</summary>
 public sealed partial class HelpViewModel : ObservableObject, IDisposable
 {
     private readonly IStudioHelp _help;
     private readonly IStudioTexts _texts;
+    private readonly ManualReader _manual;
 
     /// <summary>Makes it.</summary>
-    public HelpViewModel(ShellViewModel shell, GuideViewModel guide, IStudioHelp help, IStudioTexts texts)
+    public HelpViewModel(ShellViewModel shell, GuideViewModel guide, IStudioHelp help, ManualReader manual, IStudioTexts texts)
     {
-        (Shell, Guide, _help, _texts) = (shell, guide, help, texts);
+        (Shell, Guide, _help, _manual, _texts) = (shell, guide, help, manual, texts);
         _texts.Changed += OnLanguageChanged;
     }
 
@@ -32,6 +33,9 @@ public sealed partial class HelpViewModel : ObservableObject, IDisposable
 
     /// <inheritdoc/>
     public void Dispose() => _texts.Changed -= OnLanguageChanged;
+
+    [RelayCommand]
+    private void ShowManual() => _manual.Show("index");
 
     [RelayCommand]
     private void ShowLogs() => _help.ShowLogs();

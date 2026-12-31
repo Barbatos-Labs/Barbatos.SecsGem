@@ -210,7 +210,8 @@ public sealed partial class TextTests
         }
     }
 
-    private static string Folder()
+    /// <summary>Gets the folder of the application.</summary>
+    internal static string Folder()
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
 

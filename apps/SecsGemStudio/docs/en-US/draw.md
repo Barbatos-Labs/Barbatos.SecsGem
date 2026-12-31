@@ -1,0 +1,82 @@
+# Draw your own scenario
+
+This page goes from an empty project to a lot that a HOST starts and a machine finishes. It takes five
+minutes, and everything in it is on the window as it is written here.
+
+## A project with a machine
+
+1. Choose **Begin a new project** on the first page. There is a HOST with the name MES, and a scenario with
+   one step, **Start**.
+2. On the page **Project** on the left, press the plus beside **Machines and hosts**. The new machine is on
+   the floor at once and has a link to the MES. It knows the commands START and STOP, and the events 101
+   ProcessStart and 102 ProcessEnd.
+
+## What the HOST does
+
+Choose the step **Start** in the drawing. Then, on the page **Steps** on the left, double-click these one
+after the other. Each goes behind the one that is selected, and is joined to it:
+
+1. **Connect**
+2. **Establish communications**
+3. **Enable events**. With none chosen, all of them are turned on.
+4. **Send remote command**. In **Details** on the right, choose START as the **Command (RCMD)**.
+5. **Wait for event**. Choose 102 ProcessEnd as the **Event (CEID)**.
+6. **Pass**
+
+## What the machine does
+
+Click on an empty place in the drawing, so that no step is selected. Then double-click:
+
+1. **On remote command**, with START as the **Command (RCMD)**. It begins a way of its own each time START
+   arrives.
+2. **Delay**, with 3 **Seconds**. The machine is working.
+3. **Trigger event**, with 102 ProcessEnd as the **Event (CEID)**
+
+Now press **Run**. The HOST sends START, the machine answers, works for three seconds and says that it is
+done, and the scenario has **Passed**.
+
+## What Studio says of it
+
+The page **Issues** has one line, [SGS2003](errors.md#sgs2003): nothing happens when the time is up. The HOST
+waits for ProcessEnd, and nobody has said what is to be done if it never comes. So say it:
+
+1. Draw a line from the port **Timeout** of **Wait for event** to an empty place, and let go. Studio asks what
+   comes next.
+2. Choose **Fail** and write a **Reason**, such as “ProcessEnd never came”.
+
+To see it happen, choose **Trigger event**, tick **Pass this step over** and run it again. After 60 simulated
+seconds the scenario fails, with your reason in the last line. A speed of 20× makes that three seconds.
+
+## Ports and lines
+
+A line goes from a port on the right of a step to one on the left of the next. The colour says what goes
+through it:
+
+| Colour | What goes through |
+| --- | --- |
+| white | The way: which step comes next |
+| purple | A machine |
+| orange | A message |
+| green | A value |
+
+A line does not hold where it makes no sense, and Studio says why before you let go. A step that has a machine
+of its own in **Details** needs no purple line. With many steps about one machine, one step **Machine** joined
+to all of them is less work: another machine is chosen in one place.
+
+## Values with a name
+
+A lot id is needed in several places. Give it a name: choose the scenario on the page **Project** and add a
+row under **Variables**, such as `lot` with the value LOT-001. In any field `$lot` stands for it from then on.
+**Set variable** keeps a value that comes while the scenario runs, such as one from a report.
+
+## Several things at once
+
+- **Fork** goes several ways at the same time, and **Join** goes on when all of them have arrived.
+- **On event**, **On alarm** and **On remote command** begin a way of their own whenever it happens.
+- **Run scenario** runs another scenario of the project. What several of them need is drawn once.
+
+## Any other message
+
+The page **Messages** has every message of the standards with an example in SML. **Add to the scenario** makes
+a step **Send message** of it, and its text can be changed there. **On message** and **Reply** are the other
+side of it.

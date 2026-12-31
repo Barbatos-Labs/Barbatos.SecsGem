@@ -25,7 +25,12 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="260" />
               </Grid.ColumnDefinitions>
-              <TextBlock x:Name="Code" FontFamily="Consolas" Foreground="{StaticResource Look.Wait}" Text="{Binding Code}" />
+              <!-- Beside the row, which goes where it is, this says what it means. -->
+              <Button HorizontalAlignment="Left" VerticalAlignment="Top" MinHeight="0" Padding="4,0" Margin="-4,0,0,0" Background="Transparent" BorderThickness="0" Style="{StaticResource Look.SmallButton}"
+                      ToolTip="{i18n:StringLocalizer Text='issues.explain'}"
+                      Command="{Binding DataContext.ExplainCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
+                <TextBlock x:Name="Code" FontFamily="Consolas" Foreground="{StaticResource Look.Wait}" Text="{Binding Code}" TextDecorations="Underline" />
+              </Button>
               <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" />
               <TextBlock Grid.Column="2" Margin="12,0,0,0" Foreground="{StaticResource Look.Dim}" Text="{Binding Where}" TextTrimming="CharacterEllipsis" />
             </Grid>

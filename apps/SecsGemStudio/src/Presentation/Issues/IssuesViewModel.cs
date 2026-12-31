@@ -9,6 +9,7 @@ using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Graph;
+using Barbatos.SecsGemStudio.Presentation.Guides;
 using Barbatos.SecsGemStudio.Presentation.Texts;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -34,12 +35,13 @@ public sealed partial class IssuesViewModel : ObservableObject, IDisposable
     private readonly IStudioTexts _texts;
     private readonly ISelection _selection;
     private readonly ScenarioGraphViewModel _graph;
+    private readonly ManualReader _manual;
     private ValueList<Issue> _found = [];
 
     /// <summary>Makes it.</summary>
-    public IssuesViewModel(ProjectDesk desk, IUiThread ui, IStudioTexts texts, ISelection selection, ScenarioGraphViewModel graph)
+    public IssuesViewModel(ProjectDesk desk, IUiThread ui, IStudioTexts texts, ISelection selection, ScenarioGraphViewModel graph, ManualReader manual)
     {
-        (_desk, _ui, _texts, _selection, _graph) = (desk, ui, texts, selection, graph);
+        (_desk, _ui, _texts, _selection, _graph, _manual) = (desk, ui, texts, selection, graph, manual);
         _desk.Changed += OnDeskChanged;
         _texts.Changed += OnLanguageChanged;
         Look();
@@ -135,6 +137,16 @@ public sealed partial class IssuesViewModel : ObservableObject, IDisposable
             (_, { Link: { } link }) => link.Value,
             _ => where.Member ?? string.Empty,
         };
+    }
+
+    /// <summary>Says what a code means and what to do about it. The row has room for one sentence.</summary>
+    [RelayCommand]
+    private void Explain(IssueRow? row)
+    {
+        if (row is not null)
+        {
+            _manual.Show($"codes/{row.Code}");
+        }
     }
 
     [RelayCommand]

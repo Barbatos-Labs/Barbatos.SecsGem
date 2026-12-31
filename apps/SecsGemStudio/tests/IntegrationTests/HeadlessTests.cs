@@ -5,6 +5,7 @@
 
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Customers;
@@ -160,6 +161,26 @@ public sealed class HeadlessTests : IDisposable
         var (code, output, error) = await RunAsync(TestContext.Current.CancellationToken, args);
         Assert.Equal((2, string.Empty), (code, output));
         Assert.Contains(why, error, StringComparison.Ordinal);
+    }
+
+    /// <summary>The manual has every option that there is, no other, and the same numbers.</summary>
+    [Theory(Timeout = 30_000)]
+    [InlineData("en-US")]
+    [InlineData("vi-VN")]
+    public async Task TheManualHasWhatItTakes(string culture)
+    {
+        var (code, output, _) = await RunAsync(TestContext.Current.CancellationToken, "--help");
+        var page = await File.ReadAllTextAsync(Path.Combine(ArchitectureTests.Studio, "docs", culture, "build-server.md"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, code);
+        var takes = Options(output, @"^  (--.*)$");
+        Assert.Equal(6, takes.Length);
+        Assert.Equal(takes, Options(page, @"^\| `(--.*)$"));
+
+        // An option, what it takes, and the numbers that are said about it.
+        static string[] Options(string text, string line) => [.. Regex.Matches(text.ReplaceLineEndings("\n"), line, RegexOptions.Multiline)
+            .Select(match => string.Join(' ', Regex.Matches(match.Groups[1].Value, @"^--[\w-]+(?: <\w+>)?|\d+(?:\.\d+)?").Select(part => part.Value)))
+            .Order(StringComparer.Ordinal)];
     }
 
     private Task SaveAsync(SimulationProject project)

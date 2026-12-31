@@ -5,15 +5,16 @@ messages on their links, and a graph that says what happens when. It runs the re
 built on the projects under [`src/`](../../src) and not on their packages, so nothing has to be released
 first.
 
-[`DESIGN.md`](DESIGN.md) is the design, in Vietnamese: the layers, the data, the scene, the graph, the agent
-and the plan in phases.
+Whoever uses it reads the manual, [in English](docs/en-US/index.md) or [in Vietnamese](docs/vi-VN/index.md),
+which F1 opens in Studio. This page is for whoever changes it. [`DESIGN.md`](DESIGN.md) is the design, in
+Vietnamese: the layers, the data, the scene, the graph, the agent and the plan in phases.
 
 Phase 6 is done: there is a window, in English and Vietnamese, where a scenario is drawn, run and read, the
-factory from above with its messages on their way, and a way in for an AI agent. A project can have customers, each
-with what is different for them, and a scenario works with a real machine over TCP when a person allows it. Phase 7
-has begun: there are three samples, each with a guide that goes along with it, and an installer. What is left is a
-manual and a skill for agents. The code under `spikes/` is what phase 0 tried before, and is thrown away when nothing needs
-it any more.
+factory from above with its messages on their way, and a way in for an AI agent. A project can have customers,
+each with what is different for them, and a scenario works with a real machine over TCP when a person allows
+it. Phase 7 has begun: there are three samples, each with a guide that goes along with it, an installer and a
+manual. What is left is a skill for agents. The code under `spikes/` is what phase 0 tried before, and is
+thrown away when nothing needs it any more.
 
 On Windows, with the .NET 10 SDK:
 
@@ -21,7 +22,7 @@ On Windows, with the .NET 10 SDK:
 dotnet run --project apps/SecsGemStudio/src/App -c Release
 ```
 
-"The first lot" on the first page and then F5 is the shortest way to see it work.
+"Your first lot" on the first page and then F5 is the shortest way to see it work.
 
 ```
 dotnet build apps/SecsGemStudio/SecsGemStudio.slnx
@@ -47,28 +48,42 @@ makes three files in `artifacts/setup`. The installer needs Windows to be made, 
 | `SHA256SUMS.txt` | How to tell that a copy is the one that was made |
 
 - **Nothing is needed beforehand.** .NET is in both. Windows 10 1809 or later, 64 bits.
-- **No administrator.** It is installed for whoever installs it, in `%LOCALAPPDATA%\Programs\SecsGemStudio`. For
-  everybody on a computer, and then an administrator is needed: `setup.exe /ALLUSERS`. Without a question, for many computers:
-  `/VERYSILENT /LANG=vi`.
-- **Windows warns of it**, because neither file is signed: "Windows protected your PC", and "Run anyway" is behind
-  "More info". To sign them needs a certificate, and that has to be bought.
-- **A newer one goes over the older one.** A Studio that is open is closed for it, and one with work that is not saved
-  asks first.
-- **What is removed is the program and its logs.** The projects stay where they are, and so do the settings, in
-  `%LOCALAPPDATA%\Barbatos Labs\SecsGemStudio`.
+- **No administrator.** It is installed for whoever installs it, in `%LOCALAPPDATA%\Programs\SecsGemStudio`.
+  For everybody on a computer, and then an administrator is needed: `setup.exe /ALLUSERS`. Without a question,
+  for many computers: `/VERYSILENT /LANG=vi`.
+- **Windows warns of it**, because neither file is signed: "Windows protected your PC", and "Run anyway" is
+  behind "More info". To sign them needs a certificate, and that has to be bought.
+- **A newer one goes over the older one.** A Studio that is open is closed for it, and one with work that is
+  not saved asks first.
+- **What is removed is the program and its logs.** The projects stay where they are, and so do the settings,
+  in `%LOCALAPPDATA%\Barbatos Labs\SecsGemStudio`.
 
-The version is in [`Directory.Build.props`](Directory.Build.props). [Its workflow](../../.github/workflows/secsgemstudio.yml)
-makes both on every push, installs, uses and removes them with [`check.ps1`](setup/check.ps1), and keeps them for two
-weeks as the artifact `setup`.
+The version is in [`Directory.Build.props`](Directory.Build.props). [Its
+workflow](../../.github/workflows/secsgemstudio.yml) makes both on every push, installs, uses and removes them
+with [`check.ps1`](setup/check.ps1), and keeps them for two weeks as the artifact `setup`.
 
-**Do not make a GitHub Release for Studio.** A release of this repository starts the workflow that pushes the NuGet
-packages, whatever its tag is.
+**Do not make a GitHub Release for Studio.** A release of this repository starts the workflow that pushes the
+NuGet packages, whatever its tag is.
 
-The installer is made with [Inno Setup](https://jrsoftware.org/isinfo.php). Its license allows any use, and its author asks
-companies that use it commercially to buy a license.
+The installer is made with [Inno Setup](https://jrsoftware.org/isinfo.php). Its license allows any use, and
+its author asks companies that use it commercially to buy a license.
 
-A package that Studio has not used before has to be in [`THIRD-PARTY-NOTICES.txt`](setup/THIRD-PARTY-NOTICES.txt), or
-`build.ps1` stops and says which one is missing.
+A package that Studio has not used before has to be in
+[`THIRD-PARTY-NOTICES.txt`](setup/THIRD-PARTY-NOTICES.txt), or `build.ps1` stops and says which one is
+missing.
+
+## The manual
+
+It is Markdown in [`docs`](docs), a folder for each language with the same pages in both. A build of `App`
+makes pages for a browser out of it, in `docs` beside the program: no script, and nothing from the network. F1
+opens it, and in the list of issues the code of each opens what it means and what to do.
+
+A page is a file there and a name in `ManualPages.Order`. What is **bold** is a word of the window, as it is
+written there. To see the pages without Studio:
+
+```
+dotnet run --project apps/SecsGemStudio/src/Manual -- apps/SecsGemStudio/docs artifacts/manual
+```
 
 ## What there is
 
@@ -89,6 +104,7 @@ A package that Studio has not used before has to be in [`THIRD-PARTY-NOTICES.txt
 | [`Presentation.Graph`](src/Presentation.Graph) | The canvas, the list of steps and the inspector, in WPF with Nodify, and how Studio looks |
 | [`Presentation.TopDown`](src/Presentation.TopDown) | The factory from above, in one `Viewport3D`. Where everything is, and what is on its way, is in `Presentation` |
 | [`App`](src/App) | The window, its tables, its questions, and what puts it all together |
+| [`Manual`](src/Manual) | What the build of `App` starts to make the pages of the manual. It is not in Studio, only its pages are |
 
 Which may refer to which is a table in
 [`ArchitectureTests.cs`](tests/IntegrationTests/ArchitectureTests.cs). A new project needs a row there.
@@ -103,33 +119,40 @@ Which may refer to which is a table in
   files of whoever has used it.
 - **What a node does is in a kit**, an `INodeKit`: the nodes of the flow in `Simulation`, those of the
   protocol in `SecsGem`. A test holds that somebody does the work of every row of `StandardNodes.cs`.
-- **What goes wrong on purpose is done to the wire**, in `Links/Wire.cs`: a `fault.*` node says what is to happen to
-  which message, and it happens when that message is sent. The two ends are the library as it is, and know nothing.
-- **An end that is outside Studio is not made.** A link over TCP has one end here, or both, and nothing knows the
-  other but `Links/SocketCable.cs`, which writes down what arrives from there. A step that such an end would have to
-  do is an error before anything runs.
+- **What goes wrong on purpose is done to the wire**, in `Links/Wire.cs`: a `fault.*` node says what is to
+  happen to which message, and it happens when that message is sent. The two ends are the library as it is,
+  and know nothing.
+- **An end that is outside Studio is not made.** A link over TCP has one end here, or both, and nothing knows
+  the other but `Links/SocketCable.cs`, which writes down what arrives from there. A step that such an end
+  would have to do is an error before anything runs.
 - **A run has a copy of the project and a clock of its own.** What is changed meanwhile is not in it, and
   every timer of the protocol goes by that clock: paused, step by step, or up to 20 times as fast.
-- **A customer is what is different for them**, in `Domain/Customers`, and no copy. `ProjectState.For(customer)`
-  is an ordinary project with it in place, and everything reads that one. A change with `EditRequest.Customer` is
-  written against it: what can be one customer's own stays with them, and the rest is for all.
+- **A customer is what is different for them**, in `Domain/Customers`, and no copy.
+  `ProjectState.For(customer)` is an ordinary project with it in place, and everything reads that one. A
+  change with `EditRequest.Customer` is written against it: what can be one customer's own stays with them,
+  and the rest is for all.
 - **What an engine says is a code and its arguments.** The sentence is the window's, in its language.
 - **A text on the screen is a key** in `src/Presentation/Locales`, in both languages. A test finds a key that
   is missing in one of them, or that the code and the XAML ask for and no file has.
 - **A view has no logic.** What it shows and does is a view model in `Presentation`. The code behind a view is
   for what only WPF knows: a drag, a key, the place that is in sight.
-- **Nothing is asked with a message box of Windows.** `Views/AskWindow` asks, in the language and the looks of Studio.
-  A button says what it does and never "Yes", the last one changes nothing and is what Esc gives, and what cannot be
-  taken back is never what Enter gives.
-- **A guide is a row in `Guides/StudioGuides.cs`** and two texts for each of its steps. A step that has something to do
-  sees that it was done, from the project, the run and what is selected. `GuideTests` does what each guide says, in both
-  languages, so one that no longer fits the window or its sample fails there. A word in `**bold**` has to be a word of
-  the window.
+- **Nothing is asked with a message box of Windows.** `Views/AskWindow` asks, in the language and the looks of
+  Studio. A button says what it does and never "Yes", the last one changes nothing and is what Esc gives, and
+  what cannot be taken back is never what Enter gives.
+- **A guide is a row in `Guides/StudioGuides.cs`** and two texts for each of its steps. A step that has
+  something to do sees that it was done, from the project, the run and what is selected. `GuideTests` does
+  what each guide says, in both languages, so one that no longer fits the window or its sample fails there. A
+  word in `**bold**` has to be a word of the window.
+- **The manual is held against Studio.** `ManualTests` does what the page "Draw your own scenario" says,
+  compares the messages, the keys and the codes with those that there are, and wants both languages to have
+  the same headings, tables and numbers. A new code needs its entry in `docs/*/errors.md`, and a new word on a
+  button is a new word there.
 - **An agent writes what the files have**, and the records of both are in `src/Shared/Shapes`. A tool takes a
-  record and says what it takes from the same one, so the two cannot drift apart. What is refused says why, in a
-  text for the agent.
-- **The files are a format of their own**, in `src/Shared/Shapes/Shapes.cs`. `tests/Persistence.UnitTests/Fixtures/schema-1.sgs`
-  is schema 1 for good: when it can no longer be read, the change is wrong and not the fixture.
+  record and says what it takes from the same one, so the two cannot drift apart. What is refused says why, in
+  a text for the agent.
+- **The files are a format of their own**, in `src/Shared/Shapes/Shapes.cs`.
+  `tests/Persistence.UnitTests/Fixtures/schema-1.sgs` is schema 1 for good: when it can no longer be read, the
+  change is wrong and not the fixture.
 
 A project on the disk:
 
@@ -169,11 +192,11 @@ if (start.Run is { } run)
 What does not run says why, in `start.Refusals`: a project with an error in that scenario, a run that is still
 going on, or a link that leads out of Studio.
 
-A link over TCP is one that does, and it needs somebody's word: `IOutsideAccess.Allowed` has the places that a person
-has said yes to. It is empty at first, is kept nowhere, is emptied when another project is opened, and what is out
-there stops when its place is taken away. Such a run goes by a real clock, so its speed is 1, and it goes on while the
-scenario is paused. `RunControlTests` has one that works with the
-[sample machine](../../samples/Barbatos.SecsGem.Samples.Equipment) of the libraries.
+A link over TCP is one that does, and it needs somebody's word: `IOutsideAccess.Allowed` has the places that a
+person has said yes to. It is empty at first, is kept nowhere, is emptied when another project is opened, and
+what is out there stops when its place is taken away. Such a run goes by a real clock, so its speed is 1, and
+it goes on while the scenario is paused. `RunControlTests` has one that works with the [sample
+machine](../../samples/Barbatos.SecsGem.Samples.Equipment) of the libraries.
 
 ## Without a window
 
@@ -181,16 +204,16 @@ scenario is paused. `RunControlTests` has one that works with the
 dotnet run --project apps/SecsGemStudio/src/Mcp.Bridge -c Release -- run Fab12.sgs --all-customers --report out/junit.xml
 ```
 
-It runs every scenario that no other one calls, as all have it and then as each customer has it, on Windows and on
-Linux. `--scenario` and `--customer` choose, `--speed` is 10 and `--timeout` 300 seconds for each if nothing else is
-said. `--help` has all of it. It ends with 0 if none failed, with 1 if one did, and with 2 if nothing was run: a
-wrong name, a project that cannot be read, or only scenarios that lead out of Studio.
+It runs every scenario that no other one calls, as all have it and then as each customer has it, on Windows
+and on Linux. `--scenario` and `--customer` choose, `--speed` is 10 and `--timeout` 300 seconds for each if
+nothing else is said. `--help` has all of it. It ends with 0 if none failed, with 1 if one did, and with 2 if
+nothing was run: a wrong name, a project that cannot be read, or only scenarios that lead out of Studio.
 
-The report is JUnit XML, which Jenkins, GitLab and Azure DevOps read. A scenario that failed has its trace in it,
-with the messages in SML, so nobody has to run it again to see why.
+The report is JUnit XML, which Jenkins, GitLab and Azure DevOps read. A scenario that failed has its trace in
+it, with the messages in SML, so nobody has to run it again to see why.
 
-It never reaches a real machine, because nobody is there to say that it may. A scenario over TCP is skipped, and
-fails if somebody asks for it by name.
+It never reaches a real machine, because nobody is there to say that it may. A scenario over TCP is skipped,
+and fails if somebody asks for it by name.
 
 ## The window
 
@@ -212,25 +235,25 @@ fails if somebody asks for it by name.
 | Ctrl+G, Ctrl+Shift+G | A frame around the selected steps, and none |
 
 On the floor the left button selects, and moves a machine; twice flies to it. With the middle button, or with
-the left one beside everything, the floor itself is moved, and the right one tilts it. A message can be selected
-too, and then its line in the trace and the step that sent it are.
+the left one beside everything, the floor itself is moved, and the right one tilts it. A message can be
+selected too, and then its line in the trace and the step that sent it are.
 
-What the floor shows is a replay of the trace, and never the run itself: each message takes its 600 ms, however
-fast it was. Where many wait they hurry, and where very many do they become one with a number on it. The button
-with the arrow shows the whole run once more, one after the other.
+What the floor shows is a replay of the trace, and never the run itself: each message takes its 600 ms,
+however fast it was. Where many wait they hurry, and where very many do they become one with a number on it.
+The button with the arrow shows the whole run once more, one after the other.
 
 What goes wrong on purpose is seen there too: a red mark on the link where a message was held back, stopped or
 spoiled, or where the cable was cut, for as long as it takes to read it.
 
 A step that has something wrong says so on the canvas, and a line that does not go where it is held says why
-before it is let go. Warnings and errors of Studio itself are in `%LOCALAPPDATA%\SecsGemStudio\logs`. What went
-over a link is not: that is in the trace.
+before it is let go. Warnings and errors of Studio itself are in `%LOCALAPPDATA%\SecsGemStudio\logs`. What
+went over a link is not: that is in the trace.
 
-`SecsGemStudio.exe --self-check <folder>` opens the samples, runs them, writes a picture of each page and ends with
-0 when every scenario passed and nothing went wrong. The workflow does it in both languages on Windows.
+`SecsGemStudio.exe --self-check <folder>` opens the samples, runs them, writes a picture of each page and ends
+with 0 when every scenario passed and nothing went wrong. The workflow does it in both languages on Windows.
 
-`SecsGemStudio.exe <project>` opens a folder of a project, its `project.json` or a `.sgspkg`, which is what a double
-click on a package does where Studio was installed.
+`SecsGemStudio.exe <project>` opens a folder of a project, its `project.json` or a `.sgspkg`, which is what a
+double click on a package does where Studio was installed.
 
 `SecsGemStudio.exe --measure <folder>` runs a factory with 50 machines and writes to `floor.md` how many
 pictures a second this computer draws of it. It takes half a minute, with the window in front.
@@ -239,47 +262,48 @@ pictures a second this computer draws of it. It takes half a minute, with the wi
 
 | Sample | What it is for |
 | --- | --- |
-| The first lot | A host starts a lot, the machine works on it and says that it is done. The guide goes from the first run to a message of its own, a refusal and a customer |
+| Your first lot | A host starts a lot, the machine works on it and says that it is done. The guide goes from the first run to a message of its own, a refusal and a customer |
 | Two machines, one lot | Two links at once. An alarm comes in the middle, and the host decides what becomes of the lot |
-| When the line fails | Nothing answers, a message is spoiled, the cable is cut: what a host sees of each, and what it should do |
+| When the link fails | Nothing answers, a message is spoiled, the cable is cut: what a host sees of each, and what it should do |
 
-A sample is a project like any other, and nothing in it is saved until somebody does. Its guide is a card below the
-project. It says what to do, "Show me" selects what it speaks of, and it notices when it is done. It never does the work
-and never holds anybody up: "Continue" goes on in any case. Closed, it comes back from the button with the question mark,
-which also has the keys, the version and the folder of the logs.
+A sample is a project like any other, and nothing in it is saved until somebody does. Its guide is a card
+below the project. It says what to do, "Show me" selects what it speaks of, and it notices when it is done. It
+never does the work and never holds anybody up: "Continue" goes on in any case. Closed, it comes back from the
+button with the question mark, which also has the keys, the version and the folder of the logs.
 
 ### Customers
 
 The list on the bar says as whom the project is shown. As a customer, everything that is changed goes where it
-belongs: ids and names of commands, the timers and addresses of links, the fields of steps and whether a step is
-passed over are theirs alone, and all the rest is for everybody. A line above the canvas says so for as long as it is
-like that, what is theirs has a pink mark on the canvas and in the inspector, and one button makes it as all have it.
+belongs: ids and names of commands, the timers and addresses of links, the fields of steps and whether a step
+is passed over are theirs alone, and all the rest is for everybody. A line above the canvas says so for as
+long as it is like that, what is theirs has a pink mark on the canvas and in the inspector, and one button
+makes it as all have it.
 
-The page "Customers" has all of it in a table, with what everybody else has beside it. The sample has two, and the
-same scenario passes for both. "Export" writes one file, `.sgspkg`, with the project as it is shown and no other
-customer in it, not even by name. Opening one gives a new project that is not saved anywhere yet.
+The page "Customers" has all of it in a table, with what everybody else has beside it. The sample has two, and
+the same scenario passes for both. "Export" writes one file, `.sgspkg`, with the project as it is shown and no
+other customer in it, not even by name. Opening one gives a new project that is not saved anywhere yet.
 
 ### Real machines
 
-A link is over TCP when the inspector says so, with an address and a port, and an end of it is outside when the
-inspector of that host or machine says so. The floor says of it whether it is there, and no more: what it thinks is
-its own.
+A link is over TCP when the inspector says so, with an address and a port, and an end of it is outside when
+the inspector of that host or machine says so. The floor says of it whether it is there, and no more: what it
+thinks is its own.
 
-Such a scenario does not start before "Real machines" on the bar is on. It asks first, with every address that would
-be reached, and is on for those alone: another address in the project, or another project, is a new question. It is off
-whenever Studio starts, and turning it off stops what is out there.
+Such a scenario does not start before "Real machines" on the bar is on. It asks first, with every address that
+would be reached, and is on for those alone: another address in the project, or another project, is a new
+question. It is off whenever Studio starts, and turning it off stops what is out there.
 
 ## An agent
 
-Studio is an MCP server for as long as it is open. The page "AI agent" has the command that tells Claude Code of
-it, once:
+Studio is an MCP server for as long as it is open. The page "AI agent" has the command that tells Claude Code
+of it, once:
 
 ```
 claude mcp add secsgem-studio -- "<folder of Studio>\SecsGemStudio.Bridge.exe"
 ```
 
-Another client is given the same program. Then "build a MES and an etcher, start a lot and wait until it is done"
-is something to ask for.
+Another client is given the same program. Then "build a MES and an etcher, start a lot and wait until it is
+done" is something to ask for.
 
 | Tool | |
 | --- | --- |
@@ -291,14 +315,14 @@ is something to ask for.
 | `trace_query` | What went over the links, in parts, with the SML if it is asked for |
 | `customer_export` | Asks you where a package is to go, and writes it there. Nothing without your answer |
 
-- **A batch is one step**, with the name of the agent on it, and Ctrl+Z takes it back. The steps it touched are
-  lit for four seconds.
+- **A batch is one step**, with the name of the agent on it, and Ctrl+Z takes it back. The steps it touched
+  are lit for four seconds.
 - **It does not overwrite what somebody has just changed**: a batch for an older revision is refused.
 - **Only a person says what the agents may do**: nothing, read, or change and run. It is kept.
-- **It cannot make a link that leaves Studio, or start a scenario that uses one.** An order that goes to a real
-  machine by mistake is an accident. It can read the trace of one that a person started.
-- Nothing listens on the network. The pipe can be opened by the same user of the same computer only, and by one
-  Studio: a second one has no agents until the first is closed.
+- **It cannot make a link that leaves Studio, or start a scenario that uses one.** An order that goes to a
+  real machine by mistake is an accident. It can read the trace of one that a person started.
+- Nothing listens on the network. The pipe can be opened by the same user of the same computer only, and by
+  one Studio: a second one has no agents until the first is closed.
 
 ## Phase 0
 

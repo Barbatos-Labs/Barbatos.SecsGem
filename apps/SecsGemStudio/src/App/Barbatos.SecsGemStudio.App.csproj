@@ -26,6 +26,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Application\Barbatos.SecsGemStudio.Application.csproj" />
+    <!-- A tool of the build and no part of the program, so it is for the computer that builds. -->
+    <ProjectReference Include="..\Manual\Barbatos.SecsGemStudio.Manual.csproj" ReferenceOutputAssembly="false" OutputItemType="ManualTool" Private="false"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" SkipGetTargetFrameworkProperties="true" UndefineProperties="RuntimeIdentifier;SelfContained" />
     <ProjectReference Include="..\Mcp\Barbatos.SecsGemStudio.Mcp.csproj" />
     <ProjectReference Include="..\Mcp.Bridge\Barbatos.SecsGemStudio.Mcp.Bridge.csproj" />
     <ProjectReference Include="..\Persistence\Barbatos.SecsGemStudio.Persistence.csproj" />
@@ -34,5 +37,31 @@
     <ProjectReference Include="..\SecsGem\Barbatos.SecsGemStudio.SecsGem.csproj" />
     <ProjectReference Include="..\Simulation\Barbatos.SecsGemStudio.Simulation.csproj" />
   </ItemGroup>
+
+  <!-- The manual is beside the program, in both languages. -->
+  <ItemGroup>
+    <ManualText Include="..\..\docs\**\*.md;..\..\docs\**\*.png" />
+  </ItemGroup>
+
+  <!-- Where a build keeps what it makes is not known yet where the properties above are. -->
+  <Target Name="PlaceManual" DependsOnTargets="ResolveProjectReferences">
+    <PropertyGroup>
+      <ManualFolder>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'docs'))</ManualFolder>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(ManualFolder).texts" Lines="@(ManualText)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+  <!-- The list is there so that a text that is gone counts as a change. -->
+  <Target Name="MakeManual" DependsOnTargets="PlaceManual" Inputs="@(ManualText);@(ManualTool);$(ManualFolder).texts" Outputs="$(ManualFolder).made">
+    <Exec Condition="'@(ManualTool)' != ''" Command="dotnet &quot;@(ManualTool)&quot; &quot;$(MSBuildProjectDirectory)/../../docs&quot; &quot;$(ManualFolder)&quot;" />
+    <Touch Condition="'@(ManualTool)' != ''" Files="$(ManualFolder).made" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="AddManual" BeforeTargets="AssignTargetPaths" DependsOnTargets="MakeManual">
+    <ItemGroup>
+      <ManualPage Include="$(ManualFolder)\**\*" />
+      <None Include="@(ManualPage)" Link="docs\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
 </Project>

@@ -42,6 +42,12 @@ jobs:
       - name: An agent through the bridge
         run: dotnet run --project apps/SecsGemStudio/spikes/Mcp.Check -c Release --no-build
 
+      # As large as a screen in an office, so that the pictures of the manual can be taken from here.
+      - name: The screen
+        if: matrix.os == 'windows-latest'
+        shell: powershell
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
       # Studio opens its sample, runs it and ends with 0 when the scenario passed and its log has no error.
       # The pictures are for whoever wants to see what it looks like there.
       - name: Studio itself

@@ -175,6 +175,7 @@
     "clean": "Nothing is wrong.",
     "what": "What",
     "where": "Where",
-    "code": "Code"
+    "code": "Code",
+    "explain": "What this means, and what to do"
   }
 }

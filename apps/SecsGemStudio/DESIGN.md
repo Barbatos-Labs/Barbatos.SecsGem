@@ -864,7 +864,7 @@ sửa ở chương 190.
 | --- | --- |
 | Ba kịch bản mẫu có hướng dẫn | Xong |
 | Bộ cài và bản portable | Xong. CI cài, dùng và gỡ thử trên Windows ở mỗi lần push |
-| Tài liệu người dùng song ngữ | Chưa làm |
+| Tài liệu người dùng song ngữ | Xong. Mở bằng F1, không cần mạng |
 | Skill cho AI agent | Chưa làm |
 
 **Kịch bản mẫu và hướng dẫn**
@@ -893,6 +893,16 @@ sửa ở chương 190.
 - **Không tạo GitHub Release cho Studio**: mọi release của repo này đều khởi động workflow đẩy các package lên nuget.org.
 - Giấy phép Inno Setup cho phép mọi mục đích sử dụng, và tác giả đề nghị công ty dùng cho mục đích thương mại mua giấy
   phép. Đây là quyết định của chủ dự án.
+
+**Tài liệu người dùng**
+
+- 13 trang, có đủ tiếng Anh và tiếng Việt: cài đặt, mười phút đầu tiên, cửa sổ và phím tắt, tự vẽ một kịch bản, khai
+  báo máy, sự cố đường truyền, khách hàng, máy thật, build server, AI agent, mã lỗi, từ ngữ.
+- F1 mở tài liệu đúng ngôn ngữ đang chọn. Các trang nằm cạnh chương trình, không có script và không cần mạng.
+- Mỗi mã lỗi có một mục: nghĩa là gì và phải làm gì. Bấm vào mã ở trang "Vấn đề" là tới đúng mục đó.
+- Test giữ cho tài liệu khớp với Studio: làm đúng theo trang "Tự vẽ một kịch bản" cho tới khi chạy đạt, so bản tin,
+  phím tắt, mã lỗi và tùy chọn dòng lệnh với những gì có thật, và so hai ngôn ngữ với nhau. Đối chiếu như
+  vậy đã tìm ra hai tên mẫu ghi sai, và một công tắc chỉ hiện khi cần mà tài liệu chưa nói.
 
 ---
 
