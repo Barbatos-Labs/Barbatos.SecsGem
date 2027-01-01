@@ -6,11 +6,13 @@
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Production;
 using Barbatos.SecsGemStudio.Presentation.Dragging;
 using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Machines;
 using Barbatos.SecsGemStudio.Presentation.Messages;
+using Barbatos.SecsGemStudio.Presentation.Production;
 
 namespace Barbatos.SecsGemStudio.Presentation.Finding;
 
@@ -23,6 +25,8 @@ public sealed class ProjectFinds(
     FloorViewModel floor,
     MachineViewModel machine,
     MessagesViewModel messages,
+    ProductionViewModel production,
+    LotsViewModel lots,
     IStudioTexts texts) : IFindSource
 {
     /// <inheritdoc/>
@@ -31,10 +35,12 @@ public sealed class ProjectFinds(
         .. project.Scenarios.Select(OfScenario),
         .. project.Endpoints.Select(OfEndpoint),
         .. project.Links.Select(link => OfLink(link, project)),
+        .. project.Products.Select(OfProduct),
         .. project.Scenarios.SelectMany(scenario => drawing.In(scenario, project)),
         .. project.Endpoints.Where(endpoint => endpoint.Role == EndpointRole.Equipment).SelectMany(OfDefinition),
         .. project.Messages.Select(OfKept),
         .. desk.State?.OfAll.Project.Customers.Select(OfCustomer) ?? [],
+        .. lots.Rows.Select(OfLot),
     ];
 
     private Found OfScenario(Scenario scenario) => new(texts["find.scenario"], scenario.Name, () =>
@@ -103,6 +109,24 @@ public sealed class ProjectFinds(
     })
     {
         Also = message.Sml,
+    };
+
+    private Found OfProduct(Product product) => new(texts["find.product"], product.Name, () =>
+    {
+        pages.Show(StudioPage.Production);
+        production.Show(product.Id);
+    })
+    {
+        Also = string.Join(' ', product.Route.Select(step => step.Name)),
+    };
+
+    private Found OfLot(LotRow lot) => new(texts["find.lot"], lot.Id, () =>
+    {
+        pages.Show(StudioPage.Lots);
+        lots.Selected = lot;
+    })
+    {
+        Detail = $"{lot.Product} · {lot.StateText}",
     };
 
     private Found OfCustomer(CustomerProfile customer) => new(texts["find.customer"], customer.Name, () => desk.ShowAs(customer.Id));

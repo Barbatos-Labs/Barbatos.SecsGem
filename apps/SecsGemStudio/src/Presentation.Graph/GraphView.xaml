@@ -696,6 +696,24 @@
       </StackPanel>
     </StackPanel>
 
+    <!-- Which of the lots the canvas shows. A hundred of them go through the same steps. -->
+    <Button HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" Focusable="False" Command="{Binding FollowLotCommand}" aq:Directives.Show="{aq:Expr 'LotNote != null'}" ToolTip="{i18n:StringLocalizer Text='graph.lot-tip'}">
+      <Button.Style>
+        <Style TargetType="Button" BasedOn="{StaticResource Look.SmallButton}">
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsLotFollowed}" Value="True">
+              <Setter Property="Background" Value="{StaticResource Look.Chosen}" />
+              <Setter Property="BorderBrush" Value="{StaticResource Look.Accent}" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Button.Style>
+      <StackPanel Orientation="Horizontal">
+        <Path Margin="0,0,7,0" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Fill="#B9A5E8" Data="M0,3 L6,0 L12,3 L6,6 Z M0,4.2 L5.5,7 V13 L0,10.2 Z M12,4.2 L6.5,7 V13 L12,10.2 Z" />
+        <TextBlock Text="{Binding LotNote}" />
+      </StackPanel>
+    </Button>
+
     <!-- Why a line will not hold, while it is still being drawn. -->
     <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12" Padding="12,6" CornerRadius="4" Background="#A8372F"
             DataContext="{Binding Pending}" aq:Directives.Show="{aq:Expr 'Refusal != null'}">

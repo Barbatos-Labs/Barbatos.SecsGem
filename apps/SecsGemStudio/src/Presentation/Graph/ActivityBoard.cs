@@ -64,21 +64,30 @@ internal sealed class ActivityBoard
 
                 break;
 
-            case RunEnded ended:
-                if (ended.Result.Reason is { Severity: IssueSeverity.Error, Where: { Scenario: { } scenario, Node: { } failed } })
-                {
-                    _nodes[new NodeRef(scenario, failed)] = NodeActivity.Failed;
-                }
-
-                // Nothing goes on after the end, whatever was going on until then.
-                _waits.Clear();
-
-                foreach (var node in _nodes.Where(node => node.Value is NodeActivity.Running or NodeActivity.Waiting).Select(node => node.Key).ToList())
-                {
-                    _nodes[node] = NodeActivity.None;
-                }
-
+            // Its lot goes no further, and the others do.
+            case LotChanged change:
+                End(change.Reason);
                 break;
+
+            case RunEnded ended:
+                End(ended.Result.Reason);
+                break;
+        }
+
+        void End(Issue? reason)
+        {
+            if (reason is { Severity: IssueSeverity.Error, Where: { Scenario: { } scenario, Node: { } failed } })
+            {
+                _nodes[new NodeRef(scenario, failed)] = NodeActivity.Failed;
+            }
+
+            // Nothing goes on after the end, whatever was going on until then.
+            _waits.Clear();
+
+            foreach (var node in _nodes.Where(node => node.Value is NodeActivity.Running or NodeActivity.Waiting).Select(node => node.Key).ToList())
+            {
+                _nodes[node] = NodeActivity.None;
+            }
         }
     }
 }

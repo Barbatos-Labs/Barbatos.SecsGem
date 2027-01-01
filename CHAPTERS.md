@@ -250,6 +250,7 @@ was reworded.
 - 225. The update of SecsGemStudio is tried on Windows from the button to the Studio that opens again
 - 226. The manual of SecsGemStudio shows where a newer version is, which ends phase 11
 - 227. SecsGemStudio runs a line that makes lot after lot
+- 228. The window of SecsGemStudio shows a line at work
 
 ## 0. The repository and its build
 
@@ -7714,7 +7715,7 @@ project. Nothing is left once it is uninstalled.
 
 ## 227. SecsGemStudio runs a line that makes lot after lot
 
-feat - its hash is added by the next chapter
+feat - `07a84aa`
 
 Until now Run played one scenario once, with one lot. A machine in a factory is never done. A project can say now
 what it makes, and then a run is a shift and not a message sequence.
@@ -7749,3 +7750,42 @@ Fifty negative controls. Three did not fail at first: two wanted a test, which i
 nothing. A test about a cable that is put
 back in time moved its clock before both branches waited, which went wrong once in a busy hour. It waits for both now;
 in a copy whose delay begins 60 ms late the old one fails each time and the new one never.
+
+## 228. The window of SecsGemStudio shows a line at work
+
+feat - its hash is added by the next chapter
+
+Chapter 227 had the engine of a line, and nobody could see it. Now somebody draws a product, presses Run, and
+watches the lots go through.
+
+**What is made has a page, and what is being made has a panel.** On Production there are the products, the route of
+each with the machines, the scenarios, the times and the reels of a step, and the plan, in tables like those of a
+machine. Machines and scenarios can be dropped on a step. The panel Lots has a row for each lot with where it is and how far it
+is, and below it what somebody would look up in a MES: where it has been and when, which reels went in, each unit
+with its code as a Data Matrix or a QR code, and why a bad one is bad. A lot that is held can be released from
+there, one or all of them. Run asks now what is to run: the line, or the scenario that is open.
+
+**A lot is the same lot everywhere.** To select it in the panel lights it on the floor, where it is a small box that waits
+beside a machine, rides to the next one or lies on it. The canvas shows the steps of that lot, and says which one it
+is; without a choice it stays with one until that is done, because to and fro between ten of them nobody sees
+anything. The trace has a column for the lot and can be held to one. Ctrl+K finds products and lots.
+
+**What the window showed wrong in the engine.** A unit was bad from the moment the lot arrived, before anybody had looked
+at it. A machine that had lost its link took one lot after the other and held them all; it is made ready again now,
+and only then, because a machine that never lost its link remembers its reports and refuses to define them twice.
+That it is made ready was noted as if it were about the lot that had found out. And a reader that had told the
+clock when somebody was at work made no difference in two hours of a busy line, so it is gone.
+
+**What only looking found.** The plan of a new project was written into the page and never into the project. Work that
+is over in less than the messages take to be drawn was never seen, so a machine seemed to do nothing in a short
+scenario; it is shown for at least a moment now, and what comes after it waits. Names of machines were cut when
+they changed. Two parts of a page lay on top of each other until somebody moved the window.
+
+The self-check runs a line too, in both languages: it makes a product, a route and a plan with the commands that
+the buttons have, waits until four lots are done, and then says by name what is missing instead of only failing.
+
+Thirty negative controls. Five were not caught at first: four wanted a test, and one showed that a few lines did what was
+done already, and they are gone. One test of the engine measured thousandths of a second on a computer that had nine
+test projects to run. It asks for what has to hold now, and lets a few be late.
+
+The manual, the design and the skill follow in the next chapter, with which this phase ends.

@@ -36,10 +36,12 @@ internal sealed class StationDrawing
     private readonly TextBlock _words = new() { FontSize = 11, Margin = new Thickness(5, 0, 0, 0) };
     private readonly Path _sign = new() { Width = 8, Height = 8, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _line;
+    private readonly TextBlock _lots = new() { FontSize = 11, Foreground = Paints.LotWords, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly ScaleTransform _done = new(0, 1);
     private readonly TextBlock _left = new() { FontSize = 11, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly DockPanel _work;
     private readonly TranslateTransform _place = new();
+    private readonly UIElement[] _holders;
 
     public StationDrawing(StationViewModel station)
     {
@@ -66,14 +68,16 @@ internal sealed class StationDrawing
                 },
             },
         };
+        var lines = new StackPanel { Children = { _name, _line, _lots, _work } };
         Label = new Border
         {
             Background = Paints.Plate,
             CornerRadius = new CornerRadius(4),
             Padding = new Thickness(7, 2, 7, 3),
             RenderTransform = _place,
-            Child = new StackPanel { Children = { _name, _line, _work } },
+            Child = lines,
         };
+        _holders = [Label, lines, _line, _work];
         Label.SetResourceReference(TextBlock.ForegroundProperty, "Look.Text");
         Refresh();
     }
@@ -102,7 +106,7 @@ internal sealed class StationDrawing
     public void RefreshLamp()
     {
         _lamp.Material = Paints.Of(Station.Lamp);
-        (_name.Text, _words.Text) = (Station.Name, Station.LampText);
+        _name.Text = Station.Name;
         (_sign.Data, _sign.Fill) = (Signs[Station.Lamp], Paints.BrushOf(Station.Lamp));
         RefreshWork();
     }
@@ -113,6 +117,10 @@ internal sealed class StationDrawing
         _work.Visibility = Station.WorkPart is null ? Visibility.Collapsed : Visibility.Visible;
         _done.ScaleX = Station.WorkPart ?? 0;
         _left.Text = Station.WorkText;
+
+        // In a line the lot is what somebody looks for. The lamp says with its colour and its shape what it said in words.
+        _words.Text = Station.LotText.Length > 0 ? Station.LotText : Station.LampText;
+        _lots.Text = Station.LineText;
     }
 
     /// <summary>Tells whether a name can be read where the camera is.</summary>
@@ -127,8 +135,16 @@ internal sealed class StationDrawing
         var metre = (right.X - left.X) / area.Width;
 
         _line.Visibility = metre >= RoomForWords ? Visibility.Visible : Visibility.Collapsed;
+        _lots.Visibility = metre >= RoomForWords && _lots.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         _name.FontSize = metre >= RoomForWords ? 13 : 11;
         Label.Visibility = HasRoomForName(metre) ? Visibility.Visible : Visibility.Hidden;
+
+        // What is inside says that it has another size when WPF comes to it, and that is too late for this.
+        foreach (var part in _holders)
+        {
+            part.InvalidateMeasure();
+        }
+
         Label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
 
         // Whole pixels. Between them a text is blurred. How far the machine is with its work hangs over the machine:

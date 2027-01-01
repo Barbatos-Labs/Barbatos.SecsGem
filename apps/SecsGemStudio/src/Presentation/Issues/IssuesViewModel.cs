@@ -10,6 +10,7 @@ using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Graph;
 using Barbatos.SecsGemStudio.Presentation.Guides;
+using Barbatos.SecsGemStudio.Presentation.Production;
 using Barbatos.SecsGemStudio.Presentation.Texts;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -35,13 +36,15 @@ public sealed partial class IssuesViewModel : ObservableObject, IDisposable
     private readonly IStudioTexts _texts;
     private readonly ISelection _selection;
     private readonly ScenarioGraphViewModel _graph;
+    private readonly ProductionViewModel _production;
+    private readonly StudioPages _pages;
     private readonly ManualReader _manual;
     private ValueList<Issue> _found = [];
 
     /// <summary>Makes it.</summary>
-    public IssuesViewModel(ProjectDesk desk, IUiThread ui, IStudioTexts texts, ISelection selection, ScenarioGraphViewModel graph, ManualReader manual)
+    public IssuesViewModel(ProjectDesk desk, IUiThread ui, IStudioTexts texts, ISelection selection, ScenarioGraphViewModel graph, ProductionViewModel production, StudioPages pages, ManualReader manual)
     {
-        (_desk, _ui, _texts, _selection, _graph, _manual) = (desk, ui, texts, selection, graph, manual);
+        (_desk, _ui, _texts, _selection, _graph, _production, _pages, _manual) = (desk, ui, texts, selection, graph, production, pages, manual);
         _desk.Changed += OnDeskChanged;
         _texts.Changed += OnLanguageChanged;
         Look();
@@ -135,6 +138,9 @@ public sealed partial class IssuesViewModel : ObservableObject, IDisposable
             ({ } found, _) => found.Name,
             (_, { Endpoint: { } endpoint }) => project?.FindEndpoint(endpoint)?.Name ?? endpoint.Value,
             (_, { Link: { } link }) => link.Value,
+            (_, { Product: { } made }) when project?.FindProduct(made) is { } product
+                => where.Step is { } step && step < product.Route.Count ? $"{product.Name} › {product.Route[step].Name}" : product.Name,
+            (_, { IsOfLine: true }) => _texts["issues.plan"],
             _ => where.Member ?? string.Empty,
         };
     }
@@ -168,6 +174,16 @@ public sealed partial class IssuesViewModel : ObservableObject, IDisposable
 
             case { Endpoint: { } endpoint }:
                 _selection.Select(new SelectedEndpoint(endpoint));
+                break;
+
+            case { IsOfLine: true } where:
+                _pages.Show(StudioPage.Production);
+
+                if (where.Product is { } product)
+                {
+                    _production.Show(product, where.Step);
+                }
+
                 break;
         }
     }

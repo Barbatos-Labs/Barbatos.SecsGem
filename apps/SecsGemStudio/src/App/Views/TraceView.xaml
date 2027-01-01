@@ -9,34 +9,16 @@
              xmlns:run="clr-namespace:Barbatos.SecsGemStudio.Presentation.Running;assembly=Barbatos.SecsGemStudio.Presentation"
              aq:Setup.ViewModel="{x:Type run:TraceViewModel}">
   <UserControl.Resources>
-    <Style x:Key="Line" TargetType="ListViewItem">
-      <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
-      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="ListViewItem">
-            <Border x:Name="Back" Background="Transparent" Padding="1,2,4,2" BorderBrush="Transparent" BorderThickness="3,0,0,0">
-              <GridViewRowPresenter />
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Hover}" />
-              </Trigger>
-              <Trigger Property="IsSelected" Value="True">
-                <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Chosen}" />
-                <Setter TargetName="Back" Property="BorderBrush" Value="{StaticResource Look.Accent}" />
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
+    <Style x:Key="Line" TargetType="ListViewItem" BasedOn="{StaticResource Look.ListLine}">
       <Style.Triggers>
         <DataTrigger Binding="{Binding Kind}" Value="Control">
           <Setter Property="Foreground" Value="#7D8896" />
         </DataTrigger>
         <DataTrigger Binding="{Binding Kind}" Value="Step">
           <Setter Property="Foreground" Value="#7D8896" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Kind}" Value="Lot">
+          <Setter Property="Foreground" Value="#B9A5E8" />
         </DataTrigger>
         <DataTrigger Binding="{Binding Kind}" Value="State">
           <Setter Property="Foreground" Value="#8FB8E8" />
@@ -100,18 +82,7 @@
   </UserControl.Resources>
 
   <!-- What a line says is beside the lines, or below them where the panel is narrow. -->
-  <Grid x:Name="Whole">
-    <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="3*" MinWidth="260" />
-      <ColumnDefinition Width="4" />
-      <ColumnDefinition Width="*" MinWidth="160" />
-    </Grid.ColumnDefinitions>
-    <Grid.RowDefinitions>
-      <RowDefinition />
-      <RowDefinition Height="0" />
-      <RowDefinition Height="0" />
-    </Grid.RowDefinitions>
-
+  <views:TwoParts>
     <DockPanel Margin="8,4,0,4">
       <Grid DockPanel.Dock="Top" Margin="0,0,0,2">
         <Grid.ColumnDefinitions>
@@ -127,6 +98,11 @@
           <CheckBox Style="{StaticResource Look.Tick}" Margin="0,0,14,0" IsChecked="{Binding ShowsControl}" Content="{i18n:StringLocalizer Text='column.control'}" />
           <CheckBox Style="{StaticResource Look.Tick}" Margin="0,0,14,0" IsChecked="{Binding ShowsSteps}" Content="{i18n:StringLocalizer Text='column.steps'}" />
           <CheckBox Style="{StaticResource Look.Tick}" IsChecked="{Binding IsFollowing}" Content="{i18n:StringLocalizer Text='column.follow'}" />
+          <!-- That most of the lines are missing has to be in sight for as long as it is so. -->
+          <Button Margin="14,0,0,0" Style="{StaticResource Look.SmallButton}" BorderBrush="{StaticResource Look.Accent}" Command="{Binding ShowAllLotsCommand}" ToolTip="{i18n:StringLocalizer Text='column.all-lots'}"
+                  aq:Directives.Show="{aq:Expr 'OnlyLot != null'}">
+            <TextBlock><Run Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='column.lot'}" /> <Run Text="{Binding OnlyLot, Mode=OneWay}" />  ×</TextBlock>
+          </Button>
         </StackPanel>
       </Grid>
 
@@ -141,6 +117,14 @@
                 <GridViewColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock FontFamily="Consolas" Text="{Binding Time, Mode=OneTime}" ToolTip="{Binding TimeTip, Mode=OneTime}" />
+                  </DataTemplate>
+                </GridViewColumn.CellTemplate>
+              </GridViewColumn>
+              <!-- It is there only while the lines are of a line with lots. -->
+              <GridViewColumn x:Name="LotColumn" Width="104" views:TraceView.Column="Lot" Header="{i18n:StringLocalizer Text='column.lot'}">
+                <GridViewColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Lot, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
                   </DataTemplate>
                 </GridViewColumn.CellTemplate>
               </GridViewColumn>
@@ -187,9 +171,7 @@
       </Grid>
     </DockPanel>
 
-    <GridSplitter x:Name="Between" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Focusable="False" Background="{StaticResource Look.Line}" />
-
-    <DockPanel x:Name="Body" Grid.Column="2" Margin="10,6,8,8">
+    <DockPanel Margin="10,6,8,8">
       <TextBlock DockPanel.Dock="Top" Margin="0,0,0,4" FontWeight="SemiBold" Text="{Binding DetailTitle}" TextTrimming="CharacterEllipsis" ToolTip="{Binding DetailTitle}" />
       <Grid>
         <TextBox IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" FontFamily="Consolas" Foreground="{StaticResource Look.Text}" VerticalContentAlignment="Top"
@@ -197,5 +179,5 @@
         <TextBlock Style="{StaticResource Look.Help}" aq:Directives.Show="{aq:Expr 'Selected == null'}" Text="{i18n:StringLocalizer Text='column.detail'}" />
       </Grid>
     </DockPanel>
-  </Grid>
+  </views:TwoParts>
 </UserControl>

@@ -289,7 +289,7 @@ public sealed class ArrangingTests
         var (panels, paper) = Begin(desk);
         var menu = desk.Menu<ViewMenu>(null);
         Assert.Equal(
-            ["Project", "Steps", "Messages", "Floor", "Scenario", "Machine", "Customers", "Details", "Trace", "Issues", "AI agent"],
+            ["Project", "Steps", "Messages", "Floor", "Scenario", "Machine", "Production", "Customers", "Details", "Trace", "Lots", "Issues", "AI agent"],
             menu.Take(StudioPageNames.All.Count).Where(entry => entry is { IsChecked: true, IsEnabled: true }).Select(entry => entry.Title));
         Assert.Equal(["Draw scenarios", "Watch production", "Find a fault"], menu.Where(entry => entry.Detail == "layout").Select(entry => entry.Title));
 

@@ -55,7 +55,8 @@ internal sealed class Workplaces(NodeCatalog catalog)
         }
     }
 
-    private Id<Endpoint>? WhoWorksAt(NodeRef place, SimulationProject project)
+    /// <summary>Finds the machine that is at work while a step waits, or null if that is nobody.</summary>
+    public Id<Endpoint>? WhoWorksAt(NodeRef place, SimulationProject project)
     {
         if (!_known.TryGetValue(place, out var machine))
         {

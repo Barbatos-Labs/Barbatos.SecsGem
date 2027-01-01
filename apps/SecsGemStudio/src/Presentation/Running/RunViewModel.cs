@@ -35,14 +35,21 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
     private readonly IStudioTexts _texts;
     private readonly IUiThread _ui;
     private readonly TimeProvider _time;
+
+    // A step of a scenario is read while it runs, and a shift is not waited for. Each has a speed of its own.
+    private readonly SpeedChoice[] _speeds;
     private ISimulationRun? _run;
     private RunResult? _result;
+    private Guid? _project;
 
     /// <summary>Makes it.</summary>
     public RunViewModel(ProjectDesk desk, IRunControl runs, RunFeed feed, ScenarioGraphViewModel graph, Notice notice, IStudioTexts texts, IUiThread ui, TimeProvider time)
     {
         (_desk, _runs, _feed, _graph, _notice, _texts, _ui, _time) = (desk, runs, feed, graph, notice, texts, ui, time);
-        Speed = Speeds.First(choice => choice.Speed == 1);
+        _speeds = [At(1), At(10)];
+        Speed = _speeds[0];
+
+        SpeedChoice At(double speed) => Speeds.First(choice => choice.Speed == speed);
 
         _feed.Started += OnRunStarted;
         _feed.Arrived += OnTraceArrived;
@@ -54,13 +61,30 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Gets the speeds to choose from.</summary>
-    public IReadOnlyList<SpeedChoice> Speeds { get; } = [.. new[] { 0.1, 0.25, 0.5, 1, 2, 5, 10, 20 }.Select(speed => new SpeedChoice(speed))];
+    public IReadOnlyList<SpeedChoice> Speeds { get; } = [.. new[] { 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, RunRequest.FastestSpeed }.Select(speed => new SpeedChoice(speed))];
 
     /// <summary>Gets or sets the speed. A run that goes on goes on with it.</summary>
     [ObservableProperty]
     public partial SpeedChoice Speed { get; set; }
 
-    /// <summary>Gets a value indicating whether the scenario that is shown runs as fast as time does, whatever is chosen: somebody outside has a part in it.</summary>
+    /// <summary>Gets a value indicating whether the project makes something, so that there is a line to run.</summary>
+    [ObservableProperty]
+    public partial bool HasLine { get; private set; }
+
+    /// <summary>Gets or sets a value indicating whether it is the line that runs, and not the scenario that is shown.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RunsScenario))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(StepCommand))]
+    public partial bool RunsLine { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether it is the scenario that is shown that runs, and not the line.</summary>
+    public bool RunsScenario
+    {
+        get => !RunsLine;
+        set => RunsLine = !value;
+    }
+
+    /// <summary>Gets a value indicating whether what would run does so as fast as time does, whatever is chosen: somebody outside has a part in it.</summary>
     [ObservableProperty]
     public partial bool IsInRealTime { get; private set; }
 
@@ -89,9 +113,9 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool? HasPassed { get; private set; }
 
-    private bool CanStart => !IsRunning && _graph.HasScenario;
+    private bool CanStart => !IsRunning && CanStep;
 
-    private bool CanStep => _graph.HasScenario;
+    private bool CanStep => RunsLine || _graph.HasScenario;
 
     /// <inheritdoc/>
     public void Dispose()
@@ -162,18 +186,21 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
         }
         else
         {
-            Begin(isPaused: false, until);
+            // A scenario that no machine of the line goes through would never be come to there.
+            Begin(isPaused: false, until, isAlone: _desk.Project?.ScenariosOfLine().Any(ran => ran.Id == scenario.Id) != true);
         }
     }
 
-    private ISimulationRun? Begin(bool isPaused, NodeRef? until = null)
+    private ISimulationRun? Begin(bool isPaused, NodeRef? until = null, bool isAlone = false)
     {
-        if (_graph.Scenario is not { } scenario)
+        var isLine = RunsLine && !isAlone;
+
+        if (!isLine && _graph.Scenario is null)
         {
             return null;
         }
 
-        var start = _runs.Start(scenario.Id, IsInRealTime ? 1 : Speed.Speed, isPaused, _desk.Customer?.Id, until);
+        var start = _runs.Start(isLine ? null : _graph.Scenario?.Id, IsInRealTime ? 1 : Speed.Speed, isPaused, _desk.Customer?.Id, until);
 
         if (start.IsStarted)
         {
@@ -187,8 +214,16 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
         return start.Run;
     }
 
+    partial void OnRunsLineChanged(bool value)
+    {
+        Speed = _speeds[value ? 1 : 0];
+        LookOutside();
+    }
+
     partial void OnSpeedChanged(SpeedChoice value)
     {
+        _speeds[RunsLine ? 1 : 0] = value;
+
         if (_run is { State: not RunState.Ended, Request.LeavesStudio: false } run)
         {
             run.Speed = value.Speed;
@@ -228,9 +263,22 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
         LookOutside();
     }
 
-    private void OnDeskChanged(object? sender, EventArgs e) => LookOutside();
+    private void OnDeskChanged(object? sender, EventArgs e)
+    {
+        var (isAnother, hadLine) = (_desk.Project?.Id != _project, HasLine);
+        _project = _desk.Project?.Id;
+        HasLine = _desk.Project?.Products.Count > 0;
 
-    private void LookOutside() => IsInRealTime = _graph.Scenario is { } scenario && _desk.Project?.LeadsOutside(scenario.Id) == true;
+        // Whoever makes something wants to see it made. From then on they say themselves what runs.
+        if (isAnother || HasLine != hadLine)
+        {
+            RunsLine = HasLine;
+        }
+
+        LookOutside();
+    }
+
+    private void LookOutside() => IsInRealTime = (RunsLine || _graph.Scenario is not null) && _desk.Project?.LeadsOutside(RunsLine ? null : _graph.Scenario?.Id) == true;
 
     private void OnLanguageChanged(object? sender, EventArgs e) => ShowState();
 
@@ -261,7 +309,9 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
     {
         if (_run is { } run)
         {
-            Elapsed = run.Elapsed.ToString(run.Elapsed.TotalHours >= 1 ? @"h\:mm\:ss\.f" : @"mm\:ss\.f", CultureInfo.InvariantCulture);
+            // A line runs for days, and says so in hours.
+            var (time, hours) = (run.Elapsed, (int)run.Elapsed.TotalHours);
+            Elapsed = (hours > 0 ? $"{hours}:" : string.Empty) + time.ToString(@"mm\:ss\.f", CultureInfo.InvariantCulture);
 
             // When it is over it stays as it was, for as long as its trace is there to be read.
             if (_result is null && run.State != RunState.Ended)

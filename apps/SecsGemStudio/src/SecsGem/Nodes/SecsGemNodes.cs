@@ -31,6 +31,10 @@ internal sealed partial class SecsGemNodes : INodeSet
     public IReadOnlyDictionary<string, INodeExecutor> Executors { get; }
 
     /// <inheritdoc/>
+    public bool HasLost(Id<Endpoint> machine)
+        => _sessions.Values.Any(session => session.IsValueCreated && session.Value.MachineEndpoint.Id == machine && !session.Value.IsUp);
+
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         foreach (var session in _sessions.Values.Where(session => session.IsValueCreated))

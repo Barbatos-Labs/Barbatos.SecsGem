@@ -78,4 +78,12 @@ public sealed partial class StationViewModel(Endpoint model) : ObservableObject
     /// <summary>Gets how long that still takes, in words.</summary>
     [ObservableProperty]
     public partial string WorkText { get; internal set; } = string.Empty;
+
+    /// <summary>Gets the lot that it has in a run of the line, or what else it does there.</summary>
+    [ObservableProperty]
+    public partial string LotText { get; internal set; } = string.Empty;
+
+    /// <summary>Gets how many lots wait that it could do, and how many it is done with.</summary>
+    [ObservableProperty]
+    public partial string LineText { get; internal set; } = string.Empty;
 }

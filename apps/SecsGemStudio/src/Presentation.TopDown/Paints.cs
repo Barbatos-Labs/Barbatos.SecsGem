@@ -51,16 +51,29 @@ internal static class Paints
         [EndpointArchetype.Stocker] = Paint(Of(158, 148, 172)),
     };
 
+    private static readonly Dictionary<LotLook, Color> Lots = new()
+    {
+        [LotLook.Usual] = Of(185, 165, 232),
+        [LotLook.Hot] = Of(255, 196, 64),
+        [LotLook.Held] = Of(240, 72, 62),
+        [LotLook.Followed] = Of(120, 220, 255),
+    };
+
     private static readonly Dictionary<LampState, Material> LampPaints = Lamps.ToDictionary(lamp => lamp.Key, lamp => Paint(lamp.Value));
     private static readonly Dictionary<PacketGroup, Material> PacketPaints = Packets.ToDictionary(packet => packet.Key, packet => Paint(packet.Value));
     private static readonly Dictionary<LampState, Brush> LampBrushes = Lamps.ToDictionary(lamp => lamp.Key, lamp => Brush(lamp.Value));
     private static readonly Dictionary<PacketGroup, Brush> PacketBrushes = Packets.ToDictionary(packet => packet.Key, packet => Brush(packet.Value));
+    private static readonly Dictionary<LotLook, Material> LotPaints = Lots.ToDictionary(lot => lot.Key, lot => Paint(lot.Value));
+    private static readonly Dictionary<LotLook, Brush> LotBrushes = Lots.ToDictionary(lot => lot.Key, lot => Brush(lot.Value));
 
     /// <summary>Gets what is behind a text, so that it can be read over a machine.</summary>
     public static Brush Plate { get; } = Brush(Color.FromArgb(200, 24, 27, 32));
 
     /// <summary>Gets what is behind the words about something that went wrong.</summary>
     public static Brush Strike { get; } = Brush(Color.FromArgb(230, 158, 44, 40));
+
+    /// <summary>Gets the words about the lots of a machine.</summary>
+    public static Brush LotWords { get; } = Brush(Of(185, 165, 232));
 
     public static Material Floor { get; } = Paint(Of(44, 50, 58));
 
@@ -90,6 +103,10 @@ internal static class Paints
     public static Brush BrushOf(LampState lamp) => LampBrushes[lamp];
 
     public static Brush BrushOf(PacketGroup group) => PacketBrushes[group];
+
+    public static Material Of(LotLook look) => LotPaints[look];
+
+    public static Brush BrushOf(LotLook look) => LotBrushes[look];
 
     private static Color Of(byte red, byte green, byte blue) => Color.FromRgb(red, green, blue);
 

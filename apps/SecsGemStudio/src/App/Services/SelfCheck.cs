@@ -17,6 +17,7 @@ using Barbatos.SecsGemStudio.Presentation.Graph;
 using Barbatos.SecsGemStudio.Presentation.Guides;
 using Barbatos.SecsGemStudio.Presentation.Inspector;
 using Barbatos.SecsGemStudio.Presentation.Messages;
+using Barbatos.SecsGemStudio.Presentation.Production;
 using Barbatos.SecsGemStudio.Presentation.Projects;
 using Barbatos.SecsGemStudio.Presentation.Running;
 using Barbatos.SecsGemStudio.Presentation.Updating;
@@ -28,7 +29,7 @@ namespace Barbatos.SecsGemStudio.App.Services;
 /// <c>SecsGemStudio --self-check folder [--language vi-VN]</c> ends with 0 if every scenario passed and nothing went wrong.
 /// The pictures that the manual has are in <c>manual</c> below that folder, under the names that it has for them.
 /// </remarks>
-internal sealed partial class SelfCheck(ShellViewModel shell, PanelsViewModel panels, RunViewModel run, TraceViewModel trace, FloorViewModel floor, ScenarioGraphViewModel graph, ProjectTreeViewModel tree, MessagesViewModel messages, CustomersViewModel customers, InspectorViewModel inspector, GuideViewModel guide, VersionsViewModel versions, ISelection selection, IStudioTexts texts, FileLoggerProvider log)
+internal sealed partial class SelfCheck(ShellViewModel shell, PanelsViewModel panels, RunViewModel run, TraceViewModel trace, FloorViewModel floor, ScenarioGraphViewModel graph, ProjectTreeViewModel tree, MessagesViewModel messages, CustomersViewModel customers, ProductionViewModel production, LotsViewModel lots, InspectorViewModel inspector, GuideViewModel guide, VersionsViewModel versions, ISelection selection, IStudioTexts texts, FileLoggerProvider log)
 {
     /// <summary>What Studio ends with when its log has an error.</summary>
     public const int SomethingWentWrong = 3;
@@ -48,6 +49,7 @@ internal sealed partial class SelfCheck(ShellViewModel shell, PanelsViewModel pa
     public async Task<int> RunAsync(MainWindow window, string folder)
     {
         Directory.CreateDirectory(Path.Combine(folder, Manual));
+        List<string> missing = [];
 
         try
         {
@@ -73,7 +75,11 @@ internal sealed partial class SelfCheck(ShellViewModel shell, PanelsViewModel pa
             await Task.Delay(700);
             Picture(window, folder, "4-waiting");
             Picture(window, folder, $"{Manual}/waiting", window.MiddlePart);
-            var hasCounted = graph.Nodes.Any(node => node.WaitPart > 0) && floor.Stations.Any(station => station.WorkPart > 0);
+            Expect(graph.Nodes.Any(node => node.WaitPart > 0), "a step that waits has a countdown");
+
+            // The machine begins on the floor when what it was told has come to it there.
+            await UntilAsync(() => floor.Stations.Any(station => station.WorkPart > 0), TimeSpan.FromSeconds(20));
+            Expect(floor.Stations.Any(station => station.WorkPart > 0), "a machine at work has a bar");
 
             run.Speed = run.Speeds[^1];
             await UntilAsync(() => !run.IsRunning, TimeSpan.FromSeconds(30));
@@ -86,7 +92,8 @@ internal sealed partial class SelfCheck(ShellViewModel shell, PanelsViewModel pa
 
             // The messages go on for a while on the floor, and the lamps are what they are when all have arrived.
             await UntilAsync(() => !floor.IsMoving, TimeSpan.FromSeconds(30));
-            var lamps = floor.Stations.Select(station => station.Lamp).ToList();
+            Expect(run.HasPassed == true, "the first lot passes");
+            Expect(floor.Stations.All(station => station.Lamp == LampState.Ready), "every lamp is green afterwards");
             floor.ReplayCommand.Execute(null);
             await UntilAsync(() => floor.Packets.Count > 0, TimeSpan.FromSeconds(5));
             await Task.Delay(PacketPlayer.Trip / 2);
@@ -127,7 +134,6 @@ internal sealed partial class SelfCheck(ShellViewModel shell, PanelsViewModel pa
             Picture(window, folder, "9-outside");
 
             await File.WriteAllLinesAsync(Path.Combine(folder, "wire.txt"), wire);
-            var hasPassed = hasCounted && run.HasPassed == true && lamps.TrueForAll(lamp => lamp == LampState.Ready);
 
             // Nobody is there to say whether that may go, and with nothing changed nobody has to.
             while (shell.CanUndo)
@@ -147,7 +153,7 @@ internal sealed partial class SelfCheck(ShellViewModel shell, PanelsViewModel pa
                     await SettleAsync();
                     run.StartCommand.Execute(null);
                     await UntilAsync(() => !run.IsRunning, TimeSpan.FromSeconds(30));
-                    hasPassed &= run.HasPassed == true;
+                    Expect(run.HasPassed == true, $"{scenario.Name} of {sample.Key} passes");
 
                     if (sample.Key == "trouble" && scenario == tree.Scenarios[0])
                     {
@@ -162,6 +168,12 @@ internal sealed partial class SelfCheck(ShellViewModel shell, PanelsViewModel pa
                 guide.NextCommand.Execute(null);
                 await SettleAsync();
                 Picture(window, folder, $"10-{sample.Key}");
+            }
+
+            if (await RunLineAsync(window, folder) is { Count: > 0 } left)
+            {
+                await File.WriteAllLinesAsync(Path.Combine(folder, "error.txt"), left);
+                return SomethingWentWrong;
             }
 
             if (await LookAtVersionsAsync(window, folder) is { Count: > 0 } about)
@@ -196,6 +208,12 @@ internal sealed partial class SelfCheck(ShellViewModel shell, PanelsViewModel pa
                 }
             }
 
+            if (missing.Count > 0)
+            {
+                await File.WriteAllLinesAsync(Path.Combine(folder, "error.txt"), missing.Select(what => $"It is not so that {what}."));
+                return 1;
+            }
+
             // A window that is only half there has said so in the log, and nowhere else.
             if (!log.Errors.IsEmpty)
             {
@@ -203,7 +221,15 @@ internal sealed partial class SelfCheck(ShellViewModel shell, PanelsViewModel pa
                 return SomethingWentWrong;
             }
 
-            return hasPassed ? 0 : 1;
+            return 0;
+
+            void Expect(bool isSo, string what)
+            {
+                if (!isSo)
+                {
+                    missing.Add(what);
+                }
+            }
         }
         catch (Exception exception)
         {

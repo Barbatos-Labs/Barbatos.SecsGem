@@ -1,0 +1,215 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
+                    xmlns:views="clr-namespace:Barbatos.SecsGemStudio.App.Views"
+                    xmlns:graph="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation.Graph">
+
+  <!-- Tables and lists that more than one page has. -->
+  <Style x:Key="Look.Cell" TargetType="TextBox" BasedOn="{StaticResource Look.Field}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style x:Key="Look.Table" TargetType="{x:Type views:DefinitionGrid}">
+    <Setter Property="AutoGenerateColumns" Value="False" />
+    <Setter Property="CanUserAddRows" Value="False" />
+    <Setter Property="CanUserDeleteRows" Value="False" />
+    <Setter Property="CanUserSortColumns" Value="False" />
+    <Setter Property="HeadersVisibility" Value="All" />
+    <Setter Property="RowHeaderWidth" Value="20" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="CanUserResizeRows" Value="False" />
+    <Setter Property="graph:DragSource.IsOn" Value="True" />
+    <Setter Property="graph:Menu.About" Value="{Binding}" />
+    <Setter Property="SelectionMode" Value="Single" />
+    <Setter Property="GridLinesVisibility" Value="Horizontal" />
+    <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource Look.Line}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="RowBackground" Value="Transparent" />
+    <Setter Property="ColumnHeaderStyle">
+      <Setter.Value>
+        <Style TargetType="DataGridColumnHeader">
+          <Setter Property="Background" Value="Transparent" />
+          <Setter Property="Foreground" Value="{StaticResource Look.Dim}" />
+          <Setter Property="Padding" Value="8,5" />
+          <Setter Property="BorderBrush" Value="{StaticResource Look.Line}" />
+          <Setter Property="BorderThickness" Value="0,0,0,1" />
+          <Setter Property="HorizontalContentAlignment" Value="Left" />
+        </Style>
+      </Setter.Value>
+    </Setter>
+    <!-- What a row is taken by: all else in it is there to be written in. -->
+    <Setter Property="RowHeaderStyle">
+      <Setter.Value>
+        <Style TargetType="DataGridRowHeader">
+          <Setter Property="Cursor" Value="{StaticResource Look.Grab}" />
+          <Setter Property="ToolTip" Value="{i18n:StringLocalizer Text='machine.grip', Live=True}" />
+          <Setter Property="Template">
+            <Setter.Value>
+              <ControlTemplate TargetType="DataGridRowHeader">
+                <Border Background="Transparent">
+                  <Path x:Name="Dots" Width="8" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{StaticResource Look.Dim}" Opacity="0.55"
+                        Data="M0,0 h2 v2 h-2 z M6,0 h2 v2 h-2 z M0,6 h2 v2 h-2 z M6,6 h2 v2 h-2 z M0,12 h2 v2 h-2 z M6,12 h2 v2 h-2 z" />
+                </Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Dots" Property="Fill" Value="{StaticResource Look.Text}" />
+                    <Setter TargetName="Dots" Property="Opacity" Value="1" />
+                  </Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </Setter.Value>
+          </Setter>
+        </Style>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="CellStyle">
+      <Setter.Value>
+        <Style TargetType="DataGridCell">
+          <Setter Property="Focusable" Value="False" />
+          <Setter Property="Template">
+            <Setter.Value>
+              <ControlTemplate TargetType="DataGridCell">
+                <ContentPresenter VerticalAlignment="Center" />
+              </ControlTemplate>
+            </Setter.Value>
+          </Setter>
+        </Style>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="RowStyle">
+      <Setter.Value>
+        <Style TargetType="DataGridRow">
+          <Setter Property="Background" Value="Transparent" />
+          <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter Property="Background" Value="{StaticResource Look.Raised}" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter Property="Background" Value="{StaticResource Look.Chosen}" />
+            </Trigger>
+            <Trigger Property="graph:Menu.IsOpen" Value="True">
+              <Setter Property="Background" Value="{StaticResource Look.Hover}" />
+            </Trigger>
+            <DataTrigger Binding="{Binding IsWrong}" Value="True">
+              <Setter Property="Background" Value="#4A2529" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsAimedAt}" Value="True">
+              <Setter Property="Background" Value="#604C9AFF" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="Look.Tab" TargetType="TabItem">
+    <Setter Property="Foreground" Value="{StaticResource Look.Dim}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TabItem">
+          <Border x:Name="Back" Margin="0,0,4,0" CornerRadius="4" Background="Transparent" Padding="10,4" Cursor="Hand">
+            <ContentPresenter ContentSource="Header" TextElement.Foreground="{TemplateBinding Foreground}" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger SourceName="Back" Property="IsMouseOver" Value="True">
+              <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+              <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Raised}" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+              <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Chosen}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- A line of a list with columns. -->
+  <Style x:Key="Look.ListLine" TargetType="ListViewItem">
+    <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ListViewItem">
+          <Border x:Name="Back" Background="Transparent" Padding="1,2,4,2" BorderBrush="Transparent" BorderThickness="3,0,0,0">
+            <GridViewRowPresenter />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Hover}" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Chosen}" />
+              <Setter TargetName="Back" Property="BorderBrush" Value="{StaticResource Look.Accent}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- The head of a column that the list is in no order of. -->
+  <Style x:Key="Look.ListHead" TargetType="GridViewColumnHeader">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="GridViewColumnHeader">
+          <Grid x:Name="Back" Background="Transparent">
+            <TextBlock Margin="6,3" FontSize="11.5" Foreground="{StaticResource Look.Dim}" Text="{TemplateBinding Content}" TextTrimming="CharacterEllipsis" />
+            <Thumb x:Name="PART_HeaderGripper" Width="6" HorizontalAlignment="Right" Cursor="SizeWE">
+              <Thumb.Template>
+                <ControlTemplate TargetType="Thumb">
+                  <Border Background="Transparent" />
+                </ControlTemplate>
+              </Thumb.Template>
+            </Thumb>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Role" Value="Padding">
+              <Setter TargetName="Back" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- One of a few things to choose from, all of them in sight. -->
+  <Style x:Key="Look.Segment" TargetType="RadioButton">
+    <Setter Property="Foreground" Value="{StaticResource Look.Dim}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Look.Focus}" />
+    <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <Border x:Name="Back" Padding="9,3" CornerRadius="3" Background="Transparent">
+            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Hover}" />
+              <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Chosen}" />
+              <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.55" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="Look.Segments" TargetType="Border">
+    <Setter Property="Padding" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Background" Value="{StaticResource Look.Raised}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Look.Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+</ResourceDictionary>

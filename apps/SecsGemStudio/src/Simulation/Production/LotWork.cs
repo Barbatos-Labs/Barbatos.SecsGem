@@ -111,9 +111,7 @@ internal sealed class LotWork
                     Until = Until,
                     ReleasedAt = ReleasedAt,
                     Visits = [.. _visits],
-
-                    // What will be is not yet so.
-                    Good = _bad.Count(bad => bad is null || (State is LotState.Moving or LotState.Running && bad.Value.Step == Step)),
+                    Good = _bad.Count(bad => !IsKnown(bad)),
                     Trouble = Trouble,
                 };
             }
@@ -144,7 +142,7 @@ internal sealed class LotWork
     {
         lock (_gate)
         {
-            return [.. _bad.Select((bad, index) => new UnitInfo(index + 1, CodeOf(index + 1), bad?.Step, bad?.Reason ?? string.Empty))];
+            return [.. _bad.Select((bad, index) => IsKnown(bad) ? new UnitInfo(index + 1, CodeOf(index + 1), bad!.Value.Step, bad.Value.Reason) : new UnitInfo(index + 1, CodeOf(index + 1)))];
         }
     }
 
@@ -216,6 +214,9 @@ internal sealed class LotWork
             _seen = null;
         }
     }
+
+    /// <summary>Asks whether a unit is bad already. What will be after the step that the lot is at is not yet so.</summary>
+    private bool IsKnown((int Step, string Reason)? bad) => bad is { } known && !(State is LotState.Moving or LotState.Running && known.Step == Step);
 
     private void MarkBad(int unit, int step, string reason)
     {

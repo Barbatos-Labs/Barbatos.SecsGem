@@ -115,6 +115,13 @@
               <TextBlock Margin="8,0,0,0" Text="{i18n:StringLocalizer Text='shell.run'}" />
             </StackPanel>
           </Button>
+          <!-- What the button runs, as long as there is something to choose. -->
+          <Border Style="{StaticResource Look.Segments}" Margin="0,0,4,0" aq:Directives.Show="{Binding HasLine}" IsEnabled="{aq:Expr '!IsRunning'}">
+            <StackPanel Orientation="Horizontal">
+              <RadioButton Style="{StaticResource Look.Segment}" IsChecked="{Binding RunsLine}" Content="{i18n:StringLocalizer Text='shell.run-line'}" ToolTip="{i18n:StringLocalizer Text='shell.run-line-tip'}" />
+              <RadioButton Style="{StaticResource Look.Segment}" IsChecked="{Binding RunsScenario}" Content="{i18n:StringLocalizer Text='shell.run-scenario'}" ToolTip="{i18n:StringLocalizer Text='shell.run-scenario-tip'}" />
+            </StackPanel>
+          </Border>
           <Button Command="{Binding PauseCommand}" ToolTip="{i18n:StringLocalizer Text='shell.pause-tip'}">
             <Path>
               <Path.Style>

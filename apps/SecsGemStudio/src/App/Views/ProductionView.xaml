@@ -1,0 +1,309 @@
+<UserControl x:Class="Barbatos.SecsGemStudio.App.Views.ProductionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:aq="http://schemas.barbatos.co/aquarius/2026/xaml"
+             xmlns:menus="clr-namespace:Barbatos.SecsGemStudio.Presentation.Menus;assembly=Barbatos.SecsGemStudio.Presentation"
+             xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
+             xmlns:views="clr-namespace:Barbatos.SecsGemStudio.App.Views"
+             xmlns:graph="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation.Graph"
+             xmlns:production="clr-namespace:Barbatos.SecsGemStudio.Presentation.Production;assembly=Barbatos.SecsGemStudio.Presentation"
+             aq:Setup.ViewModel="{x:Type production:ProductionViewModel}">
+  <UserControl.Resources>
+    <Style TargetType="{x:Type views:DefinitionGrid}" BasedOn="{StaticResource Look.Table}">
+      <Setter Property="graph:Menu.Source" Value="{x:Type menus:ProductionMenu}" />
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
+      <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+    </Style>
+
+    <!-- A product among the others, beside each other for as long as there is room. -->
+    <Style x:Key="Chip" TargetType="ListBoxItem">
+      <Setter Property="Foreground" Value="{StaticResource Look.Dim}" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="Back" Margin="0,0,4,4" CornerRadius="4" Background="Transparent" Padding="10,4">
+              <ContentPresenter />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+                <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Raised}" />
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+                <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Chosen}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- The machines that can do a step. What is closed says which, and what is open has all that there are. -->
+    <Style x:Key="Opener" TargetType="ToggleButton">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Look.Focus}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <DockPanel Background="Transparent">
+              <Path DockPanel.Dock="Right" Margin="4,0,8,0" VerticalAlignment="Center" Stroke="{StaticResource Look.Dim}" StrokeThickness="1.3" Data="M0,0 L4,4 L8,0" />
+              <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center" />
+            </DockPanel>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </UserControl.Resources>
+
+  <Grid Background="{StaticResource Look.Panel}">
+    <StackPanel MaxWidth="460" Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center" aq:Directives.Show="{aq:Expr 'HasProject &amp;&amp; !HasProducts'}">
+      <TextBlock Style="{StaticResource Look.Help}" FontSize="13" TextAlignment="Center" Text="{i18n:StringLocalizer Text='production.none'}" />
+      <Button Margin="0,14,0,0" HorizontalAlignment="Center" Style="{StaticResource Look.Button}" Command="{Binding AddCommand}" Content="{i18n:StringLocalizer Text='production.add'}" />
+    </StackPanel>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" aq:Directives.Show="{Binding HasProducts}">
+      <StackPanel Margin="12,10,12,14">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,1,0,0">
+            <Button Margin="0,0,6,0" Style="{StaticResource Look.SmallButton}" Command="{Binding AddCommand}" Content="{i18n:StringLocalizer Text='production.add'}" />
+            <Button Margin="0,0,6,0" Style="{StaticResource Look.SmallButton}" Command="{Binding DuplicateCommand}" Content="{i18n:StringLocalizer Text='production.duplicate'}" />
+            <Button Style="{StaticResource Look.SmallButton}" Command="{Binding RemoveCommand}" Content="{i18n:StringLocalizer Text='production.remove'}" />
+          </StackPanel>
+          <ListBox x:Name="Products" Background="Transparent" BorderThickness="0" Padding="0" ItemContainerStyle="{StaticResource Chip}" ItemsSource="{Binding Products}" SelectedItem="{Binding Selected}"
+                   AutomationProperties.Name="{i18n:StringLocalizer Text='production.products'}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel />
+              </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.Template>
+              <ControlTemplate TargetType="ListBox">
+                <ItemsPresenter />
+              </ControlTemplate>
+            </ListBox.Template>
+          </ListBox>
+        </DockPanel>
+
+        <WrapPanel Margin="0,8,-12,0" DataContext="{Binding Product}">
+          <WrapPanel.Style>
+            <Style TargetType="WrapPanel">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsWrong}" Value="True">
+                  <Setter Property="Background" Value="#4A2529" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </WrapPanel.Style>
+          <StackPanel Width="170" Margin="0,0,12,8">
+            <TextBlock Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='production.name'}" />
+            <TextBox Style="{StaticResource Look.Field}" Text="{Binding Name}" />
+          </StackPanel>
+          <StackPanel Width="210" Margin="0,0,12,8" ToolTip="{i18n:StringLocalizer Text='production.code-tip'}">
+            <TextBlock Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='production.lot-code'}" />
+            <TextBox Style="{StaticResource Look.Field}" Text="{Binding LotCode}" />
+            <TextBlock Style="{StaticResource Look.Help}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding LotSample}" ToolTip="{Binding LotSample}" />
+          </StackPanel>
+          <StackPanel Width="210" Margin="0,0,12,8" ToolTip="{i18n:StringLocalizer Text='production.code-tip'}">
+            <TextBlock Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='production.unit-code'}" />
+            <TextBox Style="{StaticResource Look.Field}" Text="{Binding UnitCode}" />
+            <TextBlock Style="{StaticResource Look.Help}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding UnitSample}" ToolTip="{Binding UnitSample}" />
+          </StackPanel>
+          <StackPanel Width="124" Margin="0,0,12,8">
+            <TextBlock Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='production.lot-size'}" />
+            <TextBox Style="{StaticResource Look.Field}" Text="{Binding LotSize}" />
+          </StackPanel>
+          <StackPanel Width="100" Margin="0,0,12,8" ToolTip="{i18n:StringLocalizer Text='production.share-tip'}">
+            <TextBlock Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='production.share'}" />
+            <TextBox Style="{StaticResource Look.Field}" Text="{Binding Share}" />
+          </StackPanel>
+        </WrapPanel>
+
+        <TextBlock Style="{StaticResource Look.Heading}" Margin="0,6,0,2" Text="{i18n:StringLocalizer Text='production.route'}" />
+        <TextBlock Style="{StaticResource Look.Help}" Margin="0,0,0,4" Text="{i18n:StringLocalizer Text='production.route-help'}" />
+        <StackPanel DataContext="{Binding Route}">
+          <views:DefinitionGrid x:Name="Route" HasOrder="True" IsPartOfPage="True" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+            <views:DefinitionGrid.Columns>
+              <DataGridTemplateColumn Width="1.3*" MinWidth="110" Header="{i18n:StringLocalizer Text='production.step'}">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Name}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Width="1.3*" MinWidth="110" Header="{i18n:StringLocalizer Text='production.machines'}">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <Grid>
+                      <ToggleButton x:Name="Open" Style="{StaticResource Opener}" ToolTip="{Binding MachineNames}">
+                        <Grid>
+                          <TextBlock x:Name="Which" Text="{Binding MachineNames}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock x:Name="None" Foreground="{StaticResource Look.Wait}" Text="{i18n:StringLocalizer Text='production.no-machine'}" Visibility="Collapsed" />
+                        </Grid>
+                      </ToggleButton>
+                      <Popup x:Name="Choices" IsOpen="{Binding IsChecked, ElementName=Open}" StaysOpen="False" AllowsTransparency="True" Placement="Bottom" PlacementTarget="{Binding ElementName=Open}">
+                        <Border MinWidth="190" MaxWidth="320" MaxHeight="300" Padding="10,6" CornerRadius="5" Background="{StaticResource Look.Panel}" BorderBrush="{StaticResource Look.Line}" BorderThickness="1" TextElement.Foreground="{StaticResource Look.Text}">
+                          <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Margin="0,0,0,4" Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='production.machines-tip'}" />
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                              <ItemsControl ItemsSource="{Binding Machines}">
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate>
+                                    <CheckBox Style="{StaticResource Look.Tick}" IsChecked="{Binding IsTaken}" Content="{Binding Name}" />
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </ScrollViewer>
+                          </DockPanel>
+                        </Border>
+                      </Popup>
+                    </Grid>
+                    <DataTemplate.Triggers>
+                      <DataTrigger Binding="{Binding HasNoMachine}" Value="True">
+                        <Setter TargetName="None" Property="Visibility" Value="Visible" />
+                      </DataTrigger>
+                      <!-- A click that closes the list would open it again at once. -->
+                      <DataTrigger Binding="{Binding IsOpen, ElementName=Choices}" Value="True">
+                        <Setter TargetName="Open" Property="IsHitTestVisible" Value="False" />
+                      </DataTrigger>
+                    </DataTemplate.Triggers>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Width="1.2*" MinWidth="105" Header="{i18n:StringLocalizer Text='production.scenario'}">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <ComboBox Style="{StaticResource Look.Choice}" BorderThickness="0" Background="Transparent" ItemsSource="{Binding Scenarios}" SelectedItem="{Binding Scenario, UpdateSourceTrigger=PropertyChanged}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Width="1.2*" MinWidth="115" Header="{i18n:StringLocalizer Text='production.preparation'}">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <ComboBox Style="{StaticResource Look.Choice}" BorderThickness="0" Background="Transparent" ItemsSource="{Binding Scenarios}" SelectedItem="{Binding Preparation, UpdateSourceTrigger=PropertyChanged}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Width="1*" MinWidth="80" Header="{i18n:StringLocalizer Text='production.recipe'}">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Recipe}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Width="SizeToHeader" MinWidth="64" Header="{i18n:StringLocalizer Text='production.seconds'}">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Seconds}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Width="SizeToHeader" MinWidth="64" Header="{i18n:StringLocalizer Text='production.spread'}">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Spread}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Width="SizeToHeader" MinWidth="64" Header="{i18n:StringLocalizer Text='production.fail-rate'}">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBox Style="{StaticResource Look.Cell}" Text="{Binding FailRate}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+            </views:DefinitionGrid.Columns>
+          </views:DefinitionGrid>
+          <WrapPanel Margin="0,6,0,0">
+            <Button Margin="0,0,6,4" Style="{StaticResource Look.SmallButton}" Command="{Binding AddCommand}" Content="{i18n:StringLocalizer Text='machine.add'}" />
+            <Button Margin="0,0,6,4" Style="{StaticResource Look.SmallButton}" Command="{Binding RemoveCommand}" Content="{i18n:StringLocalizer Text='machine.remove'}" />
+            <Button Margin="0,0,6,4" Style="{StaticResource Look.SmallButton}" Command="{Binding MoveUpCommand}" Content="{i18n:StringLocalizer Text='production.up'}" ToolTip="Alt+↑" />
+            <Button Margin="0,0,6,4" Style="{StaticResource Look.SmallButton}" Command="{Binding MoveDownCommand}" Content="{i18n:StringLocalizer Text='production.down'}" ToolTip="Alt+↓" />
+          </WrapPanel>
+        </StackPanel>
+        <TextBlock Margin="0,4,0,0" Style="{StaticResource Look.Help}" Foreground="{StaticResource Look.Text}" Text="{Binding Pace}" />
+
+        <StackPanel aq:Directives.Show="{aq:Expr 'Step != null'}">
+          <StackPanel DataContext="{Binding Step}">
+            <TextBlock Style="{StaticResource Look.Heading}" Margin="0,16,0,2" Text="{Binding MaterialsTitle}" />
+            <StackPanel DataContext="{Binding Materials}">
+              <views:DefinitionGrid HasOrder="True" IsPartOfPage="True" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+                <views:DefinitionGrid.Columns>
+                  <DataGridTemplateColumn Width="2*" MinWidth="110" Header="{i18n:StringLocalizer Text='production.material'}">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Name}" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTemplateColumn Width="2*" MinWidth="110" Header="{i18n:StringLocalizer Text='production.material-code'}">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Code}" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTemplateColumn Width="SizeToHeader" MinWidth="120" Header="{i18n:StringLocalizer Text='production.lasts'}">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Lasts}" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                </views:DefinitionGrid.Columns>
+              </views:DefinitionGrid>
+              <WrapPanel Margin="0,6,0,0">
+                <Button Margin="0,0,6,4" Style="{StaticResource Look.SmallButton}" Command="{Binding AddCommand}" Content="{i18n:StringLocalizer Text='machine.add'}" />
+                <Button Margin="0,0,6,4" Style="{StaticResource Look.SmallButton}" Command="{Binding RemoveCommand}" Content="{i18n:StringLocalizer Text='machine.remove'}" />
+                <Button Margin="0,0,6,4" Style="{StaticResource Look.SmallButton}" Command="{Binding MoveUpCommand}" Content="{i18n:StringLocalizer Text='production.up'}" ToolTip="Alt+↑" />
+                <Button Margin="0,0,6,4" Style="{StaticResource Look.SmallButton}" Command="{Binding MoveDownCommand}" Content="{i18n:StringLocalizer Text='production.down'}" ToolTip="Alt+↓" />
+              </WrapPanel>
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+
+        <Border Margin="0,16,0,0" Height="1" Background="{StaticResource Look.Line}" />
+        <TextBlock Style="{StaticResource Look.Heading}" Margin="0,10,0,4" Text="{i18n:StringLocalizer Text='production.plan'}" />
+        <WrapPanel Margin="0,0,-12,0" DataContext="{Binding Plan}">
+          <WrapPanel.Style>
+            <Style TargetType="WrapPanel">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsWrong}" Value="True">
+                  <Setter Property="Background" Value="#4A2529" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </WrapPanel.Style>
+          <StackPanel Width="160" Margin="0,0,12,8">
+            <TextBlock Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='production.release'}" />
+            <TextBox Style="{StaticResource Look.Field}" Text="{Binding ReleaseSeconds}" />
+          </StackPanel>
+          <StackPanel Width="160" Margin="0,0,12,8">
+            <TextBlock Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='production.most-lots'}" />
+            <TextBox Style="{StaticResource Look.Field}" Text="{Binding MostLots}" />
+          </StackPanel>
+          <StackPanel Width="110" Margin="0,0,12,8" ToolTip="{i18n:StringLocalizer Text='production.lots-tip'}">
+            <TextBlock Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='production.lots'}" />
+            <TextBox Style="{StaticResource Look.Field}" Text="{Binding Lots}" />
+          </StackPanel>
+          <StackPanel Width="110" Margin="0,0,12,8">
+            <TextBlock Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='production.hot-rate'}" />
+            <TextBox Style="{StaticResource Look.Field}" Text="{Binding HotRate}" />
+          </StackPanel>
+          <StackPanel Width="170" Margin="0,0,12,8">
+            <TextBlock Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='production.move'}" />
+            <TextBox Style="{StaticResource Look.Field}" Text="{Binding MoveSeconds}" />
+          </StackPanel>
+          <StackPanel Width="140" Margin="0,0,12,8" ToolTip="{i18n:StringLocalizer Text='production.seed-tip'}">
+            <TextBlock Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='production.seed'}" />
+            <TextBox Style="{StaticResource Look.Field}" Text="{Binding Seed}" />
+          </StackPanel>
+        </WrapPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

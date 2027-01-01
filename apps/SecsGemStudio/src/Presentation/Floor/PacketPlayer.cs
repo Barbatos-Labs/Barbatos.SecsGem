@@ -109,6 +109,10 @@ public sealed class PacketPlayer
     /// <summary>Gets or sets a value indicating whether every message goes by itself, however long that takes.</summary>
     public bool TakesItsTime { get; set; }
 
+    /// <summary>Gets or sets for how long a message waits at the most before all that wait with it are put together, or null for as long as it takes.</summary>
+    /// <remarks>Of a scenario somebody wants to see each message. Of a line that goes on and on they want to see how it is now.</remarks>
+    public TimeSpan? Patience { get; set; }
+
     /// <summary>Gets those that are on their way.</summary>
     public IReadOnlyList<Packet> Packets => _packets;
 
@@ -127,6 +131,29 @@ public sealed class PacketPlayer
         }
 
         lane.Waiting.Enqueue(happened);
+    }
+
+    /// <summary>Lets nothing else begin on a link for a while, because something is to be seen at the end of it.</summary>
+    public void Hold(Id<Link> link, TimeSpan time)
+    {
+        if (_lanes.TryGetValue(link, out var lane))
+        {
+            lane.Held = time;
+        }
+    }
+
+    /// <summary>Lets what waits wait no longer: nobody has looked for a while, and it has become too much.</summary>
+    /// <param name="most">How much may wait on a link.</param>
+    /// <param name="shown">Told of each thing that is no message.</param>
+    public void Shorten(int most, Action<TraceEvent> shown)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
+
+        foreach (var lane in _lanes.Values.Where(lane => lane.Waiting.Count > most))
+        {
+            Show(lane.Waiting, shown);
+            lane.Waiting.Clear();
+        }
     }
 
     /// <summary>Forgets everything.</summary>
@@ -149,6 +176,8 @@ public sealed class PacketPlayer
             // what an eye can still follow.
             var time = by * (TakesItsTime ? 1 : Math.Clamp(1 + ((lane.Waiting.Count - Usual) / Impatience), 1, Hurry));
             lane.SinceLast += time;
+            lane.Held -= by;
+            lane.Behind = lane.Waiting.Count == 0 ? TimeSpan.Zero : lane.Behind + by;
 
             foreach (var packet in lane.OnTheirWay)
             {
@@ -180,8 +209,14 @@ public sealed class PacketPlayer
 
     private void Begin(Lane lane, Action<TraceEvent> shown)
     {
-        if (!TakesItsTime && lane.OnTheirWay.Count == 0 && lane.Waiting.Count(happened => happened is FrameSent) > MostWaiting)
+        if (!TakesItsTime && IsTooMuch(lane))
         {
+            // Those that go the same way follow each other without a break, so nobody else begins until these are there.
+            if (lane.OnTheirWay.Count > 0)
+            {
+                return;
+            }
+
             List<TraceEvent> all = [.. lane.Waiting];
             lane.Waiting.Clear();
 
@@ -198,7 +233,7 @@ public sealed class PacketPlayer
             return;
         }
 
-        while (lane.Waiting.TryPeek(out var next))
+        while (lane.Held <= TimeSpan.Zero && lane.Waiting.TryPeek(out var next))
         {
             if (next is FrameSent frame)
             {
@@ -223,6 +258,12 @@ public sealed class PacketPlayer
         }
     }
 
+    private bool IsTooMuch(Lane lane)
+    {
+        var frames = lane.Waiting.Count(happened => happened is FrameSent);
+        return frames > MostWaiting || (frames > 1 && lane.Behind > Patience);
+    }
+
     private void Send(Lane lane, IReadOnlyList<TraceEvent> carried)
     {
         var packet = new Packet(carried);
@@ -238,5 +279,11 @@ public sealed class PacketPlayer
         public Queue<Packet> OnTheirWay { get; } = [];
 
         public TimeSpan SinceLast { get; set; }
+
+        /// <summary>Gets or sets for how long nothing begins here. It is over at nought.</summary>
+        public TimeSpan Held { get; set; }
+
+        /// <summary>Gets or sets for how long something has waited without a break.</summary>
+        public TimeSpan Behind { get; set; }
     }
 }

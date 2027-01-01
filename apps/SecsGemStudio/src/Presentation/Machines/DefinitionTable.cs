@@ -59,7 +59,7 @@ public abstract class DefinitionRow<TModel> : DefinitionRow
     internal abstract TModel? Read();
 }
 
-/// <summary>A table of what a machine has.</summary>
+/// <summary>A table of what a machine has, or of the steps of a route.</summary>
 public abstract partial class DefinitionTable : ObservableObject
 {
     private protected DefinitionTable()
@@ -71,10 +71,14 @@ public abstract partial class DefinitionTable : ObservableObject
 
     /// <summary>Gets or sets the row that is selected.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(RemoveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RemoveCommand), nameof(MoveUpCommand), nameof(MoveDownCommand))]
     public partial DefinitionRow? Selected { get; set; }
 
     private bool CanRemove => Selected is not null;
+
+    private bool CanMoveUp => Selected is { } row && Rows.IndexOf(row) > 0;
+
+    private bool CanMoveDown => Selected is { } row && Rows.IndexOf(row) < Rows.Count - 1;
 
     /// <summary>Says what happens if somebody lets go of something over a row, or beside all of them.</summary>
     /// <param name="what">What is dragged.</param>
@@ -84,6 +88,8 @@ public abstract partial class DefinitionTable : ObservableObject
     private protected abstract void OnAdd();
 
     private protected abstract void OnRemove(DefinitionRow row);
+
+    private protected abstract void OnMove(DefinitionRow row, int by);
 
     /// <summary>Puts one more behind the others that is like a row, but for its number.</summary>
     public abstract void Duplicate(DefinitionRow row);
@@ -100,11 +106,30 @@ public abstract partial class DefinitionTable : ObservableObject
         }
     }
 
+    /// <summary>Puts the selected row before the one above it.</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveUp))]
+    private void MoveUp() => Move(-1);
+
+    /// <summary>Puts the selected row behind the one below it.</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveDown))]
+    private void MoveDown() => Move(1);
+
+    private void Move(int by)
+    {
+        if (Selected is { } row)
+        {
+            OnMove(row, by);
+            Selected = row;
+            MoveUpCommand.NotifyCanExecuteChanged();
+            MoveDownCommand.NotifyCanExecuteChanged();
+        }
+    }
+
     /// <summary>Takes a row away.</summary>
     public void Remove(DefinitionRow row) => OnRemove(row);
 }
 
-/// <summary>A table of one kind of thing that a machine has.</summary>
+/// <summary>A table of one kind of thing.</summary>
 /// <typeparam name="TModel">What that is.</typeparam>
 /// <param name="make">Makes a row of it, or a new one that comes after the others.</param>
 /// <param name="put">Puts all of them into the project.</param>
@@ -120,29 +145,54 @@ internal sealed class DefinitionTable<TModel>(
     where TModel : class
 {
     private bool _isShowing;
+    private ValueList<TModel> _known = [];
 
     /// <summary>Shows what the project has. Rows that say the same stay, and with them the place where somebody types.</summary>
-    public void Show(ValueList<TModel> items)
+    /// <param name="items">That.</param>
+    /// <param name="isOfAnother">Whether it belongs to somebody else than what was shown before.</param>
+    public void Show(ValueList<TModel> items, bool isOfAnother = false)
     {
+        _known = items;
+
+        if (isOfAnother)
+        {
+            Selected = null;
+        }
+
         if (Read(out var read) && read == items)
         {
             return;
         }
 
+        var (selected, number) = (Selected is { } chosen ? Rows.IndexOf(chosen) : -1, 0);
         _isShowing = true;
 
-        foreach (var row in Rows)
+        for (; number < items.Count; number++)
         {
-            row.PropertyChanged -= OnRowChanged;
+            if (number < Rows.Count && ((DefinitionRow<TModel>)Rows[number]).Read() == items[number])
+            {
+                continue;
+            }
+
+            if (number < Rows.Count)
+            {
+                Rows[number].PropertyChanged -= OnRowChanged;
+                Rows[number] = Ready(make(items[number], items));
+            }
+            else
+            {
+                Rows.Add(Ready(make(items[number], items)));
+            }
         }
 
-        Rows.Clear();
-
-        foreach (var item in items)
+        while (Rows.Count > number)
         {
-            Append(make(item, items));
+            Rows[number].PropertyChanged -= OnRowChanged;
+            Rows.RemoveAt(number);
         }
 
+        // Another row in the same place is the same one with another value: somebody has taken something back.
+        Selected = selected >= 0 && selected < Rows.Count ? Rows[selected] : null;
         _isShowing = false;
     }
 
@@ -170,7 +220,7 @@ internal sealed class DefinitionTable<TModel>(
             row = make(change(empty), read);
         }
 
-        Append(row);
+        Rows.Add(Ready(row));
         Selected = row;
         Put();
     }
@@ -180,15 +230,28 @@ internal sealed class DefinitionTable<TModel>(
     private protected override void OnRemove(DefinitionRow row)
     {
         row.PropertyChanged -= OnRowChanged;
+
+        if (Selected == row)
+        {
+            Selected = null;
+        }
+
         Rows.Remove(row);
         Put();
     }
 
-    private void Append(DefinitionRow row)
+    private protected override void OnMove(DefinitionRow row, int by)
+    {
+        var at = Rows.IndexOf(row);
+        Rows.Move(at, at + by);
+        Put();
+    }
+
+    private DefinitionRow Ready(DefinitionRow row)
     {
         row.PropertyChanged += OnRowChanged;
         row.Source = own => (own as DefinitionRow<TModel>)?.Read() is { } model ? drag(model) : null;
-        Rows.Add(row);
+        return row;
     }
 
     private void OnRowChanged(object? sender, PropertyChangedEventArgs e)
@@ -220,8 +283,10 @@ internal sealed class DefinitionTable<TModel>(
 
     private void Put()
     {
-        if (!_isShowing && Read(out var items))
+        // A row also says that something is another when that is only called otherwise.
+        if (!_isShowing && Read(out var items) && items != _known)
         {
+            _known = items;
             put(items);
         }
     }

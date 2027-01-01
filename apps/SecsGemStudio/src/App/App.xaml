@@ -8,6 +8,7 @@
         <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.Dark.xaml" />
         <ResourceDictionary Source="pack://application:,,,/Barbatos.SecsGemStudio.Presentation.Graph;component/Look.xaml" />
         <ResourceDictionary Source="Shapes.xaml" />
+        <ResourceDictionary Source="Tables.xaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </hosting:WpfApplication.Resources>

@@ -52,6 +52,9 @@ internal static class Shapes
     /// <summary>Gets many messages in one.</summary>
     public static MeshGeometry3D ManyPackets { get; } = new MeshBuilder().Box(0, 0.08, 0, 0.7, 0.6, 0.7).Build();
 
+    /// <summary>Gets a lot that is on its way.</summary>
+    public static MeshGeometry3D Lot { get; } = new MeshBuilder().Box(0, 0, 0, FloorViewModel.LotSize, FloorViewModel.LotHeight, FloorViewModel.LotSize).Build();
+
     /// <summary>Gets a machine.</summary>
     public static MeshGeometry3D Of(Endpoint endpoint) => endpoint.Role == EndpointRole.Host ? Host : Machines[endpoint.Archetype];
 }

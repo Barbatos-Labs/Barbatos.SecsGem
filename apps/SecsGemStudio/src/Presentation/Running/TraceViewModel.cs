@@ -27,6 +27,9 @@ public enum TraceKind
     /// <summary>A step that began, waits or is done.</summary>
     Step,
 
+    /// <summary>A lot of the line is somewhere else.</summary>
+    Lot,
+
     /// <summary>A link or a machine is in another state.</summary>
     State,
 
@@ -79,6 +82,9 @@ public enum TraceColumn
 
     /// <summary>The step that it came from.</summary>
     Step,
+
+    /// <summary>The lot that it has to do with.</summary>
+    Lot,
 }
 
 /// <summary>A line of the trace.</summary>
@@ -126,6 +132,9 @@ public sealed class TraceRow : IDraggable
     /// <summary>Gets the step that it came from, or nothing.</summary>
     public string Step => _trace.StepOf(Event);
 
+    /// <summary>Gets the lot that it has to do with, or nothing.</summary>
+    public string Lot => Event.Lot ?? string.Empty;
+
     /// <summary>Gets or sets what the order of the lines goes by. It is asked for often, and is not read again each time.</summary>
     internal string Key { get; set; } = string.Empty;
 }
@@ -146,7 +155,7 @@ public enum TraceEnd
 /// <summary>What happened in the run, a line for each.</summary>
 public sealed partial class TraceViewModel : ObservableObject, IDisposable
 {
-    /// <summary>The most lines that are shown. The run keeps all of them.</summary>
+    /// <summary>The most lines that are shown. The run keeps more of them.</summary>
     internal const int MostRows = 20_000;
 
     private readonly RunFeed _feed;
@@ -156,6 +165,7 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
     private readonly IStudioSettings _settings;
     private readonly TimeProvider _time;
     private readonly List<TraceRow> _all = [];
+    private readonly RowCollection<TraceRow> _rows = [];
 
     /// <summary>Makes it.</summary>
     public TraceViewModel(RunFeed feed, ISelection selection, IStudioTexts texts, IFrameReader reader, IStudioSettings settings, TimeProvider time)
@@ -170,7 +180,15 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Gets the lines.</summary>
-    public ObservableCollection<TraceRow> Rows { get; } = [];
+    public ObservableCollection<TraceRow> Rows => _rows;
+
+    /// <summary>Gets a value indicating whether the lines have lots: it is the line that runs.</summary>
+    [ObservableProperty]
+    public partial bool HasLots { get; private set; }
+
+    /// <summary>Gets or sets the only lot of which there are lines, or null for all of them.</summary>
+    [ObservableProperty]
+    public partial string? OnlyLot { get; set; }
 
     /// <summary>Gets a value indicating whether there is nothing to show.</summary>
     [ObservableProperty]
@@ -246,6 +264,7 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
         FrameSent { Kind: FrameKind.Data } => TraceKind.Message,
         FrameSent => TraceKind.Control,
         NodeStarted or NodeWaiting or NodeFinished => TraceKind.Step,
+        LotChanged => TraceKind.Lot,
         LinkChanged or MachineChanged => TraceKind.State,
         AlarmChanged => TraceKind.Alarm,
         IssueNoted => TraceKind.Issue,
@@ -258,7 +277,7 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
     /// <summary>Says when something was.</summary>
     internal string TimeOf(TimeSpan at) => ShownTime switch
     {
-        TraceTime.Elapsed => at.ToString(at.TotalHours >= 1 ? @"h\:mm\:ss\.fff" : @"mm\:ss\.fff", CultureInfo.InvariantCulture),
+        TraceTime.Elapsed => at.ToString(@"mm\:ss\.fff", CultureInfo.InvariantCulture) is var rest && at.TotalHours >= 1 ? $"{(int)at.TotalHours}:{rest}" : rest,
         TraceTime.Short => OnTheWall(at).ToString("HH:mm:ss", CultureInfo.InvariantCulture),
         _ => OnTheWall(at).ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture),
     };
@@ -301,6 +320,9 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
             case AlarmChanged change:
                 return (NameOf(change.Machine), string.Empty);
 
+            case LotChanged { Machine: { } machine }:
+                return (NameOf(machine), string.Empty);
+
             case DoneByHand { Deed.Endpoint: { } machine }:
                 return (NameOf(machine), string.Empty);
 
@@ -327,6 +349,7 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
         NodeWaiting => _texts["trace.waiting"],
         NodeFinished { Port: { } port } => _texts.Fill("trace.finished-at", ("port", _texts.PortName(port))),
         NodeFinished => _texts["trace.finished"],
+        LotChanged change => LotTextOf(change),
         LogWritten log => log.Text,
         DoneByHand done => _texts.Fill("trace.by-hand", ("what", _texts.Deed(done.Deed, _feed.Run?.Request.Project))),
         IssueNoted noted => $"{noted.Issue.Code}: {_texts.Of(noted.Issue)}",
@@ -366,6 +389,13 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
         }
     }
 
+    private string LotTextOf(LotChanged change)
+    {
+        var route = _feed.Run?.Line?.Find(change.Lot ?? string.Empty)?.Product.Route ?? [];
+        var text = _texts.Fill($"trace.lot.{change.State}", ("step", change.Step < route.Count ? route[change.Step].Name : $"{change.Step + 1}"));
+        return change.Reason is { } reason ? $"{text} {_texts.Of(reason)}" : text;
+    }
+
     private string AlarmOf(AlarmChanged change)
         => _feed.Run?.Request.Project.FindEndpoint(change.Machine)?.Definition.Alarms.Find(alarm => alarm.Id == change.Alarm) is { } known ? $"{known.Id} {known.Text}" : $"{change.Alarm}";
 
@@ -374,10 +404,18 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
         _all.Clear();
         Rows.Clear();
         (Selected, IsEmpty, IsFollowing) = (null, true, true);
+        (HasLots, OnlyLot) = (_feed.Run?.Line is not null, null);
+
+        if (!HasLots && SortedBy == TraceColumn.Lot)
+        {
+            (SortedBy, IsDescending) = (TraceColumn.Time, false);
+        }
     }
 
     private void OnTraceArrived(object? sender, TraceArrivedEventArgs e)
     {
+        List<TraceRow> more = [];
+
         foreach (var happened in e.Events)
         {
             var row = new TraceRow(this, happened);
@@ -386,13 +424,36 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
             if (Fits(row))
             {
                 row.Key = KeyOf(row);
-                Rows.Insert(PlaceOf(row), row);
+                more.Add(row);
             }
         }
 
-        if (Rows.Count > MostRows)
+        // What the run has forgotten is forgotten here as well, and not one line at a time.
+        if (_all.Count > ITraceLog.MostKept + (ITraceLog.MostKept / 8))
         {
-            LeaveOut(Rows.Count - MostRows);
+            _all.RemoveRange(0, _all.Count - ITraceLog.MostKept);
+        }
+
+        if (more.Count < RowCollection<TraceRow>.Few)
+        {
+            more.ForEach(row => Rows.Insert(PlaceOf(row), row));
+
+            if (Rows.Count > MostRows)
+            {
+                LeaveOut(Rows, Rows.Count - MostRows);
+            }
+        }
+        else
+        {
+            _rows.Change(rows =>
+            {
+                more.ForEach(row => rows.Insert(PlaceOf(row), row));
+
+                if (rows.Count > MostRows)
+                {
+                    LeaveOut(rows, rows.Count - MostRows);
+                }
+            });
         }
 
         IsEmpty = Rows.Count == 0;
@@ -427,6 +488,12 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
     partial void OnShowsStepsChanged(bool value) => Fill();
 
     partial void OnShowsControlChanged(bool value) => Fill();
+
+    partial void OnOnlyLotChanged(string? value) => Fill();
+
+    /// <summary>Shows the lines of all lots again.</summary>
+    [RelayCommand]
+    private void ShowAllLots() => OnlyLot = null;
 
     partial void OnSearchChanged(string value) => Fill();
 
@@ -464,13 +531,16 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
     private void Fill()
     {
         var selected = Selected;
-        Rows.Clear();
 
         // A row that is the same object is not read again by whoever shows it.
         var rows = _all.Where(Fits).TakeLast(MostRows).Select(row => new TraceRow(this, row.Event)).ToList();
         rows.ForEach(row => row.Key = KeyOf(row));
         rows.Sort(Compare);
-        rows.ForEach(Rows.Add);
+        _rows.Change(shown =>
+        {
+            shown.Clear();
+            shown.AddRange(rows);
+        });
 
         Selected = selected is null ? null : Rows.FirstOrDefault(row => row.Event == selected.Event);
         IsEmpty = Rows.Count == 0;
@@ -482,6 +552,7 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
         TraceColumn.Name => OrderOf(row.Name),
         TraceColumn.Text => row.Text,
         TraceColumn.Step => row.Step,
+        TraceColumn.Lot => row.Lot,
         _ => string.Empty,
     };
 
@@ -524,33 +595,39 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Leaves out the oldest lines, wherever they are.</summary>
-    private void LeaveOut(int count)
+    private void LeaveOut(IList<TraceRow> rows, int count)
     {
         if (Newest == TraceEnd.Bottom)
         {
+            if (rows is List<TraceRow> all)
+            {
+                all.RemoveRange(0, count);
+                return;
+            }
+
             for (; count > 0; count--)
             {
-                Rows.RemoveAt(0);
+                rows.RemoveAt(0);
             }
 
             return;
         }
 
-        var last = Rows.Select(row => row.Event.Sequence).Order().ElementAt(count - 1);
+        var last = rows.Select(row => row.Event.Sequence).Order().ElementAt(count - 1);
 
-        for (var index = Rows.Count - 1; index >= 0; index--)
+        for (var index = rows.Count - 1; index >= 0; index--)
         {
-            if (Rows[index].Event.Sequence <= last)
+            if (rows[index].Event.Sequence <= last)
             {
-                Rows.RemoveAt(index);
+                rows.RemoveAt(index);
             }
         }
     }
 
-    private bool Fits(TraceRow row) => row.Kind switch
+    private bool Fits(TraceRow row) => (OnlyLot is null || row.Event.Lot == OnlyLot) && row.Kind switch
     {
         TraceKind.Step => ShowsSteps,
         TraceKind.Control => ShowsControl,
         _ => true,
-    } && (Search.Length == 0 || Folding.Matches(Search, row.Name, row.Text, row.From, row.To, row.Step));
+    } && (Search.Length == 0 || Folding.Matches(Search, row.Name, row.Text, row.From, row.To, row.Step, row.Lot));
 }

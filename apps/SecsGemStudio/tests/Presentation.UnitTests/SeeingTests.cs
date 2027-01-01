@@ -376,6 +376,9 @@ public sealed class SeeingTests
         await Desk.UntilAsync(() => arrived);
         desk.Get<RunFeed>().Arrived -= Note;
 
+        // The floor shows something when what was before it has arrived there, and that is with the next picture.
+        desk.Floor.Advance(TimeSpan.FromMilliseconds(16));
+
         void Note(object? sender, TraceArrivedEventArgs e) => arrived = true;
     }
 

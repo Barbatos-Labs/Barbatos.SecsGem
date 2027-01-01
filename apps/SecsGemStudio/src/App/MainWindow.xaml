@@ -96,6 +96,9 @@
             </docking:DockedPanel.Head>
             <views:MachineView />
           </docking:DockedPanel>
+          <docking:DockedPanel Page="Production" Title="{i18n:StringLocalizer Text='shell.tab-production'}">
+            <views:ProductionView />
+          </docking:DockedPanel>
           <docking:DockedPanel Page="Customers" Title="{i18n:StringLocalizer Text='shell.tab-customers'}">
             <views:CustomersView Opened="OnDifferenceOpened" />
           </docking:DockedPanel>
@@ -104,6 +107,9 @@
           </docking:DockedPanel>
           <docking:DockedPanel Page="Trace" Title="{i18n:StringLocalizer Text='shell.tab-trace'}">
             <views:TraceView />
+          </docking:DockedPanel>
+          <docking:DockedPanel Page="Lots" Title="{i18n:StringLocalizer Text='shell.tab-lots'}">
+            <views:LotsView />
           </docking:DockedPanel>
           <docking:DockedPanel Page="Issues" Title="{i18n:StringLocalizer Text='shell.tab-issues'}">
             <docking:DockedPanel.Head>

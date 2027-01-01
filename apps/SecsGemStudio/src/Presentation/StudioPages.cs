@@ -43,6 +43,12 @@ public enum StudioPage
 
     /// <summary>What an AI agent does here.</summary>
     Agents,
+
+    /// <summary>What the factory makes, and how.</summary>
+    Production,
+
+    /// <summary>The lots that go through it.</summary>
+    Lots,
 }
 
 /// <summary>What the pages are called.</summary>
@@ -51,8 +57,8 @@ public static class StudioPageNames
     /// <summary>Gets all pages, in the order in which somebody reads them in a menu.</summary>
     public static IReadOnlyList<StudioPage> All { get; } =
     [
-        StudioPage.Project, StudioPage.Steps, StudioPage.Messages, StudioPage.Floor, StudioPage.Scenario, StudioPage.Machine, StudioPage.Customers,
-        StudioPage.Details, StudioPage.Trace, StudioPage.Issues, StudioPage.Agents, StudioPage.Guide,
+        StudioPage.Project, StudioPage.Steps, StudioPage.Messages, StudioPage.Floor, StudioPage.Scenario, StudioPage.Machine, StudioPage.Production,
+        StudioPage.Customers, StudioPage.Details, StudioPage.Trace, StudioPage.Lots, StudioPage.Issues, StudioPage.Agents, StudioPage.Guide,
     ];
 
     /// <summary>Gets the key of what a page is called.</summary>
@@ -64,6 +70,8 @@ public static class StudioPageNames
         StudioPage.Scenario => "shell.tab-scenario",
         StudioPage.Machine => "shell.tab-machine",
         StudioPage.Customers => "shell.tab-customers",
+        StudioPage.Production => "shell.tab-production",
+        StudioPage.Lots => "shell.tab-lots",
         StudioPage.Trace => "shell.tab-trace",
         StudioPage.Issues => "shell.tab-issues",
         StudioPage.Floor => "shell.tab-floor",

@@ -8,6 +8,7 @@ using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Presentation.Editing;
+using Barbatos.SecsGemStudio.Presentation.Production;
 using Barbatos.SecsGemStudio.Presentation.Running;
 using Barbatos.SecsGemStudio.Presentation.Texts;
 using Barbatos.SecsGemStudio.Simulation;
@@ -30,6 +31,9 @@ public enum FloorTarget
 
     /// <summary>A message on its way.</summary>
     Message,
+
+    /// <summary>A lot that stands beside a machine, or is on its way to one.</summary>
+    Lot,
 }
 
 /// <summary>The factory from above: who stands where, how they are, and the messages between them.</summary>
@@ -50,6 +54,7 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
     private readonly ProjectDesk _desk;
     private readonly ISelection _selection;
     private readonly RunFeed _feed;
+    private readonly FollowedLot _followed;
     private readonly IStudioTexts _texts;
     private readonly PacketPlayer _player = new();
     private readonly Dictionary<Id<Endpoint>, MachineState> _machines = [];
@@ -64,11 +69,13 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
     private StationViewModel? _held;
     private Guid? _project;
     private bool _isToShowAll = true;
+    private bool _isOver;
 
     /// <summary>Makes it.</summary>
-    public FloorViewModel(ProjectDesk desk, ISelection selection, RunFeed feed, IStudioTexts texts, NodeCatalog catalog)
+    public FloorViewModel(ProjectDesk desk, ISelection selection, RunFeed feed, FollowedLot followed, IStudioTexts texts, NodeCatalog catalog)
     {
-        (_desk, _selection, _feed, _texts, _work) = (desk, selection, feed, texts, new Workplaces(catalog));
+        (_desk, _selection, _feed, _followed, _texts, _work) = (desk, selection, feed, followed, texts, new Workplaces(catalog));
+        _followed.Changed += OnFollowedChanged;
         _desk.Changed += OnDeskChanged;
         _selection.Changed += OnSelectionChanged;
         _feed.Started += OnRunStarted;
@@ -128,6 +135,7 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
         _feed.Arrived -= OnTraceArrived;
         _feed.Ticked -= OnTicked;
         _texts.Changed -= OnLanguageChanged;
+        _followed.Changed -= OnFollowedChanged;
     }
 
     /// <summary>Says how large the picture is.</summary>
@@ -174,16 +182,21 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
 
         var before = _player.Packets.Count == 0 ? null : _player.Packets[^1];
         _player.Advance(by, Show);
+        MoveLateWork(by);
         _strikes.ForEach(strike => strike.Age += by);
         _strikes.RemoveAll(strike => strike.Age > Strike.Shown);
+
+        MoveLots();
 
         if (IsFollowing && _player.Packets is [.., var last] && last != before)
         {
             Follow(last);
         }
 
-        IsMoving = _player.IsMoving || _strikes.Count > 0 || _replay.Count > 0 || _flight is not null;
+        IsMoving = IsAnythingMoving;
     }
+
+    private bool IsAnythingMoving => _player.IsMoving || _strikes.Count > 0 || _replay.Count > 0 || _flight is not null || _late.Count > 0 || IsAnyLotMoving;
 
     /// <summary>Gives the place on the floor where something went wrong, or null if its link is not in the project any more.</summary>
     public FloorPoint? PlaceOf(Strike strike) => _routes.GetValueOrDefault(strike.Happened.Link)?.Way.At(strike.Place);
@@ -201,6 +214,7 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
     public void PickAt(ScreenPoint at)
     {
         Spot = Camera.FloorAt(at);
+        PickedLot = LotAt(at)?.Lot;
         SelectAt(at);
     }
 
@@ -209,6 +223,13 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
     public StationViewModel? SelectAt(ScreenPoint at)
     {
         var (packet, station, route) = Find(at);
+
+        // A lot is no part of the project. To take one is to follow it, and what is selected stays.
+        if (packet is null && LotAt(at) is { } lot)
+        {
+            _followed.Lot = lot.Lot;
+            return null;
+        }
 
         if (packet is { First: var frame })
         {
@@ -227,6 +248,12 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
     public FloorTarget PointAt(ScreenPoint? at)
     {
         var (packet, station, route) = at is { } point ? Find(point) : default;
+        var isLot = packet is null && at is { } over && LotAt(over) is not null;
+
+        if (isLot)
+        {
+            (station, route) = (null, null);
+        }
 
         foreach (var one in Stations)
         {
@@ -238,7 +265,7 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
             one.IsPointedAt = one == route;
         }
 
-        return packet is not null ? FloorTarget.Message : station is not null ? FloorTarget.Station : route is not null ? FloorTarget.Link : FloorTarget.Nothing;
+        return packet is not null ? FloorTarget.Message : isLot ? FloorTarget.Lot : station is not null ? FloorTarget.Station : route is not null ? FloorTarget.Link : FloorTarget.Nothing;
     }
 
     /// <summary>Finds what is at a point of the screen. It is one of the three, or nothing.</summary>
@@ -541,6 +568,7 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
         _replay.Clear();
         _machines.Clear();
         _alarms.Clear();
+        _isOver = false;
 
         foreach (var route in Routes)
         {
@@ -553,18 +581,18 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
     private void OnRunStarted(object? sender, EventArgs e)
     {
         Forget();
-        _work.Clear();
-        ShowWork();
-        CanReplay = true;
+        ForgetWork();
+        ForgetLots();
+
+        OnPropertyChanged(nameof(IsLine));
+
+        // A shift of a line would take as long again.
+        CanReplay = !IsLine;
+        _player.Patience = IsLine ? LongestWait : null;
     }
 
     private void OnTraceArrived(object? sender, TraceArrivedEventArgs e)
     {
-        if (_feed.Run is { Request.Project: var project } && e.Events.Aggregate(false, (isOther, happened) => _work.Note(happened, project) || isOther))
-        {
-            ShowWork();
-        }
-
         // Who looks at the run again has all of it already, up to where it was then.
         foreach (var happened in e.Events)
         {
@@ -578,35 +606,30 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
             }
         }
 
-        IsMoving = _player.IsMoving || _strikes.Count > 0 || _replay.Count > 0 || _flight is not null;
+        // While nobody looks at the floor no message arrives on it.
+        if (!_player.TakesItsTime)
+        {
+            _player.Shorten(MostBehind, Show);
+        }
+
+        if (e.Events[^1] is RunEnded end)
+        {
+            Show(end);
+            LookAtLine();
+        }
+
+        IsMoving = IsAnythingMoving;
     }
 
     private void OnTicked(object? sender, EventArgs e)
     {
-        if (!_work.IsIdle)
+        if (IsLine)
+        {
+            LookAtLine();
+        }
+        else if (!_work.IsIdle)
         {
             ShowWork();
-        }
-    }
-
-    /// <summary>Shows how far the machines are with what they do.</summary>
-    private void ShowWork()
-    {
-        var now = _feed.Run?.Elapsed ?? TimeSpan.Zero;
-
-        foreach (var station in Stations)
-        {
-            if (_work.Of(station.Id) is { Until: { } until } wait)
-            {
-                var left = until > now ? until - now : TimeSpan.Zero;
-                var whole = until - wait.Since;
-                station.WorkPart = whole > TimeSpan.Zero ? 1 - Math.Min(1, left / whole) : 1;
-                station.WorkText = _texts.Length(left);
-            }
-            else
-            {
-                (station.WorkPart, station.WorkText) = (null, string.Empty);
-            }
         }
     }
 
@@ -621,6 +644,10 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
             LinkChanged { End: EndpointRole.Host } change => change.Link,
             MachineChanged change when _linkOf.TryGetValue(change.Machine, out var own) => own,
             AlarmChanged change when _linkOf.TryGetValue(change.Machine, out var own) => own,
+
+            // A machine begins with what it was told to do when it has been told. A line says by itself what its machines do.
+            NodeWaiting or NodeFinished when !IsLine && _feed.Run is { Request.Project: var project } && happened.Node is { } node
+                && _work.WhoWorksAt(node, project) is { } worker && _linkOf.TryGetValue(worker, out var own) => own,
             _ => (Id<Link>?)null,
         };
 
@@ -634,6 +661,11 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
     {
         switch (happened)
         {
+            case NodeWaiting or NodeFinished or RunEnded:
+                NoteWork(happened);
+                _isOver |= happened is RunEnded;
+                return;
+
             case LinkChanged change when _routes.GetValueOrDefault(change.Link) is { } route:
                 route.Look = RouteViewModel.After(route.Look, change.State);
                 break;

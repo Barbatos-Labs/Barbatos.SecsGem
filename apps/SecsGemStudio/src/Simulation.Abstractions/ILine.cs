@@ -31,7 +31,7 @@ public enum LotState
 /// <summary>What a machine of the line does.</summary>
 public enum MachineWork
 {
-    /// <summary>It is made ready for its first lot.</summary>
+    /// <summary>It is made ready for its first lot, or for the next one after its link was gone.</summary>
     Preparing,
 
     /// <summary>It has nothing to do.</summary>
@@ -157,7 +157,7 @@ public interface ILine
     /// <summary>Gets the units of a lot, or none if there is no such lot.</summary>
     IReadOnlyList<UnitInfo> UnitsOf(string lot);
 
-    /// <summary>Lets a lot go on that is on hold. It goes through the same step again.</summary>
+    /// <summary>Lets a lot go on that is on hold. It goes through the same step again, and a machine for it that is down is made ready again.</summary>
     /// <returns>Whether there was one.</returns>
     bool Release(string lot);
 }

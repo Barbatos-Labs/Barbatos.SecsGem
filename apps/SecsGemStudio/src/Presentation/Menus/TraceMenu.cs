@@ -72,6 +72,7 @@ public sealed class TraceMenu(
                     },
             ],
             [
+                .. row.Lot.Length == 0 || trace.OnlyLot == row.Lot ? Array.Empty<MenuEntry>() : [new MenuEntry(texts.Fill("menu.only-lot", ("lot", row.Lot)), () => trace.OnlyLot = row.Lot)],
                 .. Only(row.Name),
                 .. Only(row.From),
                 .. ShowAll(),
@@ -125,7 +126,11 @@ public sealed class TraceMenu(
     private IEnumerable<MenuEntry> Only(string what)
         => what.Length == 0 || trace.Search == what ? [] : [new MenuEntry(texts.Fill("menu.only", ("what", what)), () => trace.Search = what)];
 
-    private IEnumerable<MenuEntry> ShowAll() => trace.Search.Length == 0 ? [] : [new MenuEntry(texts["menu.all-again"], () => trace.Search = string.Empty)];
+    private IEnumerable<MenuEntry> ShowAll() =>
+    [
+        .. trace.Search.Length == 0 ? Array.Empty<MenuEntry>() : [new MenuEntry(texts["menu.all-again"], () => trace.Search = string.Empty)],
+        .. trace.OnlyLot is null ? Array.Empty<MenuEntry>() : [new MenuEntry(texts["menu.all-lots"], () => trace.OnlyLot = null)],
+    ];
 
     private void Copy(string text)
     {

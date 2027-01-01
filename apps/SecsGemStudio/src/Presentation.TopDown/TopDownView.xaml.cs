@@ -17,10 +17,11 @@ public partial class TopDownView : UserControl
     {
         InitializeComponent();
         Legend.ItemsSource = Enum.GetValues<PacketGroup>().Select(group => new LegendRow($"floor.group.{group}", Paints.BrushOf(group)));
+        LotLegend.ItemsSource = Enum.GetValues<LotLook>().Select(look => new LegendRow($"floor.lot.{look}", Paints.BrushOf(look)));
     }
 }
 
-/// <summary>A colour of a message, and what it means.</summary>
+/// <summary>A colour of a message or of a lot, and what it means.</summary>
 /// <param name="Key">The key of the text.</param>
 /// <param name="Brush">The colour.</param>
 internal sealed record LegendRow(string Key, Brush Brush);

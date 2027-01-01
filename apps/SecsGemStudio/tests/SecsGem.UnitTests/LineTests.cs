@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Simulation;
 using Barbatos.SecsGemStudio.Tests;
 
@@ -63,5 +64,27 @@ public sealed class LineTests
         Assert.Contains(bad, unit => unit.Reason.StartsWith("Leakage at L", StringComparison.Ordinal));
         Assert.Equal(run.Line.Count.Good + run.Line.Count.Bad, run.Line.Lots.Sum(lot => lot.Size));
         Assert.Equal(run.Line.Count.Bad, run.Line.Lots.Sum(lot => run.Line.UnitsOf(lot.Id).Count(unit => unit.BadAt is not null)));
+    }
+
+    /// <summary>The cable of a machine comes out while it has a lot. That lot is held, the machine is connected again, and the next ones go through.</summary>
+    [Fact(Timeout = 60_000)]
+    public async Task ACableThatComesOutHoldsOneLotAndNotAllThatFollow()
+    {
+        const int Lots = 12;
+        await using var run = _floor.Engine.Start(new RunRequest(SmallFab.For(Lots), null) { Speed = 20 });
+        await run.SeeAsync<LotChanged>(changed => changed is { State: LotState.Running, Step: 0 }, TestContext.Current.CancellationToken);
+        var cut = new Node { Id = new("by-hand"), Type = "fault.cut-cable", Endpoint = SmallFab.Saw };
+        Assert.Equal(new DeedResult("next"), await run.DoAsync(cut).WaitAsync(TestContext.Current.CancellationToken));
+        run.Speed = RunRequest.FastestSpeed;
+
+        var held = await run.SeeAsync<LotChanged>(changed => changed.State == LotState.Held, TestContext.Current.CancellationToken);
+        await run.SeeAsync<LotChanged>(changed => changed.State == LotState.Running && changed.Machine == SmallFab.Saw && changed.Sequence > held.Sequence, TestContext.Current.CancellationToken);
+        Assert.True(run.Line!.Release(held.Lot!));
+        var result = await run.Completion.WaitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((RunOutcome.Completed, null), (result.Outcome, result.Reason));
+        Assert.Equal((Lots, 0), (run.Line.Count.Done, run.Line.Count.Held));
+        Assert.Equal([held.Lot!], run.Trace.Read().OfType<LotChanged>().Where(changed => changed.State == LotState.Held).Select(changed => changed.Lot!));
+        Assert.Equal(2, run.Trace.Read().OfType<FrameSent>().Count(frame => frame.Name == "S2F33" && frame.Stamp.Machine == SmallFab.Saw));
     }
 }

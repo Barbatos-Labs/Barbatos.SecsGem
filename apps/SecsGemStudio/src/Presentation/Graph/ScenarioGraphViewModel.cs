@@ -11,6 +11,7 @@ using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Presentation.Dragging;
 using Barbatos.SecsGemStudio.Presentation.Editing;
+using Barbatos.SecsGemStudio.Presentation.Production;
 using Barbatos.SecsGemStudio.Presentation.Running;
 using Barbatos.SecsGemStudio.Presentation.Texts;
 using Barbatos.SecsGemStudio.Running;
@@ -46,6 +47,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     private readonly ISelection _selection;
     private readonly IStudioTexts _texts;
     private readonly RunFeed _feed;
+    private readonly FollowedLot _lot;
     private readonly IBreakpoints _breakpoints;
     private readonly IUiThread _ui;
     private readonly TimeProvider _time;
@@ -62,9 +64,9 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     private bool _isSelecting;
 
     /// <summary>Makes it.</summary>
-    public ScenarioGraphViewModel(ProjectDesk desk, NodeCatalog catalog, StepOffers offers, ISelection selection, IStudioTexts texts, RunFeed feed, IBreakpoints breakpoints, IUiThread ui, TimeProvider time)
+    public ScenarioGraphViewModel(ProjectDesk desk, NodeCatalog catalog, StepOffers offers, ISelection selection, IStudioTexts texts, RunFeed feed, FollowedLot lot, IBreakpoints breakpoints, IUiThread ui, TimeProvider time)
     {
-        (_desk, _catalog, _offers, _selection, _texts, _feed, _breakpoints, _ui, _time) = (desk, catalog, offers, selection, texts, feed, breakpoints, ui, time);
+        (_desk, _catalog, _offers, _selection, _texts, _feed, _lot, _breakpoints, _ui, _time) = (desk, catalog, offers, selection, texts, feed, lot, breakpoints, ui, time);
         Pending = new PendingEdgeViewModel(WhyNot, AimLine);
         QuickSearch = new PaletteViewModel(catalog, texts);
         _flown = time.CreateTimer(_ => _ = _ui.InvokeAsync(EndFlows), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -77,6 +79,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         _feed.Ticked += OnTicked;
         _feed.StateChanged += OnRunStateChanged;
         _breakpoints.Changed += OnBreakpointsChanged;
+        _lot.Changed += OnLotChanged;
         Refresh();
     }
 
@@ -220,6 +223,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         _feed.Ticked -= OnTicked;
         _feed.StateChanged -= OnRunStateChanged;
         _breakpoints.Changed -= OnBreakpointsChanged;
+        _lot.Changed -= OnLotChanged;
         _touched?.Dispose();
         _flown.Dispose();
     }
@@ -530,6 +534,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
     private void Fill(Scenario scenario, SimulationProject project)
     {
+        FindLot();
         var wanted = scenario.Nodes.ToDictionary(node => node.Id);
 
         foreach (var node in Nodes.Where(node => !wanted.TryGetValue(node.Id, out var model) || model.Type != node.Model.Type).ToList())
@@ -552,7 +557,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
             var reference = new NodeRef(scenario.Id, model.Id);
             node = new NodeViewModel(model, scenario, project, _catalog, _texts)
             {
-                Activity = _board.Of(reference),
+                Activity = Board.Of(reference),
                 HasBreakpoint = _breakpoints.All.Contains(reference),
                 IsNext = _stands.Contains(reference),
                 IsTheirs = IsTheirs(model),
@@ -615,7 +620,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     private PortViewModel? Find(PortRef port, bool isInput)
         => _nodes.TryGetValue(port.Node, out var node) ? (isInput ? node.Inputs : node.Outputs).FirstOrDefault(candidate => candidate.Definition.Name == port.Port) : null;
 
-    private bool IsTaken(Scenario scenario, Edge edge) => _board.IsTaken(new NodeRef(scenario.Id, edge.From.Node), edge.From.Port);
+    private bool IsTaken(Scenario scenario, Edge edge) => Board.IsTaken(new NodeRef(scenario.Id, edge.From.Node), edge.From.Port);
 
     private void OnItemChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -734,6 +739,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     private void OnRunStarted(object? sender, EventArgs e)
     {
         _board.Clear();
+        _boards.Clear();
         (_stands, _followed) = ([], null);
         ShowActivity();
         Follow();
@@ -741,20 +747,22 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
     private void OnTraceArrived(object? sender, TraceArrivedEventArgs e)
     {
-        HashSet<PortRef> gone = [];
-
         foreach (var happened in e.Events)
         {
-            _board.Note(happened);
-
-            if (happened is NodeFinished { Node: { } node, Port: { } port } && node.Scenario == Scenario?.Id)
+            if (IsLine)
             {
-                gone.Add(new PortRef(node.Node, port));
+                _boards.Note(happened);
+            }
+            else
+            {
+                _board.Note(happened);
             }
         }
 
         ShowActivity();
-        ShowFlows(gone);
+        ShowFlows([.. e.Events.OfType<NodeFinished>()
+            .Where(done => done is { Node: { } node, Port: not null } && node.Scenario == Scenario?.Id && IsShown(done))
+            .Select(done => new PortRef(done.Node!.Value.Node, done.Port!))]);
 
         if (e.Events[^1] is RunEnded end)
         {
@@ -804,11 +812,11 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     {
         if (Scenario is { } scenario && _feed.Run is { } run)
         {
-            var now = run.Elapsed;
+            var (now, board) = (run.Elapsed, Board);
 
             foreach (var node in Nodes)
             {
-                node.Show(_board.WaitOf(new NodeRef(scenario.Id, node.Id)), now);
+                node.Show(board.WaitOf(new NodeRef(scenario.Id, node.Id)), now);
             }
         }
     }
@@ -871,9 +879,12 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
             return;
         }
 
+        FindLot();
+        var board = Board;
+
         foreach (var node in Nodes)
         {
-            node.Activity = _board.Of(new NodeRef(scenario.Id, node.Id));
+            node.Activity = board.Of(new NodeRef(scenario.Id, node.Id));
         }
 
         foreach (var edge in Edges)

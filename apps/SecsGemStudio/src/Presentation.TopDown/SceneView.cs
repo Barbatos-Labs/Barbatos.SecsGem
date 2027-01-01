@@ -43,6 +43,7 @@ public sealed class SceneView : Grid
     private readonly Dictionary<StationViewModel, StationDrawing> _stations = [];
     private readonly List<PacketDrawing> _packets = [];
     private readonly List<StrikeDrawing> _strikes = [];
+    private readonly LotDrawing _lots = new();
 
     private FloorViewModel? _model;
     private FloorArea _floorArea;
@@ -66,12 +67,13 @@ public sealed class SceneView : Grid
                 [
                     new AmbientLight(Color.FromRgb(120, 120, 126)),
                     new DirectionalLight(Color.FromRgb(170, 170, 166), new Vector3D(-0.4, -1, -0.5)),
-                    _floor, _grid, _pointed, _chosen, .. _routes.Values, _stationModels, _packetModels,
+                    _floor, _grid, _pointed, _chosen, .. _routes.Values, _stationModels, _lots.Model, _packetModels,
                 ],
             },
         });
         Children.Add(_viewport);
         Children.Add(_labels);
+        _labels.Children.Add(_lots.Label);
 
         DataContextChanged += OnDataContextChanged;
         SizeChanged += (_, e) => _model?.Resize(e.NewSize.Width, e.NewSize.Height);
@@ -271,7 +273,7 @@ public sealed class SceneView : Grid
     private void Point(ScreenPoint? at) => ShowHand(_model?.PointAt(at) switch
     {
         FloorTarget.Station => Hand("Look.Grab", Cursors.Hand),
-        FloorTarget.Link or FloorTarget.Message => Cursors.Hand,
+        FloorTarget.Link or FloorTarget.Message or FloorTarget.Lot => Cursors.Hand,
         _ => null,
     });
 
@@ -374,7 +376,7 @@ public sealed class SceneView : Grid
         // Two things change often, and neither of them moves anything that stands on the floor.
         switch (e.PropertyName)
         {
-            case nameof(StationViewModel.WorkPart) or nameof(StationViewModel.WorkText):
+            case nameof(StationViewModel.WorkPart) or nameof(StationViewModel.WorkText) or nameof(StationViewModel.LotText) or nameof(StationViewModel.LineText):
                 if (_model is { } model && sender is StationViewModel station && _stations.TryGetValue(station, out var drawing))
                 {
                     drawing.RefreshWork();
@@ -570,6 +572,7 @@ public sealed class SceneView : Grid
         }
 
         ShowStrikes(model);
+        _lots.Show(model);
     }
 
     private void ShowStrikes(FloorViewModel model)

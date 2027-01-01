@@ -131,7 +131,7 @@ internal sealed class LinkSession : IAsyncDisposable
         // Even if both ends think that they are connected: the cable may be out, and nobody has noticed.
         Cable.Plug();
 
-        var isNew = !Ours.All(side => side.Connection.IsSelected);
+        var isNew = !IsUp;
 
         if (isNew)
         {
@@ -178,6 +178,9 @@ internal sealed class LinkSession : IAsyncDisposable
 
         return true;
     }
+
+    /// <summary>Gets a value indicating whether the ends that are ours think that they are connected.</summary>
+    public bool IsUp => Array.TrueForAll(Ours, side => side.Connection.IsSelected);
 
     /// <summary>Gets why there was no connection the last time, for one over TCP.</summary>
     public string WhyNotConnected { get; private set; } = string.Empty;

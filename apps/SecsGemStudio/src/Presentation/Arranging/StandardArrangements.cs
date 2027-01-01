@@ -30,9 +30,9 @@ public static class StandardArrangements
                 Columns(
                     Rows(
                         Share(5, Middle(StudioPage.Floor)),
-                        Share(6, Middle(StudioPage.Scenario, StudioPage.Machine, StudioPage.Customers))),
+                        Share(6, Middle(StudioPage.Scenario, StudioPage.Machine, StudioPage.Production, StudioPage.Customers))),
                     Fixed(320, Tabs(StudioPage.Details))),
-                Fixed(230, Tabs(StudioPage.Trace, StudioPage.Issues, StudioPage.Agents)))),
+                Fixed(230, Tabs(StudioPage.Trace, StudioPage.Lots, StudioPage.Issues, StudioPage.Agents)))),
     };
 
     /// <summary>Gets the others, each for one kind of work.</summary>
@@ -51,9 +51,9 @@ public static class StandardArrangements
                 },
                 Rows(
                     Columns(
-                        Middle(StudioPage.Scenario, StudioPage.Floor, StudioPage.Machine, StudioPage.Customers),
+                        Middle(StudioPage.Scenario, StudioPage.Floor, StudioPage.Machine, StudioPage.Production, StudioPage.Customers),
                         Fixed(320, Tabs(StudioPage.Details))),
-                    Fixed(230, Tabs(StudioPage.Issues, StudioPage.Trace, StudioPage.Agents)) with { IsTucked = true })),
+                    Fixed(230, Tabs(StudioPage.Issues, StudioPage.Trace, StudioPage.Lots, StudioPage.Agents)) with { IsTucked = true })),
         }),
 
         // The machines are large, and below them is what they say.
@@ -62,8 +62,8 @@ public static class StandardArrangements
             Inside = Columns(
                 Fixed(300, Tabs(StudioPage.Project, StudioPage.Steps, StudioPage.Messages)) with { IsTucked = true },
                 Rows(
-                    Middle(StudioPage.Floor, StudioPage.Scenario, StudioPage.Machine, StudioPage.Customers),
-                    Fixed(300, Tabs(StudioPage.Trace, StudioPage.Issues, StudioPage.Agents))),
+                    Middle(StudioPage.Floor, StudioPage.Scenario, StudioPage.Machine, StudioPage.Production, StudioPage.Customers),
+                    Fixed(300, Tabs(StudioPage.Lots, StudioPage.Trace, StudioPage.Issues, StudioPage.Agents))),
                 Rows(
                     Share(2, Tabs(StudioPage.Details)),
                     Tabs(StudioPage.Guide)) with
@@ -79,10 +79,10 @@ public static class StandardArrangements
             Inside = Columns(
                 Fixed(300, Tabs(StudioPage.Project, StudioPage.Steps, StudioPage.Messages)) with { IsTucked = true },
                 Rows(
-                    Share(6, Middle(StudioPage.Scenario, StudioPage.Machine, StudioPage.Customers)),
+                    Share(6, Middle(StudioPage.Scenario, StudioPage.Machine, StudioPage.Production, StudioPage.Customers)),
                     Share(4, Middle(StudioPage.Floor, StudioPage.Guide))),
                 Rows(
-                    Share(6, Tabs(StudioPage.Trace, StudioPage.Issues, StudioPage.Agents)),
+                    Share(6, Tabs(StudioPage.Trace, StudioPage.Lots, StudioPage.Issues, StudioPage.Agents)),
                     Share(4, Tabs(StudioPage.Details))) with
                 {
                     Size = 480,

@@ -26,6 +26,7 @@ internal sealed partial class SimulationRun : ISimulationRun
     private readonly Lock _gate = new();
     private readonly TaskCompletionSource<ScenarioRun> _main = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly List<Task> _deeds = [];
+    private readonly List<INodeSet> _sets = [];
     private readonly bool _isReal;
     private RunResult? _result;
     private bool _isOver;
@@ -168,6 +169,9 @@ internal sealed partial class SimulationRun : ISimulationRun
     public ScenarioMap? FindMap(Id<Scenario> id)
         => _maps.GetOrAdd(id, id => Request.Project.FindScenario(id) is { } scenario ? new ScenarioMap(scenario, _catalog) : null);
 
+    /// <summary>Asks whether a machine that was made ready is so no more, because its link is gone.</summary>
+    public bool HasLost(Id<Endpoint> machine) => _sets.Exists(set => set.HasLost(machine));
+
     /// <summary>Ends it. The first one to say how is the one who is believed.</summary>
     public void End(RunResult result)
     {
@@ -209,18 +213,16 @@ internal sealed partial class SimulationRun : ISimulationRun
     private async Task<RunResult> RunAsync(IReadOnlyList<INodeKit> kits)
     {
         var where = new IssueLocation { Scenario = Request.Scenario };
-        var sets = new List<INodeSet>();
-
         try
         {
             var setup = new RunSetup(Request.Project, Clock, Trace, Request.MayLeaveStudio, Clock);
 
             foreach (var kit in kits)
             {
-                sets.Add(kit.Open(setup));
+                _sets.Add(kit.Open(setup));
             }
 
-            Executors = sets.SelectMany(set => set.Executors).ToDictionary();
+            Executors = _sets.SelectMany(set => set.Executors).ToDictionary();
             End(_line is null ? await RunScenarioAsync(Request.Scenario!.Value).ConfigureAwait(false) : await RunLineAsync(_line).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (_ending.IsCancellationRequested)
@@ -240,7 +242,7 @@ internal sealed partial class SimulationRun : ISimulationRun
         // Nothing is added any more, since it is said how it ended.
         await Task.WhenAll(_deeds).ConfigureAwait(false);
 
-        foreach (var set in Enumerable.Reverse(sets))
+        foreach (var set in Enumerable.Reverse(_sets))
         {
             try
             {

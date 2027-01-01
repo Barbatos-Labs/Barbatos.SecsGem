@@ -160,6 +160,13 @@ internal sealed class Line : ILine
 
             _inLine++;
             Wait(held);
+
+            // Whoever lets it go on has seen to what was wrong, so the machines that it can go to are asked again.
+            foreach (var station in _stations.Where(station => station.Work == MachineWork.Down && held.Operation.Machines.Contains(station.Machine.Id)))
+            {
+                PrepareAgain(station);
+            }
+
             Dispatch();
             return true;
         }
@@ -228,6 +235,9 @@ internal sealed class Line : ILine
     {
         Issue? trouble = null;
 
+        // It is for no lot, even if it was one that found out that it has to be done again.
+        RunningNode.Go(null, null);
+
         try
         {
             var done = new HashSet<Id<Scenario>>();
@@ -265,6 +275,14 @@ internal sealed class Line : ILine
             Dispatch();
             CheckOver();
         }
+    }
+
+    /// <summary>Makes a machine ready as it was before its first lot. Until then it takes none.</summary>
+    private void PrepareAgain(Station station)
+    {
+        (station.Work, station.Visit, station.Since, station.Trouble) = (MachineWork.Preparing, null, _run.Elapsed, null);
+        _going.RemoveAll(task => task.IsCompleted);
+        _going.Add(Task.Run(() => PrepareAsync(station), CancellationToken.None));
     }
 
     private async Task ReleaseAsync()
@@ -454,7 +472,18 @@ internal sealed class Line : ILine
             var now = _run.Elapsed;
             station.Lots++;
             station.Busy += now - station.Began!.Value;
-            (station.Work, station.Visit, station.Since, station.Began) = (MachineWork.Idle, null, now, null);
+            station.Began = null;
+
+            if (trouble is not null && _run.HasLost(station.Machine.Id))
+            {
+                // It would take one lot after the other, and hold them all.
+                PrepareAgain(station);
+            }
+            else
+            {
+                (station.Work, station.Visit, station.Since) = (MachineWork.Idle, null, now);
+            }
+
             lot.Go(trouble is null ? LotState.Waiting : LotState.Held, now, visit, trouble);
             Note(lot);
 

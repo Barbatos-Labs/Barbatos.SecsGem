@@ -9,6 +9,7 @@ using Barbatos.SecsGemStudio.Presentation.Customers;
 using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Graph;
 using Barbatos.SecsGemStudio.Presentation.Guides;
+using Barbatos.SecsGemStudio.Presentation.Production;
 using Barbatos.SecsGemStudio.Presentation.Projects;
 using Barbatos.SecsGemStudio.Presentation.Running;
 
@@ -22,6 +23,8 @@ public sealed class CommandFinds(
     ScenarioGraphViewModel graph,
     FloorViewModel floor,
     ProjectTreeViewModel tree,
+    ProductionViewModel production,
+    LotsViewModel lots,
     CustomersViewModel customers,
     HelpViewModel help,
     KeysViewModel keys,
@@ -55,6 +58,8 @@ public sealed class CommandFinds(
         Of(texts["menu.no-breakpoints"], graph.ClearBreakpointsCommand, graph.HasBreakpoints),
         Of(texts["floor.arrange"], floor.ArrangeCommand, floor.Stations.Count > 1),
         Of(texts["floor.replay"], floor.ReplayCommand),
+        On(StudioPage.Production, texts["production.add"], production.AddCommand, shell.HasProject),
+        Of(texts["menu.release-all"], lots.ReleaseAllCommand, lots.Held > 0),
         Of(texts["customers.add"], customers.AddCommand, shell.HasProject),
         Of(texts["customers.export"], customers.ExportCommand, shell.HasProject),
         Of(texts["view.keep"], panels.KeepCommand, panels.IsUsed),
@@ -107,11 +112,14 @@ public sealed class CommandFinds(
         return found is null ? null : found with { Keys = key.Keys };
     }
 
-    private Found? InDrawing(string title, ICommand command, bool isPossible) => Of(title, command, isPossible) is { } found ? found with
+    private Found? InDrawing(string title, ICommand command, bool isPossible) => On(StudioPage.Scenario, title, command, isPossible);
+
+    /// <summary>A command whose work is seen on a page, which comes first.</summary>
+    private Found? On(StudioPage page, string title, ICommand command, bool isPossible) => Of(title, command, isPossible) is { } found ? found with
     {
         Do = () =>
         {
-            pages.Show(StudioPage.Scenario);
+            pages.Show(page);
             found.Do();
         },
     }

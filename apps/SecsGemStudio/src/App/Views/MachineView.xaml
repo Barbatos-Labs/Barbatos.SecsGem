@@ -5,111 +5,12 @@
              xmlns:menus="clr-namespace:Barbatos.SecsGemStudio.Presentation.Menus;assembly=Barbatos.SecsGemStudio.Presentation"
              xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
              xmlns:graph="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation.Graph"
+             xmlns:views="clr-namespace:Barbatos.SecsGemStudio.App.Views"
              xmlns:machines="clr-namespace:Barbatos.SecsGemStudio.Presentation.Machines;assembly=Barbatos.SecsGemStudio.Presentation"
              aq:Setup.ViewModel="{x:Type machines:MachineViewModel}">
   <UserControl.Resources>
-    <Style x:Key="Cell" TargetType="TextBox" BasedOn="{StaticResource Look.Field}">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-    </Style>
-    <Style x:Key="Table" TargetType="DataGrid">
-      <EventSetter Event="SelectionChanged" Handler="OnRowSelected" />
-      <Setter Property="AutoGenerateColumns" Value="False" />
-      <Setter Property="CanUserAddRows" Value="False" />
-      <Setter Property="CanUserDeleteRows" Value="False" />
-      <Setter Property="CanUserSortColumns" Value="False" />
-      <Setter Property="HeadersVisibility" Value="All" />
-      <Setter Property="RowHeaderWidth" Value="20" />
-      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-      <Setter Property="CanUserResizeRows" Value="False" />
-      <Setter Property="graph:DragSource.IsOn" Value="True" />
+    <Style TargetType="{x:Type views:DefinitionGrid}" BasedOn="{StaticResource Look.Table}">
       <Setter Property="graph:Menu.Source" Value="{x:Type menus:MachineMenu}" />
-      <Setter Property="graph:Menu.About" Value="{Binding}" />
-      <Setter Property="SelectionMode" Value="Single" />
-      <Setter Property="GridLinesVisibility" Value="Horizontal" />
-      <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource Look.Line}" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="RowBackground" Value="Transparent" />
-      <Setter Property="ColumnHeaderStyle">
-        <Setter.Value>
-          <Style TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{StaticResource Look.Dim}" />
-            <Setter Property="Padding" Value="8,5" />
-            <Setter Property="BorderBrush" Value="{StaticResource Look.Line}" />
-            <Setter Property="BorderThickness" Value="0,0,0,1" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
-          </Style>
-        </Setter.Value>
-      </Setter>
-      <!-- What a row is taken by: all else in it is there to be written in. -->
-      <Setter Property="RowHeaderStyle">
-        <Setter.Value>
-          <Style TargetType="DataGridRowHeader">
-            <Setter Property="Cursor" Value="{StaticResource Look.Grab}" />
-            <Setter Property="ToolTip" Value="{i18n:StringLocalizer Text='machine.grip', Live=True}" />
-            <Setter Property="Template">
-              <Setter.Value>
-                <ControlTemplate TargetType="DataGridRowHeader">
-                  <Border Background="Transparent">
-                    <Path x:Name="Dots" Width="8" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{StaticResource Look.Dim}" Opacity="0.55"
-                          Data="M0,0 h2 v2 h-2 z M6,0 h2 v2 h-2 z M0,6 h2 v2 h-2 z M6,6 h2 v2 h-2 z M0,12 h2 v2 h-2 z M6,12 h2 v2 h-2 z" />
-                  </Border>
-                  <ControlTemplate.Triggers>
-                    <Trigger Property="IsMouseOver" Value="True">
-                      <Setter TargetName="Dots" Property="Fill" Value="{StaticResource Look.Text}" />
-                      <Setter TargetName="Dots" Property="Opacity" Value="1" />
-                    </Trigger>
-                  </ControlTemplate.Triggers>
-                </ControlTemplate>
-              </Setter.Value>
-            </Setter>
-          </Style>
-        </Setter.Value>
-      </Setter>
-      <EventSetter Event="PreviewDragOver" Handler="OnDragOver" />
-      <EventSetter Event="PreviewDragLeave" Handler="OnDragLeave" />
-      <EventSetter Event="PreviewDrop" Handler="OnDrop" />
-      <Setter Property="CellStyle">
-        <Setter.Value>
-          <Style TargetType="DataGridCell">
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Template">
-              <Setter.Value>
-                <ControlTemplate TargetType="DataGridCell">
-                  <ContentPresenter VerticalAlignment="Center" />
-                </ControlTemplate>
-              </Setter.Value>
-            </Setter>
-          </Style>
-        </Setter.Value>
-      </Setter>
-      <Setter Property="RowStyle">
-        <Setter.Value>
-          <Style TargetType="DataGridRow">
-            <Setter Property="Background" Value="Transparent" />
-            <EventSetter Event="GotKeyboardFocus" Handler="OnRowFocused" />
-            <Style.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{StaticResource Look.Raised}" />
-              </Trigger>
-              <Trigger Property="IsSelected" Value="True">
-                <Setter Property="Background" Value="{StaticResource Look.Chosen}" />
-              </Trigger>
-              <Trigger Property="graph:Menu.IsOpen" Value="True">
-                <Setter Property="Background" Value="{StaticResource Look.Hover}" />
-              </Trigger>
-              <DataTrigger Binding="{Binding IsWrong}" Value="True">
-                <Setter Property="Background" Value="#4A2529" />
-              </DataTrigger>
-              <DataTrigger Binding="{Binding IsAimedAt}" Value="True">
-                <Setter Property="Background" Value="#604C9AFF" />
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </Setter.Value>
-      </Setter>
     </Style>
     <ControlTemplate x:Key="Buttons" TargetType="ContentControl">
       <DockPanel Margin="8">
@@ -120,35 +21,13 @@
         <TextBlock Margin="14,0,0,0" VerticalAlignment="Center" Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='machine.wrong'}" />
       </DockPanel>
     </ControlTemplate>
-    <Style TargetType="TabItem">
-      <Setter Property="Foreground" Value="{StaticResource Look.Dim}" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="TabItem">
-            <Border x:Name="Back" Margin="0,0,4,0" CornerRadius="4" Background="Transparent" Padding="10,4" Cursor="Hand">
-              <ContentPresenter ContentSource="Header" TextElement.Foreground="{TemplateBinding Foreground}" />
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger SourceName="Back" Property="IsMouseOver" Value="True">
-                <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
-                <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Raised}" />
-              </Trigger>
-              <Trigger Property="IsSelected" Value="True">
-                <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
-                <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Chosen}" />
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
   </UserControl.Resources>
 
   <Grid Background="{StaticResource Look.Panel}">
     <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Look.Help}" aq:Directives.Show="{aq:Expr '!HasMachine'}" Text="{i18n:StringLocalizer Text='machine.none'}" />
     <DockPanel Margin="8" aq:Directives.Show="{Binding HasMachine}">
       <TextBlock DockPanel.Dock="Top" Margin="4,2,0,8" FontSize="18" FontWeight="SemiBold" Text="{Binding Name}" />
-      <TabControl graph:OpensUnderDrag.IsOn="True" SelectedIndex="{Binding Page}">
+      <TabControl ItemContainerStyle="{StaticResource Look.Tab}" graph:OpensUnderDrag.IsOn="True" SelectedIndex="{Binding Page}">
         <TabControl.Template>
           <ControlTemplate TargetType="TabControl">
             <DockPanel>
@@ -160,19 +39,19 @@
         <TabItem Header="{i18n:StringLocalizer Text='machine.variables'}">
           <DockPanel DataContext="{Binding Variables}">
             <ContentControl DockPanel.Dock="Bottom" Focusable="False" Template="{StaticResource Buttons}" />
-            <DataGrid Style="{StaticResource Table}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
-              <DataGrid.Columns>
+            <views:DefinitionGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+              <views:DefinitionGrid.Columns>
                 <DataGridTemplateColumn Width="SizeToHeader" MinWidth="70" Header="{i18n:StringLocalizer Text='machine.id'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Id}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Id}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Width="*" Header="{i18n:StringLocalizer Text='machine.name'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Name}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Name}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
@@ -186,7 +65,7 @@
                 <DataGridTemplateColumn Width="SizeToHeader" MinWidth="80" Header="{i18n:StringLocalizer Text='machine.units'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Units}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Units}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
@@ -201,37 +80,37 @@
                 <DataGridTemplateColumn Width="*" Header="{i18n:StringLocalizer Text='machine.value'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Value}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Value}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-              </DataGrid.Columns>
-            </DataGrid>
+              </views:DefinitionGrid.Columns>
+            </views:DefinitionGrid>
           </DockPanel>
         </TabItem>
         <TabItem Header="{i18n:StringLocalizer Text='machine.constants'}">
           <DockPanel DataContext="{Binding Constants}">
             <ContentControl DockPanel.Dock="Bottom" Focusable="False" Template="{StaticResource Buttons}" />
-            <DataGrid Style="{StaticResource Table}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
-              <DataGrid.Columns>
+            <views:DefinitionGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+              <views:DefinitionGrid.Columns>
                 <DataGridTemplateColumn Width="SizeToHeader" MinWidth="70" Header="{i18n:StringLocalizer Text='machine.id'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Id}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Id}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Width="*" Header="{i18n:StringLocalizer Text='machine.name'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Name}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Name}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Width="SizeToHeader" MinWidth="80" Header="{i18n:StringLocalizer Text='machine.units'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Units}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Units}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
@@ -246,21 +125,21 @@
                 <DataGridTemplateColumn Width="SizeToHeader" MinWidth="110" Header="{i18n:StringLocalizer Text='machine.value'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Value}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Value}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Width="SizeToHeader" MinWidth="90" Header="{i18n:StringLocalizer Text='machine.minimum'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Minimum}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Minimum}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Width="SizeToHeader" MinWidth="90" Header="{i18n:StringLocalizer Text='machine.maximum'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Maximum}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Maximum}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
@@ -271,33 +150,33 @@
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-              </DataGrid.Columns>
-            </DataGrid>
+              </views:DefinitionGrid.Columns>
+            </views:DefinitionGrid>
           </DockPanel>
         </TabItem>
         <TabItem Header="{i18n:StringLocalizer Text='machine.events'}">
           <DockPanel DataContext="{Binding Events}">
             <ContentControl DockPanel.Dock="Bottom" Focusable="False" Template="{StaticResource Buttons}" />
-            <DataGrid Style="{StaticResource Table}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
-              <DataGrid.Columns>
+            <views:DefinitionGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+              <views:DefinitionGrid.Columns>
                 <DataGridTemplateColumn Width="SizeToHeader" MinWidth="70" Header="{i18n:StringLocalizer Text='machine.id'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Id}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Id}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Width="*" Header="{i18n:StringLocalizer Text='machine.name'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Name}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Name}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Width="*" Header="{i18n:StringLocalizer Text='machine.vids'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Variables}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Variables}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
@@ -308,63 +187,63 @@
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-              </DataGrid.Columns>
-            </DataGrid>
+              </views:DefinitionGrid.Columns>
+            </views:DefinitionGrid>
           </DockPanel>
         </TabItem>
         <TabItem Header="{i18n:StringLocalizer Text='machine.reports'}">
           <DockPanel DataContext="{Binding Reports}">
             <ContentControl DockPanel.Dock="Bottom" Focusable="False" Template="{StaticResource Buttons}" />
-            <DataGrid Style="{StaticResource Table}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
-              <DataGrid.Columns>
+            <views:DefinitionGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+              <views:DefinitionGrid.Columns>
                 <DataGridTemplateColumn Width="SizeToHeader" MinWidth="70" Header="{i18n:StringLocalizer Text='machine.id'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Id}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Id}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Width="*" Header="{i18n:StringLocalizer Text='machine.vids'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Variables}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Variables}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-              </DataGrid.Columns>
-            </DataGrid>
+              </views:DefinitionGrid.Columns>
+            </views:DefinitionGrid>
           </DockPanel>
         </TabItem>
         <TabItem Header="{i18n:StringLocalizer Text='machine.alarms'}">
           <DockPanel DataContext="{Binding Alarms}">
             <ContentControl DockPanel.Dock="Bottom" Focusable="False" Template="{StaticResource Buttons}" />
-            <DataGrid Style="{StaticResource Table}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
-              <DataGrid.Columns>
+            <views:DefinitionGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+              <views:DefinitionGrid.Columns>
                 <DataGridTemplateColumn Width="SizeToHeader" MinWidth="70" Header="{i18n:StringLocalizer Text='machine.id'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Id}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Id}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Width="*" Header="{i18n:StringLocalizer Text='machine.text'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Text}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Text}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Width="SizeToHeader" MinWidth="120" Header="{i18n:StringLocalizer Text='machine.set-event'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding SetEvent}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding SetEvent}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Width="SizeToHeader" MinWidth="120" Header="{i18n:StringLocalizer Text='machine.clear-event'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding ClearEvent}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding ClearEvent}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
@@ -375,26 +254,26 @@
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-              </DataGrid.Columns>
-            </DataGrid>
+              </views:DefinitionGrid.Columns>
+            </views:DefinitionGrid>
           </DockPanel>
         </TabItem>
         <TabItem Header="{i18n:StringLocalizer Text='machine.commands'}">
           <DockPanel DataContext="{Binding Commands}">
             <ContentControl DockPanel.Dock="Bottom" Focusable="False" Template="{StaticResource Buttons}" />
-            <DataGrid Style="{StaticResource Table}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
-              <DataGrid.Columns>
+            <views:DefinitionGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+              <views:DefinitionGrid.Columns>
                 <DataGridTemplateColumn Width="SizeToHeader" MinWidth="160" Header="{i18n:StringLocalizer Text='machine.name'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Name}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Name}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Width="*" Header="{i18n:StringLocalizer Text='machine.parameters'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBox Style="{StaticResource Cell}" Text="{Binding Parameters}" />
+                      <TextBox Style="{StaticResource Look.Cell}" Text="{Binding Parameters}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
@@ -405,8 +284,8 @@
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-              </DataGrid.Columns>
-            </DataGrid>
+              </views:DefinitionGrid.Columns>
+            </views:DefinitionGrid>
           </DockPanel>
         </TabItem>
       </TabControl>

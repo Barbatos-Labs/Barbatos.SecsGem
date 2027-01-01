@@ -24,13 +24,6 @@ public partial class TraceView : UserControl, IHasSearch
     /// <summary>An arrow, if the lines are in the order of the column.</summary>
     public static readonly DependencyProperty WayProperty = DependencyProperty.RegisterAttached("Way", typeof(string), typeof(TraceView), new PropertyMetadata(string.Empty));
 
-    /// <summary>How wide it has to be for what a line says to be beside the lines.</summary>
-    private const double Wide = 640;
-
-    /// <summary>How low it may be before that is better than below them after all.</summary>
-    private const double Low = 260;
-
-    private bool _isStacked;
     private bool _isScrolling;
     private bool _isTheirs;
 
@@ -42,6 +35,7 @@ public partial class TraceView : UserControl, IHasSearch
         InitializeComponent();
         ((INotifyCollectionChanged)Lines.Items).CollectionChanged += OnLinesChanged;
         ShowWay();
+        ShowLots();
     }
 
     private TraceViewModel? Trace => DataContext as TraceViewModel;
@@ -81,35 +75,12 @@ public partial class TraceView : UserControl, IHasSearch
         element.SetValue(WayProperty, value);
     }
 
-    /// <inheritdoc/>
-    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
-    {
-        base.OnRenderSizeChanged(sizeInfo);
-
-        if ((ActualWidth < Wide && ActualHeight > Low) != _isStacked)
-        {
-            _isStacked = !_isStacked;
-            var (columns, rows) = (Whole.ColumnDefinitions, Whole.RowDefinitions);
-            (columns[1].Width, columns[2].Width, columns[2].MinWidth) = _isStacked ? (new GridLength(0), new GridLength(0), 0) : (new GridLength(4), new GridLength(1, GridUnitType.Star), 160);
-            (rows[0].Height, rows[1].Height, rows[2].Height) = _isStacked
-                ? (new GridLength(3, GridUnitType.Star), new GridLength(4), new GridLength(2, GridUnitType.Star))
-                : (new GridLength(1, GridUnitType.Star), new GridLength(0), new GridLength(0));
-            columns[0].Width = new GridLength(3, GridUnitType.Star);
-            Between.ResizeDirection = _isStacked ? GridResizeDirection.Rows : GridResizeDirection.Columns;
-
-            foreach (var (part, place) in new[] { ((UIElement)Between, 1), (Body, 2) })
-            {
-                Grid.SetColumn(part, _isStacked ? 0 : place);
-                Grid.SetRow(part, _isStacked ? place : 0);
-            }
-        }
-    }
-
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         (e.OldValue as INotifyPropertyChanged)?.PropertyChanged -= OnTraceChanged;
         (e.NewValue as INotifyPropertyChanged)?.PropertyChanged += OnTraceChanged;
         ShowWay();
+        ShowLots();
     }
 
     private void OnTraceChanged(object? sender, PropertyChangedEventArgs e)
@@ -117,6 +88,22 @@ public partial class TraceView : UserControl, IHasSearch
         if (e.PropertyName is nameof(TraceViewModel.SortedBy) or nameof(TraceViewModel.IsDescending))
         {
             ShowWay();
+        }
+        else if (e.PropertyName == nameof(TraceViewModel.HasLots))
+        {
+            ShowLots();
+        }
+    }
+
+    /// <summary>A column cannot be hidden. It is taken out, and put back beside the time.</summary>
+    private void ShowLots()
+    {
+        if (Lines?.View is GridView { Columns: { } columns } && columns.Contains(LotColumn) != (Trace?.HasLots == true))
+        {
+            if (!columns.Remove(LotColumn))
+            {
+                columns.Insert(1, LotColumn);
+            }
         }
     }
 

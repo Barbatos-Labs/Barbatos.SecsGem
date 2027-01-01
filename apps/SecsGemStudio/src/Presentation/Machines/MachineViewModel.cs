@@ -137,6 +137,8 @@ public sealed partial class MachineViewModel : ObservableObject, IDisposable
 
     private void Refresh()
     {
+        var before = _machine;
+
         if (_selection.Current is SelectedEndpoint { Endpoint: var chosen } && _desk.Project?.FindEndpoint(chosen) is { Role: EndpointRole.Equipment })
         {
             _machine = chosen;
@@ -148,13 +150,13 @@ public sealed partial class MachineViewModel : ObservableObject, IDisposable
         machine ??= _desk.Project?.Endpoints.Find(endpoint => endpoint.Role == EndpointRole.Equipment);
         _machine = machine?.Id;
 
-        var definition = machine?.Definition ?? EquipmentDefinition.Empty;
-        _variables.Show(definition.Variables);
-        _constants.Show(definition.Constants);
-        _events.Show(definition.Events);
-        _reports.Show(definition.Reports);
-        _alarms.Show(definition.Alarms);
-        _commands.Show(definition.Commands);
+        var (definition, isAnother) = (machine?.Definition ?? EquipmentDefinition.Empty, _machine != before);
+        _variables.Show(definition.Variables, isAnother);
+        _constants.Show(definition.Constants, isAnother);
+        _events.Show(definition.Events, isAnother);
+        _reports.Show(definition.Reports, isAnother);
+        _alarms.Show(definition.Alarms, isAnother);
+        _commands.Show(definition.Commands, isAnother);
         Name = machine?.Name;
     }
 

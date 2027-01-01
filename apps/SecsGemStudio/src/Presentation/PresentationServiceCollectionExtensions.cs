@@ -21,6 +21,7 @@ using Barbatos.SecsGemStudio.Presentation.Issues;
 using Barbatos.SecsGemStudio.Presentation.Machines;
 using Barbatos.SecsGemStudio.Presentation.Menus;
 using Barbatos.SecsGemStudio.Presentation.Messages;
+using Barbatos.SecsGemStudio.Presentation.Production;
 using Barbatos.SecsGemStudio.Presentation.Projects;
 using Barbatos.SecsGemStudio.Presentation.Running;
 using Barbatos.SecsGemStudio.Presentation.Texts;
@@ -63,6 +64,7 @@ public static class PresentationServiceCollectionExtensions
         services.TryAddSingleton<Notice>();
         services.TryAddSingleton<ProjectDesk>();
         services.TryAddSingleton<RunFeed>();
+        services.TryAddSingleton<FollowedLot>();
         services.TryAddSingleton<StepOffers>();
         services.TryAddSingleton<ScenarioGraphViewModel>();
         services.TryAddSingleton<PaletteViewModel>();
@@ -75,6 +77,8 @@ public static class PresentationServiceCollectionExtensions
         services.TryAddSingleton<ProjectTreeViewModel>();
         services.TryAddSingleton<TraceViewModel>();
         services.TryAddSingleton<RunViewModel>();
+        services.TryAddSingleton<ProductionViewModel>();
+        services.TryAddSingleton<LotsViewModel>();
         services.TryAddSingleton<OutsideViewModel>();
         services.TryAddSingleton<MessagesViewModel>();
         services.TryAddSingleton<GuideViewModel>();
@@ -99,6 +103,8 @@ public static class PresentationServiceCollectionExtensions
         services.TryAddSingleton<TraceMenu>();
         services.TryAddSingleton<MessagesMenu>();
         services.TryAddSingleton<MachineMenu>();
+        services.TryAddSingleton<ProductionMenu>();
+        services.TryAddSingleton<LotsMenu>();
         services.TryAddSingleton<IssuesMenu>();
         services.TryAddSingleton<PaletteMenu>();
         services.TryAddSingleton<ViewMenu>();

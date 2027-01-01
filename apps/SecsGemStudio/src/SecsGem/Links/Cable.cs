@@ -161,14 +161,12 @@ internal sealed class Cable(Link link, RunSetup setup, FrameTap tap) : ICable
                 new Wire(EndpointRole.Equipment, link.Delay, setup.Clock, tap, Faults, atHost.Writer));
             _listener = null;
 
-            var host = new Connection(Seen(atHost.Reader), _line.ToMachine);
-            var machine = new Connection(Seen(atMachine.Reader), _line.ToHost);
+            var host = new Connection(atHost.Reader, _line.ToMachine);
+            var machine = new Connection(atMachine.Reader, _line.ToHost);
             listener.SetResult(side == EndpointRole.Host ? machine : host);
             return side == EndpointRole.Host ? host : machine;
         }
     }
-
-    private PipeReader Seen(PipeReader reader) => setup.Pace is null ? reader : new CarefulReader(reader, setup.Pace);
 
     /// <summary>The two directions of one connection.</summary>
     private sealed record Line(Wire ToMachine, Wire ToHost)
