@@ -356,8 +356,7 @@ public sealed partial class ScenarioGraphViewModel
             Position = at,
             Parameters = offer.Fields,
 
-            // With one machine there is nothing to ask, and with several the next step is most often about the same one.
-            Endpoint = !type.NeedsEndpoint ? null : offer.Machine ?? (machines is [var only] ? only.Id : (beside ?? from?.Node) is { } other ? scenario.MachineOf(other.Model) : null),
+            Endpoint = type.NeedsEndpoint ? MachineFor() : null,
         };
 
         List<ProjectEdit> edits = [new AddNode(scenario.Id, node)];
@@ -385,6 +384,20 @@ public sealed partial class ScenarioGraphViewModel
 
         _selection.Select(new SelectedNodes(scenario.Id, [id]));
         return _nodes.GetValueOrDefault(id);
+
+        Id<Endpoint>? MachineFor()
+        {
+            var other = (beside ?? from?.Node)?.Model is { } model && _catalog.Find(model.Type)?.NeedsEndpoint == true ? model : null;
+
+            // Where a route brings the machines, the step is for whichever it is, unless the one beside it is for one alone.
+            if (project.MachinesOf(scenario.Id).ToList() is [_, ..] brought && (offer.Machine is not { } asked || brought.Contains(asked)) && (other is null || scenario.MachineOf(other) is null))
+            {
+                return null;
+            }
+
+            // With one machine there is nothing to ask, and with several the next step is most often about the same one.
+            return offer.Machine ?? (machines is [var only] ? only.Id : other is not null ? scenario.MachineOf(other) : null);
+        }
     }
 
     /// <summary>The ports that a line comes in and goes on by.</summary>

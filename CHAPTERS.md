@@ -251,6 +251,7 @@ was reworded.
 - 226. The manual of SecsGemStudio shows where a newer version is, which ends phase 11
 - 227. SecsGemStudio runs a line that makes lot after lot
 - 228. The window of SecsGemStudio shows a line at work
+- 229. A step of SecsGemStudio is for the machine of the route, and phase 12 is done
 
 ## 0. The repository and its build
 
@@ -7753,7 +7754,7 @@ in a copy whose delay begins 60 ms late the old one fails each time and the new 
 
 ## 228. The window of SecsGemStudio shows a line at work
 
-feat - its hash is added by the next chapter
+feat - `5e2cea4`
 
 Chapter 227 had the engine of a line, and nobody could see it. Now somebody draws a product, presses Run, and
 watches the lots go through.
@@ -7789,3 +7790,36 @@ done already, and they are gone. One test of the engine measured thousandths of 
 test projects to run. It asks for what has to hold now, and lets a few be late.
 
 The manual, the design and the skill follow in the next chapter, with which this phase ends.
+
+## 229. A step of SecsGemStudio is for the machine of the route, and phase 12 is done
+
+feat - its hash is added by the next chapter
+
+The manual was written last, and found what nine test projects had not. A scenario that a route plays
+with every lot has steps without a machine: they are about the one that has the lot, and so one scenario
+does for all bonders. An agent could say that, and a file. In the window there was no way to: every step
+that was dropped took a machine, and the field had only names. Now "The machine of the route" is the first
+choice of that field where a route leads to the scenario, it is in the menu of a step, and a step that is
+dropped there begins with it. The card says it, and its events and commands have their names, from the
+first machine that the route brings. A step about one of several such machines has a warning, SGS6007,
+because the lots on the others never reach what it waits for.
+
+The manual has a page about the line in both languages, from the first product to a lot that is held, and
+the pages about the window and the words speak of lots. It has no pictures yet: those are made with the
+samples of phase 13. The skill for agents has a part about a line, and a test sends every example in it.
+request about a line with many lots is among those for a real agent, which are eight now. README, design,
+hand-over and the notes of the first version say what phase 12 is.
+
+CI was red on chapter 228, and rightly: the installer was refused because nobody had said whose ZXing.Net is.
+Only the job that makes the installer looked, and it runs on Windows alone. THIRD-PARTY-NOTICES.txt names
+it, and a test now compares that file with every package that a project asks for, before anything is pushed.
+
+Looked at under Wine with a cable that was pulled out while a lot was being bonded. The lot is held after
+its ten minutes, is red beside its machine, and says why; the others go on past it. In a narrow panel
+the line above the lots was cut off just before the number on hold, so that number is the first now. Wine
+itself ended once, with an X error of its OpenGL driver when a list was closed. Studio's log had nothing of
+it, and the same steps went through the second time.
+
+Ten controls break a rule each. One was not caught: a warning for every step that names a machine, also
+one that no route brings. The case in the test had one machine in its route and so could not tell. It has
+two now.

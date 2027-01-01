@@ -423,6 +423,12 @@ public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCh
                 return [];
             }
 
+            // One that the route does not bring is somebody else whom the scenario needs. One of those that it does is a mistake with every other lot.
+            if (_machines.Length > 1 && _machines.Contains(machine))
+            {
+                found.Add(IssueKinds.ForOneAlone.At(where, ("machine", machine.Name), ("count", Text(_machines.Length))));
+            }
+
             return [machine];
         }
 

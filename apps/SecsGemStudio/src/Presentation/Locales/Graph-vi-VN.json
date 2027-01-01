@@ -26,6 +26,7 @@
     "unfold": "Mở ra để xem các bước",
     "frame-tip": "Kéo để di chuyển cả khung cùng các bước. Bấm đúp để đổi tiêu đề.",
     "no-port": "Bước “{step}” không có cổng nào nối được với dây này.",
+    "route-machine": "Máy trên lộ trình",
     "lot-before": "Đang chuẩn bị {machine}",
     "lot-not-here": "{lot} chưa tới đây",
     "lot-tip": "Bản vẽ đang hiện bước của lô này. Bấm để theo dõi riêng nó, bấm lần nữa để hiện lô mới nhất."

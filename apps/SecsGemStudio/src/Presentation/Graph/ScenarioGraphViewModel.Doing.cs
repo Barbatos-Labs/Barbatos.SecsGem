@@ -136,7 +136,8 @@ public sealed partial class ScenarioGraphViewModel
     }
 
     /// <summary>Says which machine the selected steps are about.</summary>
-    public void SetMachine(Id<Endpoint> machine)
+    /// <param name="machine">The machine, or null for whichever the route brings.</param>
+    public void SetMachine(Id<Endpoint>? machine)
     {
         if (Scenario is { } scenario)
         {

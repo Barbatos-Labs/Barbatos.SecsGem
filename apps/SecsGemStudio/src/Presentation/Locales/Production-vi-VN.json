@@ -68,7 +68,7 @@
     "released": "Vào lúc",
     "hot": "gấp",
     "search": "Tìm",
-    "count": "{released} lô: {waiting} đang chờ, {running} đang chạy, {held} đang giữ, {done} đã xong",
+    "count": "{released} lô: {held} đang giữ, {running} đang chạy, {waiting} đang chờ, {done} đã xong",
     "output": "{good}/{all} sản phẩm đạt ({yield} %), mỗi lô mất {time}",
     "release": "Cho đi tiếp",
     "release-tip": "Lô đi lại công đoạn này một lần nữa.",

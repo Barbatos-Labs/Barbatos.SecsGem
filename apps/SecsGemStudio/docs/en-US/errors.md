@@ -350,3 +350,9 @@ Something in braces looks like a part of a lot, and there is none with this name
 `{lot.id}`, `{lot.product}`, `{lot.size}`, `{lot.hot}`, `{step.name}`, `{step.number}`, `{step.recipe}`,
 `{step.seconds}`, `{step.good}`, `{step.bad}`, `{step.material}`, `{unit.code}`, `{unit.number}`,
 `{unit.good}`, `{machine.name}` and `{machine.id}`.
+
+### SGS6007
+
+*Warning.* Several machines go through this scenario, and a step in it is about one of them by name. It would talk to
+that one also when the lot is at another. Select the step and choose **The machine of the route** in **Details**. A
+machine that is no part of the route, such as one that measures for all of them, can be there by name.

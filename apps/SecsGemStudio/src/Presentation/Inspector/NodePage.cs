@@ -16,7 +16,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace Barbatos.SecsGemStudio.Presentation.Inspector;
 
 /// <summary>A machine that somebody can choose.</summary>
-public sealed record MachineChoice(Id<Endpoint> Id, string Name)
+/// <param name="Id">The machine, or null for whichever the route brings.</param>
+/// <param name="Name">What it is called.</param>
+public sealed record MachineChoice(Id<Endpoint>? Id, string Name)
 {
     /// <inheritdoc/>
     public override string ToString() => Name;
@@ -82,8 +84,8 @@ public sealed partial class NodePage(Id<Scenario> scenario, Id<Node> id, Project
         _isShowing = true;
 
         var type = catalog.Find(node.Type);
-        var machine = place.MachineOf(node) is { } about ? project.FindEndpoint(about) : null;
-        List<MachineChoice> machines = [.. project.Endpoints.Where(endpoint => endpoint.Role == EndpointRole.Equipment).Select(endpoint => new MachineChoice(endpoint.Id, endpoint.Name))];
+        var (own, machine) = (place.MachineOf(node), project.DescriberOf(place, node));
+        List<MachineChoice> machines = [.. project.MachinesOf(scenario).Any() ? [new MachineChoice(null, texts["graph.route-machine"])] : Array.Empty<MachineChoice>(), .. project.Endpoints.Where(endpoint => endpoint.Role == EndpointRole.Equipment).Select(endpoint => new MachineChoice(endpoint.Id, endpoint.Name))];
 
         NeedsMachine = type?.NeedsEndpoint == true;
         IsMachineJoined = place.Edges.Any(edge => edge.To == new PortRef(id, NodeType.MachinePort));
@@ -93,7 +95,7 @@ public sealed partial class NodePage(Id<Scenario> scenario, Id<Node> id, Project
             Machines = machines;
         }
 
-        Machine = Machines.FirstOrDefault(choice => choice.Id == machine?.Id);
+        Machine = Machines.FirstOrDefault(choice => choice.Id == own);
         (Comment, IsDisabled) = (node.Comment, node.IsDisabled);
 
         if (Parameters.Count == 0)

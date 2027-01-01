@@ -346,3 +346,9 @@ Chữ trong ngoặc nhọn trông như thông tin của lô, nhưng không có t
 `{lot.product}`, `{lot.size}`, `{lot.hot}`, `{step.name}`, `{step.number}`, `{step.recipe}`,
 `{step.seconds}`, `{step.good}`, `{step.bad}`, `{step.material}`, `{unit.code}`, `{unit.number}`,
 `{unit.good}`, `{machine.name}` và `{machine.id}`.
+
+### SGS6007
+
+*Cảnh báo.* Nhiều máy cùng chạy kịch bản này, nhưng một bước trong đó chỉ đích danh một máy. Khi lô ở máy khác, bước này
+vẫn nói chuyện với máy đó. Hãy chọn bước rồi chọn **Máy trên lộ trình** ở **Chi tiết**. Một máy không nằm trên lộ trình,
+ví dụ máy đo dùng chung, thì cứ để đích danh.

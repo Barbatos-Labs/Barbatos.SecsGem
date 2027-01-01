@@ -229,6 +229,9 @@ public static class IssueKinds
     /// <summary>Something in braces that looks like a part of a lot, and is none.</summary>
     public static IssueKind NoSuchBlank { get; } = new("SGS6006", IssueSeverity.Error, "A lot has nothing with the name '{name}'.");
 
+    /// <summary>A node that is about one machine of several that the route brings to its scenario.</summary>
+    public static IssueKind ForOneAlone { get; } = new("SGS6007", IssueSeverity.Warning, "This is about {machine} whichever machine has the lot, and the route brings {count} of them here.");
+
     /// <summary>Gets all of them.</summary>
     public static ValueList<IssueKind> All { get; } =
     [
@@ -241,6 +244,6 @@ public static class IssueKinds
         NeverWaits, CannotAnswer, NotReported, Unreadable, NoConnection, NothingRuns, NothingToMake, MachineDown, LotsLeft,
         DefinedTwice, PartNotDefined, DoesNotFit, AlarmZero,
         LostOverride,
-        NoMachine, NoRoute, BadCode, OutOfRange, NoLot, NoSuchBlank,
+        NoMachine, NoRoute, BadCode, OutOfRange, NoLot, NoSuchBlank, ForOneAlone,
     ];
 }

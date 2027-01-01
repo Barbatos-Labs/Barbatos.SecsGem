@@ -12,7 +12,8 @@ which F1 opens in Studio. This page is for whoever changes it. [`DESIGN.md`](DES
 Vietnamese: the layers, the data, the scene, the graph, the agent and the plan in phases.
 
 There is a window, in English and Vietnamese, where a scenario is drawn, run and read, the factory from above
-with its messages on their way, and a way in for an AI agent. A project can have customers, each with what is
+with its messages on their way, and a way in for an AI agent. A project that says what it makes runs as a line,
+with lot after lot from machine to machine, up to a thousand times as fast as a clock. A project can have customers, each with what is
 different for them, and a scenario works with a real machine over TCP when a person allows it. Three samples
 each have a guide that goes along with it, and there are an installer, a manual and a skill for agents. The
 code under `spikes/` is what phase 0 tried before, and is thrown away when nothing needs it any more.

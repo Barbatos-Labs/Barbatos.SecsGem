@@ -11,6 +11,7 @@ cho phép.
 
 - Cho khách hàng hoặc đồng nghiệp thấy HOST và máy nói chuyện với nhau thế nào.
 - Thử kịch bản khi máy chưa về, hoặc khi chưa ai được phép đụng vào máy.
+- Xem cả dây chuyền làm việc với nhiều lô, hàng giờ sản xuất chỉ mất vài phút.
 - Xem HOST làm gì khi câu trả lời tới muộn, bị hỏng hoặc không bao giờ tới.
 - Kiểm tra trên build server rằng mọi kịch bản vẫn chạy đạt.
 
@@ -23,6 +24,7 @@ cho phép.
 | Biết cái gì nằm ở đâu, và các phím tắt | [Cửa sổ Studio](window.md) |
 | Tự vẽ một kịch bản từ đầu | [Tự vẽ một kịch bản](draw.md) |
 | Khai báo máy có gì: biến, event, alarm | [Khai báo một máy](machine.md) |
+| Cho cả dây chuyền chạy, hết lô này tới lô khác | [Dây chuyền chạy hết lô này tới lô khác](line.md) |
 | Xem chuyện gì xảy ra khi đường truyền hỏng | [Khi đường truyền có sự cố](faults.md) |
 | Quản lý điểm khác nhau giữa các khách hàng | [Khách hàng và gói](customers.md) |
 | Làm việc với máy thật | [Máy thật](real-machines.md) |

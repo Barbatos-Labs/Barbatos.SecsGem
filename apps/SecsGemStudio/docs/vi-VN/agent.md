@@ -33,6 +33,7 @@ Cứ nói như nói với một đồng nghiệp, kèm những con số quan tr�
 - “Dựng một MES và một máy khắc. Cho chạy một lô rồi chờ tới khi xong.”
 - “Nếu máy không bao giờ trả lời S2F41 thì sao? Vẽ rồi chạy thử.”
 - “Với Borealis, lệnh là PP-START còn event là 30021. Tạo khách hàng này giúp tôi.”
+- “Cho dây chuyền chạy một ca, rồi cho tôi biết lô nào bị giữ và vì sao.”
 - “Kịch bản này không đạt. Đọc trace rồi cho tôi biết vì sao.”
 
 ## Bạn thấy gì?

@@ -10,6 +10,7 @@ line. It is the real protocol over a cable in memory, so no message leaves this 
 
 - To show a customer or a colleague how a HOST and a machine talk with each other.
 - To try a scenario before the machine is there, or before anybody may touch it.
+- To see a whole line at work, with many lots, over hours that take minutes.
 - To see what a HOST does when an answer is late, is spoiled or never comes.
 - To check on a build server that all scenarios still pass.
 
@@ -22,6 +23,7 @@ line. It is the real protocol over a cable in memory, so no message leaves this 
 | Know what is where, and the keys | [The window](window.md) |
 | Make a scenario from nothing | [Draw your own scenario](draw.md) |
 | Say what a machine has: variables, events, alarms | [What a machine has](machine.md) |
+| Let a whole line run, with lot after lot | [A line that makes lot after lot](line.md) |
 | See what happens when the link fails | [When the link fails](faults.md) |
 | Keep the differences between customers | [Customers and packages](customers.md) |
 | Work with a real machine | [Real machines](real-machines.md) |

@@ -99,6 +99,7 @@ Không project nào dưới `apps/` bị đóng gói, và không project nào d�
 | `Simulation` | Trình chạy graph, đồng hồ mô phỏng, bộ lập lịch | không | `net10.0` |
 | `SecsGem` | Bộ chuyển đổi sang `Barbatos.SecsGem`: endpoint, cáp ảo, trace, node executor SECS/GEM | `Barbatos.SecsGem`, `.Gem`, `.Catalog`, `.Serialization.Json` | `net10.0` |
 | `Persistence` | Đọc/ghi thư mục project, nâng cấp schema, xuất gói khách hàng | `DependencyInjection.Abstractions` | `net10.0` |
+| `Codes` | Vẽ và đọc QR, Data Matrix; node quét mã | `ZXing.Net` (Q8) | `net10.0` |
 | `Mcp.Abstractions` | Quyền của agent, trạng thái và nhật ký của agent | không | `net10.0` |
 | `Mcp` | MCP server, tool, skill, named pipe | `ModelContextProtocol.Extensions.Skills` 2.4.1, `DependencyInjection.Abstractions`, `Logging.Abstractions` | `net10.0` |
 | `Mcp.Bridge` | Exe nhỏ nối stdio với named pipe; có chế độ không giao diện | không | `net10.0` |
@@ -152,6 +153,8 @@ WpfApp.Services (container gốc)
 | `Endpoint` | `Id`, `Role` (Host, Equipment), `Drive` (Simulated, External), `Archetype`, `Position`, `Rotation` | `External` là hệ thống thật bên ngoài |
 | `EquipmentDefinition` | Status/data variable, constant, collection event, alarm, remote command, report mặc định | Ánh xạ thẳng sang `GemEquipmentModelBuilder` |
 | `Link` | Host, Equipment, `DeviceId`, vai Active/Passive, transport (InMemory, Tcp), T3–T8, Linktest, `FaultProfile` | Ánh xạ sang `SecsGemOptions` |
+| `Product` | Mẫu số lô, mẫu mã sản phẩm, số sản phẩm mỗi lô, tỉ phần, `Route` | Mỗi `Operation` của lộ trình có các máy, kịch bản, recipe, thời gian, tỉ lệ hỏng, vật tư |
+| `ProductionPlan` | Khoảng cách giữa hai lô, số lô nhiều nhất, tổng số, lô gấp, số gieo | Không có tổng số thì dây chuyền chạy mãi |
 | `Scenario` | `Nodes`, `Edges`, `Groups`, `Notes`, `Variables` | `Variables` là "blackboard" như Shader Graph. `Notes` không tham gia khi chạy |
 | `Node` | `Id`, `Type`, `TypeVersion`, `EndpointRef`, `Parameters`, `CanvasPosition` | `TypeVersion` để nâng cấp node cũ |
 | `Edge` | Cổng nguồn, cổng đích | Kiểu cổng kiểm tra lúc nối |
@@ -171,6 +174,7 @@ Fab12-Demo.sgs/
   project.json            tên, schema, danh sách endpoint và link
   equipment/etch-01.json  định nghĩa GEM của từng máy
   scenarios/lot-start.json
+  products/sensor.json    sản phẩm và lộ trình; kế hoạch nằm trong project.json
   customers/customer-a.json
   messages/s2f41-start.sml
   layout.json             vị trí 3D, vị trí node, camera
@@ -1209,6 +1213,59 @@ project cũ. Studio chỉ nhận địa chỉ thay cho GitHub khi địa chỉ �
 
 **Còn thiếu.** Bản giải nén từ `.zip` không tự cập nhật, nút của nó mở trang tải. Studio không quay lại bản cũ hơn được:
 muốn vậy phải tải bộ cài cũ từ trang của bản đó.
+
+### 5.17 Kết quả Giai đoạn 12
+
+**Một lần chạy nay là một ca sản xuất, không còn là một chuỗi bản tin.** Project khai báo nó làm ra gì: sản phẩm, mẫu
+số lô, mẫu mã từng sản phẩm, số sản phẩm mỗi lô, lộ trình và kế hoạch. Mỗi công đoạn có các máy làm được nó, kịch bản
+chạy với từng lô, kịch bản chuẩn bị máy, recipe, thời gian, tỉ lệ hỏng và vật tư. Mỗi sản phẩm là một tệp trong thư mục
+`products`, sửa và hoàn tác được như mọi thứ khác.
+
+**Kịch bản vẫn là sơ đồ người dùng vẽ, chỉ khác là chạy riêng cho từng lô trên từng máy.** `Line` giao cho máy rảnh lô
+đã chờ lâu nhất, lô gấp đi trước, rồi chạy kịch bản của công đoạn đó với đúng máy đó. Mỗi lần chạy có biến riêng. Hai
+điều làm cho một kịch bản dùng được cho mọi lô và mọi máy:
+
+- Ô nào cũng nhận `{lot.id}`, `{unit.code}`, `{step.recipe}`… và thay bằng giá trị của lô đang nằm trên máy.
+- Bước không ghi máy nào thì nói về **máy trên lộ trình**, tức là máy đang có lô.
+
+**Lô bị lỗi thì bị giữ, các lô khác vẫn đi.** Người dùng hoặc agent cho nó đi tiếp, và nó làm lại đúng công đoạn đó. Máy mất
+kết nối thì được chuẩn bị lại trước lô kế tiếp, nếu không nó sẽ nhận hết lô này tới lô khác rồi giữ lại tất cả. Máy còn
+kết nối thì không chuẩn bị lại: nó vẫn nhớ report cũ và sẽ từ chối định nghĩa lần nữa.
+
+**Đồng hồ chạy nhanh tới 1000 lần mà không timer nào hết giờ oan.** Đồng hồ nhảy tới timer gần nhất rồi dừng lại khi còn
+ai đó có việc: bản tin đang đi, câu hỏi chưa có trả lời, một bước đang làm. Cách làm thử đầu tiên là chỉ cho thời gian trôi
+nhanh hơn, và T3 hết giờ trong lúc đầu kia còn đang xử lý. Số đo với nhà máy thử bốn máy:
+
+| Một ca tám giờ ở 1000× | |
+| --- | --- |
+| Thời gian thật | 33,5 giây |
+| Số lô | 478, không lô nào bị giữ |
+| Số dòng trace | 56.795 |
+| Bộ nhớ của trace | 8 MB, và không tăng thêm: chỉ giữ 100.000 dòng mới nhất |
+
+Bản kế hoạch nói phần cũ của trace nằm trong tệp tạm. Studio không làm vậy: phần cũ bị bỏ hẳn, còn lịch sử của 2000 lô đã
+xong gần nhất vẫn có đủ trong panel **Lô hàng**. Chưa ai cần tới dòng trace của bảy giờ trước.
+
+**Cùng số gieo thì cùng kết quả**: cùng các lô, cùng thời gian, cùng sản phẩm hỏng. Ngẫu nhiên không lấy từ một dãy số chung
+mà tính từ số gieo, lô và bước, nên thứ tự chạy không làm đổi kết quả. Hai lô tới một máy đúng cùng lúc thì vẫn có thể đổi
+thứ tự cho nhau.
+
+**Trên màn hình.** Trang **Sản xuất** khai báo sản phẩm, lộ trình, kế hoạch. Panel **Lô hàng** cho mỗi lô một dòng, và bên
+dưới là những gì người ta vẫn tra trong MES: đã qua máy nào, lúc nào, vật tư nào, từng sản phẩm với mã Data Matrix hoặc QR
+và lý do hỏng. Một lô là một lô ở mọi chỗ: chọn nó trong panel thì nó sáng trên mặt bằng, bản vẽ hiện các bước của nó, trace
+lọc theo nó được. Khi không ai chọn, bản vẽ theo một lô cho tới khi xong mới sang lô khác, vì nhảy qua lại giữa mười lô thì
+không ai nhìn kịp.
+
+**Xem chạy thật mới thấy, test trước đó không thấy:**
+
+- Kế hoạch của project mới gõ vào mà không được lưu: trang chỉ nghe kế hoạch sau lần sửa đầu tiên.
+- Máy làm việc ngắn hơn thời gian bản tin chạy trên mặt bằng thì trông như đứng yên. Nay việc đó hiện ít nhất một rưỡi
+  giây, và những gì tới sau chờ nó.
+- Sản phẩm bị ghi là hỏng ngay khi lô vừa tới máy, trước khi có ai kiểm tra.
+- Trong cửa sổ không có chỗ nào để nói "máy trên lộ trình", dù agent làm được. Viết manual mới lộ ra.
+
+**Còn thiếu.** Với khách hàng dùng số event khác, bước dành cho máy trên lộ trình vẫn giữ số của bản chung, vì số của khách
+gắn với từng máy. Studio cảnh báo, và sửa được ở bước đó cho riêng khách. Ba dây chuyền mẫu là việc của Giai đoạn 13.
 
 ## 6. Các quyết định
 

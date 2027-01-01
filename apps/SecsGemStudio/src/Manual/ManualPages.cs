@@ -32,7 +32,7 @@ public static class ManualPages
     /// <summary>Gets the pages, in the order in which somebody would read them.</summary>
     public static IReadOnlyList<string> Order { get; } =
     [
-        "index", "install", "first-lot", "window", "draw", "machine", "faults", "customers", "real-machines", "build-server", "agent", Codes, "words",
+        "index", "install", "first-lot", "window", "draw", "machine", "line", "faults", "customers", "real-machines", "build-server", "agent", Codes, "words",
     ];
 
     /// <summary>Makes all pages of one language.</summary>

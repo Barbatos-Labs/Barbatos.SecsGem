@@ -110,7 +110,7 @@ public sealed class StepOffers(NodeCatalog nodes, IMessageCatalogue messages, IS
                 return [.. Single(ParameterKind.StreamFunction, message.Key)];
 
             case DraggedPart part when type.NeedsEndpoint && (about is null || about == part.Machine) && project.FindEndpoint(part.Machine) is { } machine:
-                return [.. OfPart(part, machine.Definition).Select(offer => offer with { Changed = offer.Changed with { Endpoint = offer.Changed.Endpoint ?? (about is null ? part.Machine : null) } })];
+                return [.. OfPart(part, machine.Definition).Select(offer => offer with { Changed = offer.Changed with { Endpoint = offer.Changed.Endpoint ?? (about is null && !project.MachinesOf(scenario.Id).Contains(part.Machine) ? part.Machine : null) } })];
 
             default:
                 return [];

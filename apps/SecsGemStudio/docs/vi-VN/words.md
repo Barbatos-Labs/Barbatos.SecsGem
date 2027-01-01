@@ -6,7 +6,8 @@
 | --- | --- |
 | MES, HOST | Chương trình của nhà máy, là bên ra lệnh. HOST là vai của nó trong SECS/GEM |
 | Equipment | Máy sản xuất. SEMI gọi là equipment, tài liệu này gọi là máy |
-| Lot (lô) | Các wafer đi cùng nhau qua nhà máy |
+| Lot (lô) | Các wafer, hoặc các sản phẩm cùng loại, đi cùng nhau qua nhà máy và mang chung một số lô |
+| Route (lộ trình) | Các công đoạn mà lô đi qua, mỗi công đoạn ở một máy làm được việc đó. Xem [dây chuyền](line.md) |
 | SEMI | Tổ chức ban hành các tiêu chuẩn: E5 là SECS-II, E30 là GEM, E37 là HSMS |
 
 ## Trên đường truyền

@@ -173,7 +173,7 @@ internal sealed class Differences
 
             string Text(SimulationProject project, Scenario? place, Node? step, ParameterValue? value)
             {
-                var machine = step is not null && place?.MachineOf(step) is { } id ? project.FindEndpoint(id) : null;
+                var machine = step is not null && place is not null ? project.DescriberOf(place, step) : null;
                 return value is not null && new ValueTexts(_texts, project, machine).Of(parameter, value) is { Length: > 0 } text ? text : Nothing;
             }
         }

@@ -58,7 +58,7 @@ public sealed class DrawingFinds(ProjectDesk desk, ScenarioGraphViewModel graph,
     private Found OfStep(Scenario scenario, Node node, SimulationProject project)
     {
         var type = catalog.Find(node.Type);
-        var machine = scenario.MachineOf(node) is { } id ? project.FindEndpoint(id) : null;
+        var machine = type?.NeedsEndpoint == true ? project.DescriberOf(scenario, node) : null;
         var values = new ValueTexts(texts, project, machine).Of(node, type).Select(detail => detail.Value);
 
         return new Found(texts["find.step"], texts.TitleOf(node), () => Go(() => graph.Show(scenario.Id, node.Id)))

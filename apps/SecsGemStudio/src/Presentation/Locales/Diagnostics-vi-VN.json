@@ -71,7 +71,8 @@
     "SGS6003": "“{code}” không dùng làm mã được: {rule}",
     "SGS6004": "{parameter} đang là {value}, trong khi chỉ được từ {least} tới {most}.",
     "SGS6005": "Ở đây không có lô nào, nên {name} không có giá trị.",
-    "SGS6006": "Lô không có thông tin nào tên là {name}."
+    "SGS6006": "Lô không có thông tin nào tên là {name}.",
+    "SGS6007": "Bước này luôn dành cho {machine} dù lô đang ở máy nào, trong khi lộ trình đưa {count} máy tới đây."
   },
   "word": {
     "node": "node",

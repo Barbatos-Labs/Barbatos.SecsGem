@@ -26,6 +26,7 @@
     "unfold": "Show the steps in it",
     "frame-tip": "Drag it and its steps go with it. Double-click to change the title.",
     "no-port": "“{step}” has no port for this line.",
+    "route-machine": "The machine of the route",
     "lot-before": "{machine} is made ready",
     "lot-not-here": "{lot} has not been here",
     "lot-tip": "The canvas shows what this lot does here. Click to stay with it, and once more to go on to whichever comes next."

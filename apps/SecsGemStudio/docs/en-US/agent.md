@@ -34,6 +34,7 @@ Say what you would say to a colleague, with the numbers that matter:
 - “Build a MES and an etcher. Start a lot, and wait until it is done.”
 - “What happens if the machine never answers S2F41? Draw it and run it.”
 - “For Borealis the command is PP-START and the event is 30021. Make a customer of that.”
+- “Let the line run for a shift, and tell me which lots are held and why.”
 - “This scenario fails. Read the trace and tell me why.”
 
 ## What you see of it

@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 228. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 229. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -143,7 +143,9 @@ Open:
   be told apart, and the trace has the time of day. So is phase 9: notes, frames, menus, breakpoints, one field that
   finds everything, and a lot that is drawn by dragging alone. So is phase 10: panels that are moved, closed, torn
   off and where they were the next time. So is phase 11: Studio finds a newer version of itself, shows what is new
-  and installs it. The next is phase 12, a line that keeps running.
+  and installs it. So is phase 12: a project has products with a route and a plan, and a run is a line that makes lot
+  after lot. The next is phase 13, three lines to begin with. Until then no sample has a product, and the pages about
+  the line have no pictures.
 - **The frame rate on an office machine.** `SecsGemStudio.exe --measure <folder>` writes it down in half a
   minute. If 60 is not reached, the messages become a 2D layer over the scene. Where they are is known without
   WPF, so only `SceneView` and `PacketDrawing` change.
@@ -160,7 +162,7 @@ Open:
   the first thing that somebody sees on the page of the repository. Releases must not be immutable in the settings
   of the repository, because the files are added after it is published.
 - **No model has used the tools.** A test plays the agent, and sends every example of the skill
-  `secsgem-studio`. `.claude/evals/secsgem-studio.json` has seven requests for a real one. A chat inside the
+  `secsgem-studio`. `.claude/evals/secsgem-studio.json` has eight requests for a real one. A chat inside the
   window, with `ConfigureMcp`, is not there either.
 - **No Claude Code has loaded the skill from Studio's server.** The client of the SDK and one written by hand
   have, byte for byte. That Claude Code does it from 2.1.331 on is what its documentation says.

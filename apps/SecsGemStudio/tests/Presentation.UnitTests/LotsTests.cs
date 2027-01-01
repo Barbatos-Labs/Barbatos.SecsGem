@@ -79,7 +79,7 @@ public sealed class LotsTests
     public Task TheListHasEveryLot() => LineAsync(async (desk, run, lots) =>
     {
         Assert.Equal(["L3", "L2", "L1", "L0"], lots.Rows.Select(row => row.Id));
-        Assert.Equal("4 lots: 1 waiting, 1 running, 1 on hold, 1 done", lots.Count);
+        Assert.Equal("4 lots: 1 on hold, 1 running, 1 waiting, 1 done", lots.Count);
         Assert.Equal("3 of 4 units good (75.0 %), 3:20 for a lot", lots.Output);
 
         var (waiting, held, running, done) = (lots.Rows[0], lots.Rows[1], lots.Rows[2], lots.Rows[3]);
@@ -102,7 +102,7 @@ public sealed class LotsTests
 
         desk.Shell.Language = desk.Shell.Languages.Single(language => language != desk.Shell.Language);
         Assert.Equal(("đang chờ", "Đang giữ"), (lots.Rows[0].StateText, lots.Filters[2].Text));
-        Assert.Equal("4 lô: 2 đang chờ, 1 đang chạy, 1 đang giữ, 0 đã xong", lots.Count);
+        Assert.Equal("4 lô: 1 đang giữ, 1 đang chạy, 2 đang chờ, 0 đã xong", lots.Count);
     });
 
     [Fact(Timeout = 15_000)]

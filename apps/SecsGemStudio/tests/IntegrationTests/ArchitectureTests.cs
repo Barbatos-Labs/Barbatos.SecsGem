@@ -182,6 +182,17 @@ public sealed class ArchitectureTests
         Assert.Equal(["App", "Presentation.Docking", "Presentation.Graph", "Presentation.TopDown"], withWindows.Select(ShortName).Order());
     }
 
+    /// <summary>The installer is not made with a package that nobody is told of. That is found out on Windows, and here a day earlier.</summary>
+    [Fact]
+    public void WhoseWorkIsInItIsSaid()
+    {
+        var named = File.ReadLines(Path.Combine(Studio, "THIRD-PARTY-NOTICES.txt")).Select(line => line.Split("  ")[0]).ToHashSet(StringComparer.Ordinal);
+        var used = Projects(Path.Combine(Studio, "src")).SelectMany(project => References(project, "PackageReference")).Distinct().ToList();
+
+        Assert.Contains("ZXing.Net", used);
+        Assert.Equal([], used.Except(named));
+    }
+
     private static string FindRepository()
     {
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)

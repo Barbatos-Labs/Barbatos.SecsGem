@@ -71,7 +71,8 @@
     "SGS6003": "“{code}” cannot be a code: {rule}",
     "SGS6004": "{parameter} is {value}, and it goes from {least} to {most}.",
     "SGS6005": "There is no lot here, so {name} stands for nothing.",
-    "SGS6006": "A lot has nothing with the name {name}."
+    "SGS6006": "A lot has nothing with the name {name}.",
+    "SGS6007": "This step is about {machine} whichever machine has the lot, and the route brings {count} machines here."
   },
   "word": {
     "node": "node",

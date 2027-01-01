@@ -9,7 +9,9 @@ using Barbatos.SecsGemStudio.Domain.Production;
 using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Presentation.Dragging;
+using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Finding;
+using Barbatos.SecsGemStudio.Presentation.Inspector;
 using Barbatos.SecsGemStudio.Presentation.Issues;
 using Barbatos.SecsGemStudio.Presentation.Menus;
 using Barbatos.SecsGemStudio.Presentation.Production;
@@ -299,6 +301,51 @@ public sealed class ProductionPageTests
         finder.Items.Single(found => found.Title == "Pressure sensor").Do();
         Assert.Equal((StudioPage.Production, "Pressure sensor"), (shown, page.Selected?.Name));
         return Task.CompletedTask;
+    });
+
+    /// <summary>In a scenario that several machines go through a step is for whichever it is, and whoever draws it there has not to say so.</summary>
+    [Fact(Timeout = 15_000)]
+    public Task AStepIsForTheMachineOfTheRoute() => FabAsync((desk, _) =>
+    {
+        desk.Graph.Show(SmallFab.Process);
+        Assert.Equal(("The machine of the route", true), (desk.Node("say-begun").Machine, desk.Node("say-begun").Details.Any(detail => detail.Value.Contains("101 LotStarted", StringComparison.Ordinal))));
+        Assert.Null(desk.Node("start").Machine);
+
+        // Its fields know what such a machine has, although nobody knows yet which one it will be.
+        desk.Selection.Select(new SelectedNodes(SmallFab.Process, [new("say-begun")]));
+        var page = Assert.IsType<NodePage>(desk.Inspector.Page);
+        Assert.Equal(["The machine of the route", "Saw 01", "Bonder 01", "Bonder 02", "Tester 01"], page.Machines.Select(machine => machine.Name));
+        Assert.Equal("The machine of the route", page.Machine?.Name);
+        page.Machine = page.Machines[2];
+        Assert.Equal((SmallFab.FirstBonder, "Bonder 01"), (desk.Node("say-begun").Model.Endpoint, desk.Node("say-begun").Machine));
+        page.Machine = page.Machines[0];
+        Assert.Null(desk.Node("say-begun").Model.Endpoint);
+
+        // What is dragged from one of them is for all, and what is dragged from another machine is for that one.
+        var started = new DraggedPart("101", SmallFab.SecondBonder, MachinePart.Event, 101);
+        Assert.Null(Drop(started, new CanvasPoint(0, 2000)).Endpoint);
+        var step = desk.Graph.Add(desk.Type("equipment.trigger-event"), new CanvasPoint(0, 2400), null)!;
+        Assert.Null(step.Model.Endpoint);
+        desk.Graph.Aim(started, step.Area.Middle, null, 1).Ways[0].Do!();
+        Assert.Equal((null, (ParameterValue)101), (desk.Scenario.FindNode(step.Id)!.Endpoint, desk.Scenario.FindNode(step.Id)!["event"]));
+        Id<Endpoint> oven = new("oven");
+        desk.Project.Apply("edit.add-machine", new AddEndpoint(desk.Project.Project!.FindEndpoint(SmallFab.Saw)! with { Id = oven, Name = "Oven" }));
+        Assert.Equal(oven, Drop(started with { Machine = oven }, new CanvasPoint(0, 2800)).Endpoint);
+
+        // The menu has it too.
+        var menu = desk.On(desk.Node("say-begun")).Single(entry => entry.Title == "About the machine").Children;
+        Assert.Equal(("The machine of the route", true), (menu[0].Title, menu[0].IsChecked));
+        menu[1].Do!();
+        Assert.Equal(SmallFab.Saw, desk.Node("say-begun").Model.Endpoint);
+        desk.On(desk.Node("say-begun")).Single(entry => entry.Title == "About the machine").Children[0].Do!();
+        Assert.Null(desk.Node("say-begun").Model.Endpoint);
+        return Task.CompletedTask;
+
+        Node Drop(Dragged what, CanvasPoint at)
+        {
+            desk.Graph.Aim(what, at, null, 1).Ways[0].Do!();
+            return desk.Scenario.Nodes[^1];
+        }
     });
 
     private static Product Sensor(Desk desk) => desk.Project.Project!.FindProduct(SmallFab.Sensor)!;

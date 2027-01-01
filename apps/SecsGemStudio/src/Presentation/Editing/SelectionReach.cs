@@ -18,13 +18,13 @@ internal sealed record SelectionReach(IReadOnlySet<Id<Endpoint>> Endpoints, Id<L
     {
         SelectedEndpoint one => new(new HashSet<Id<Endpoint>> { one.Endpoint }, null),
         SelectedLink one => new(new HashSet<Id<Endpoint>>(), one.Link),
-        SelectedNodes nodes => new(MachinesOf(project?.FindScenario(nodes.Scenario), nodes.Nodes), null),
-        SelectedGroup one => new(MachinesOf(project?.FindScenario(one.Scenario), project?.FindScenario(one.Scenario)?.Groups.Find(group => group.Id == one.Group)?.Nodes ?? []), null),
+        SelectedNodes nodes => new(MachinesOf(project, nodes.Scenario, nodes.Nodes), null),
+        SelectedGroup one => new(MachinesOf(project, one.Scenario, project?.FindScenario(one.Scenario)?.Groups.Find(group => group.Id == one.Group)?.Nodes ?? []), null),
         SelectedEvent { Link: { } link } => new(new HashSet<Id<Endpoint>>(), link),
-        SelectedEvent { Scenario: { } scenario, Node: { } node } => new(MachinesOf(project?.FindScenario(scenario), [node]), null),
+        SelectedEvent { Scenario: { } scenario, Node: { } node } => new(MachinesOf(project, scenario, [node]), null),
         _ => new(new HashSet<Id<Endpoint>>(), null),
     };
 
-    private static HashSet<Id<Endpoint>> MachinesOf(Scenario? scenario, ValueList<Id<Node>> nodes)
-        => scenario is null ? [] : [.. nodes.Select(scenario.FindNode).OfType<Node>().Select(scenario.MachineOf).OfType<Id<Endpoint>>()];
+    private static HashSet<Id<Endpoint>> MachinesOf(SimulationProject? project, Id<Scenario> id, ValueList<Id<Node>> nodes)
+        => project?.FindScenario(id) is { } scenario ? [.. nodes.Select(scenario.FindNode).OfType<Node>().Select(scenario.MachineOf).OfType<Id<Endpoint>>()] : [];
 }

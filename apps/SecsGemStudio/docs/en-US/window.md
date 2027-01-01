@@ -9,9 +9,9 @@
 | At the top | Open and save, take back, the menu **View**, **Run**, how fast, as which customer, the language, the version, and help behind **?** |
 | On the left | **Project**: the scenarios, the machines and the links. **Steps**: what a scenario is made of. **Messages**: all 514 messages of the standards |
 | In the middle, above | The floor: the factory from above, with the messages on their way |
-| In the middle, below | **Scenario**: the drawing. **Machine**: what a machine has. **Customers**: what is different for each |
+| In the middle, below | **Scenario**: the drawing. **Machine**: what a machine has. **Production**: what the factory makes. **Customers**: what is different for each |
 | On the right | **Details** of what is selected, with everything that can be changed |
-| Below | **Trace**: what has happened. **Issues**: what is wrong with the project. **AI agent**: who is connected and what it has done |
+| Below | **Trace**: what has happened. **Lots**: where each lot is. **Issues**: what is wrong with the project. **AI agent**: who is connected and what it has done |
 
 ## Put the panels where you want them
 
@@ -52,6 +52,7 @@ the step that has sent it.
 | A yellow frame around a step, and **stopped here** above it | The run is paused, and this step is the next |
 | A red dot at the corner of a step | A breakpoint: every run pauses before this step |
 | A yellow bar at a machine | It is at work, for as long as the delay after what it has done |
+| A small box beside a machine, or on it | A lot of [the line](line.md): it waits there, or it is at work |
 | Arrows that run along a line | The scenario has just gone this way |
 | A thin green frame, a red one | The step is done, the step has failed |
 
@@ -79,7 +80,7 @@ A run:
 
 | Key | What it does |
 | --- | --- |
-| F5 | Run the scenario that is shown |
+| F5 | Run the scenario that is shown, or the line: what is chosen beside **Run** |
 | F6 | Stop the clock, and let it go on |
 | F10 | One step |
 | Ctrl+F10 | Run to the selected step |
@@ -120,6 +121,7 @@ Ctrl+K, or **Find…** at the top, opens one field for everything. Type a word o
 - an event, an alarm, a command or a variable by its name or its number, such as 102, and the page **Machine** opens at
   its row;
 - a message, such as S6F11, and the page **Messages** opens there;
+- a product or a lot by its name or number, and its page opens there;
 - a kind of step, and one is put behind the step that is selected;
 - something to do, such as **Remove all breakpoints**. The key that does the same stands beside it.
 
@@ -143,6 +145,7 @@ what the menu is about. If something has a key, the menu says so. Shift+F10 open
 | A scenario | **Rename**, **Duplicate** |
 | A machine, in the list or on the floor | **Go to it on the floor**, **Rename**, **Duplicate** |
 | An empty place on the floor | **Add a machine here** |
+| A lot, in the panel or on the floor | **Release**, **Show it in the trace**, **Follow it**, **Copy the number** |
 | A line of the trace | **Keep it in the project**, **Look it up in the messages**, and **Copy**, as SML or as JSON |
 | A message, or a row of the page **Machine** | **Put it into the scenario** |
 
@@ -203,6 +206,7 @@ way.
 - **HSMS control** hides or shows what only keeps the link alive, such as Select and Linktest.
 - **Steps** also shows when each step has begun and ended.
 - **Follow** always shows the newest line.
+- While a line runs, **Lot** says which lot a line is about. **Show all lots again** ends that only one is shown.
 - **Search** finds a machine, a message or a word.
 - A click on the head of a column puts the lines in its order, and another click turns it round. The arrow
   says which column it is. The newest line is on top if you click **Time** once more.

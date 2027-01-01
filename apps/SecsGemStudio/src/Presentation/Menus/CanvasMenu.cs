@@ -195,7 +195,11 @@ public sealed class CanvasMenu(ScenarioGraphViewModel graph, ProjectDesk desk, N
             [
                 new MenuEntry(texts["menu.machine"])
                 {
-                    Children = [.. machines.Select(machine => new MenuEntry(machine.Name, () => graph.SetMachine(machine.Id)) { IsChecked = about is [var only] && only == machine.Id })],
+                    Children =
+                    [
+                        .. When(project.MachinesOf(scenario.Id).Any(), new MenuEntry(texts["graph.route-machine"], () => graph.SetMachine(null)) { IsChecked = about is [null] }),
+                        .. machines.Select(machine => new MenuEntry(machine.Name, () => graph.SetMachine(machine.Id)) { IsChecked = about is [var only] && only == machine.Id }),
+                    ],
                 },
             ];
     }

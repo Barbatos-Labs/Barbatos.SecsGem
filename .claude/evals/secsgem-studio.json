@@ -90,6 +90,21 @@
         "Reads the trace while the run is paused, and says which events went out and which did not",
         "Lets the run go on or stops it at the end, and leaves no breakpoint behind that it has put there"
       ]
+    },
+    {
+      "id": 7,
+      "name": "a-line-with-many-lots",
+      "prompt": "Anh muốn thấy dây chuyền chạy liên tục chứ không phải một lô: cứ 2 phút vào một lô 25 wafer, máy khắc ETCH-01 làm mỗi lô khoảng 90 giây, hỏng chừng 2%. Lô nào lỗi thì giữ lại, các lô khác vẫn đi tiếp.",
+      "expected_output": "A product with a route, a plan that never stops, scenarios without an endpoint in their nodes, a run of the line, and an answer that says how many lots went through and which are held.",
+      "files": [],
+      "assertions": [
+        "Makes a product with putProduct and a plan with setPlan, and no loop inside of a scenario",
+        "Leaves endpoint out of the nodes of the scenarios that the route plays",
+        "Puts the scenario that connects and defines reports into preparation, and not into the scenario of each lot",
+        "Uses {lot.id} for the number of the lot, and no number of its own",
+        "Starts the line with run_start without a scenario, looks at line_get, and does not wait for an end that never comes",
+        "Does not release a held lot without having asked"
+      ]
     }
   ]
 }

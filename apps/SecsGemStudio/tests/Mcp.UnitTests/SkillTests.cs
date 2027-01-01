@@ -121,7 +121,7 @@ public sealed partial class SkillTests
         Assert.True(sent > 15 && held > 4, $"{sent} {held}");
 
         // What it says that the user takes back is what there is to take back.
-        Assert.Equal(7, studio.Session.Current!.Undo.Count);
+        Assert.Equal(8, studio.Session.Current!.Undo.Count);
 
         // A customer has other numbers and nobody else has.
         Assert.Contains("PP-START", (await agent.AskAsync("scenario_get", """{ "scenario": "lot-start", "customer": "borealis" }""")).ToString(), StringComparison.Ordinal);

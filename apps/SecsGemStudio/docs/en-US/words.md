@@ -6,7 +6,8 @@
 | --- | --- |
 | MES, HOST | The program of the factory that gives the orders. HOST is its part in SECS/GEM |
 | Equipment | The machine. SEMI says equipment, this manual says machine |
-| Lot | Wafers that go through the factory together |
+| Lot | Wafers, or other units of one product, that go through the factory together under one number |
+| Route | The steps that a lot goes through, each at a machine that can do it. See [the line](line.md) |
 | SEMI | The organisation that publishes the standards: E5 is SECS-II, E30 is GEM, E37 is HSMS |
 
 ## On the line

@@ -9,9 +9,9 @@
 | Trên cùng | Mở và lưu, hoàn tác, menu **Xem**, **Chạy**, tốc độ, xem theo khách hàng nào, ngôn ngữ, số phiên bản, và trợ giúp sau nút **?** |
 | Bên trái | **Project**: các kịch bản, máy và link. **Các bước**: những gì ghép thành kịch bản. **Bản tin**: đủ 514 bản tin của các tiêu chuẩn |
 | Ở giữa, phía trên | Mặt bằng: nhà máy nhìn từ trên xuống, có các bản tin đang chạy |
-| Ở giữa, phía dưới | **Kịch bản**: bản vẽ. **Máy**: máy có những gì. **Khách hàng**: mỗi khách khác nhau ở đâu |
+| Ở giữa, phía dưới | **Kịch bản**: bản vẽ. **Máy**: máy có những gì. **Sản xuất**: nhà máy làm ra gì. **Khách hàng**: mỗi khách khác nhau ở đâu |
 | Bên phải | **Chi tiết** của thứ đang chọn, với mọi chỗ sửa được |
-| Dưới cùng | **Trace**: những gì đã xảy ra. **Vấn đề**: project đang sai chỗ nào. **AI agent**: ai đang kết nối và đã làm gì |
+| Dưới cùng | **Trace**: những gì đã xảy ra. **Lô hàng**: từng lô đang ở đâu. **Vấn đề**: project đang sai chỗ nào. **AI agent**: ai đang kết nối và đã làm gì |
 
 ## Sắp xếp các panel
 
@@ -52,6 +52,7 @@ và bước đã gửi nó.
 | Khung vàng tươi quanh một bước, phía trên có dòng **đang dừng ở đây** | Lần chạy đang tạm dừng, bước này là bước sắp chạy |
 | Chấm đỏ ở góc một bước | Điểm dừng: lần chạy nào cũng tạm dừng ngay trước bước này |
 | Thanh vàng ở một máy | Máy đang làm việc, lâu bằng bước chờ nằm sau việc máy vừa làm |
+| Hộp nhỏ cạnh một máy hoặc trên máy | Một lô của [dây chuyền](line.md): đang chờ ở đó, hoặc đang được làm |
 | Mũi tên chạy dọc một dây | Kịch bản vừa đi qua đường này |
 | Khung xanh lá mảnh, khung đỏ | Bước đã xong, bước bị lỗi |
 
@@ -78,7 +79,7 @@ Khi chạy:
 
 | Phím | Tác dụng |
 | --- | --- |
-| F5 | Chạy kịch bản đang hiện |
+| F5 | Chạy kịch bản đang hiện hoặc cả dây chuyền, tùy theo lựa chọn cạnh nút **Chạy** |
 | F6 | Dừng đồng hồ, rồi cho chạy tiếp |
 | F10 | Một bước |
 | Ctrl+F10 | Chạy tới bước đang chọn |
@@ -118,6 +119,7 @@ Ctrl+K, hoặc nút **Tìm…** ở trên cùng, mở một ô duy nhất cho m�
 - tên một bước, ghi chú, khung, máy hoặc kịch bản thì Studio đưa bạn tới đó;
 - tên hoặc số của một event, alarm, lệnh hay biến, ví dụ 102, thì trang **Máy** mở ra đúng dòng của nó;
 - một bản tin, ví dụ S6F11, thì trang **Bản tin** mở ra ở đó;
+- tên một sản phẩm hoặc số lô thì trang của nó mở ra ở đó;
 - tên một loại bước thì một bước mới được đặt ngay sau bước đang chọn;
 - một việc cần làm, ví dụ **Gỡ mọi điểm dừng**. Việc nào có phím tắt thì phím đó ghi sẵn bên cạnh.
 
@@ -141,6 +143,7 @@ Bấm chuột phải vào thứ gì thì hiện menu những việc làm đượ
 | Một kịch bản | **Đổi tên**, **Nhân bản** |
 | Một máy, trong danh sách hoặc trên mặt bằng | **Tới chỗ của nó trên mặt bằng**, **Đổi tên**, **Nhân bản** |
 | Chỗ trống trên mặt bằng | **Thêm máy ở đây** |
+| Một lô, trong panel hoặc trên mặt bằng | **Cho đi tiếp**, **Xem trong trace**, **Theo dõi lô này**, **Sao chép số lô** |
 | Một dòng trong trace | **Lưu vào project**, **Tra trong danh sách bản tin**, và **Sao chép**, dạng SML hoặc JSON |
 | Một bản tin, hoặc một dòng ở trang **Máy** | **Đưa vào kịch bản** |
 
@@ -200,6 +203,7 @@ luôn trong tầm nhìn.
 - **Điều khiển HSMS** ẩn hoặc hiện những bản tin chỉ dùng để giữ link, như Select và Linktest.
 - **Các bước** cho thấy thêm mỗi bước bắt đầu và kết thúc lúc nào.
 - **Cuộn theo** luôn hiện dòng mới nhất.
+- Khi dây chuyền chạy, cột **Lô** cho biết dòng đó nói về lô nào. **Hiện lại mọi lô** để thôi chỉ xem một lô.
 - **Tìm** giúp tìm một máy, một bản tin hoặc một chữ.
 - Bấm vào tên một cột để sắp xếp theo cột đó, bấm lần nữa để đảo ngược. Mũi tên cho biết đang xếp theo cột
   nào. Bấm **Thời gian** thêm một lần thì dòng mới nhất nằm trên cùng.

@@ -68,7 +68,7 @@
     "released": "Came in",
     "hot": "in a hurry",
     "search": "Search",
-    "count": "{released} lots: {waiting} waiting, {running} running, {held} on hold, {done} done",
+    "count": "{released} lots: {held} on hold, {running} running, {waiting} waiting, {done} done",
     "output": "{good} of {all} units good ({yield} %), {time} for a lot",
     "release": "Release",
     "release-tip": "The lot goes through the same step once more.",

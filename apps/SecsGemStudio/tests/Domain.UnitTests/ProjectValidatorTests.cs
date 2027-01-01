@@ -97,6 +97,8 @@ public sealed class ProjectValidatorTests
         ("a unit that is not there", Add("lot.reject"), ["SGS6005"]),
         ("a step that is not there", Add("check.log", new Field("text", new VariableValue("step.name"))), ["SGS6005"]),
         ("something that no lot has", InScenario(SmallFab.Process, LotStart.Step("odd", "check.log", new Field("text", "{lot.colour}"))), ["SGS6006"]),
+        ("a step for one of the machines that a route brings", InScenario(SmallFab.Process, LotStart.Step("odd", "host.are-you-there") with { Endpoint = SmallFab.Saw }), ["SGS6007"]),
+        ("a step for somebody whom no route brings", WithOven(InScenario(SmallFab.Process, LotStart.Step("odd", "host.are-you-there") with { Endpoint = new("oven") })), []),
         ("something of the scenario that a lot has too", With((Scenario scenario) => scenario with { Variables = scenario.Variables.Add(new("lot.id", "mine")), Nodes = scenario.Nodes.Map(node => node.Id == new Id<Node>("send") ? node with { Comment = "x" } : node) }), []),
         ("a lot before the first one", InScenario(SmallFab.MakeReady, LotStart.Step("odd", "check.log", new Field("text", "{lot.id} {step.name} {step.recipe} {machine.id}"))), ["SGS6005"]),
         ("an event that one of its machines does not have", SmallFab.Project with
@@ -251,6 +253,13 @@ public sealed class ProjectValidatorTests
         Nodes = scenario.Nodes.Add(node),
         Edges = scenario.Edges.Add(Join(id == SmallFab.Process ? "completed.received" : "enable.done", $"{node.Id}.in")),
     } : null!);
+
+    /// <summary>Puts one more machine beside the line, which no lot comes to.</summary>
+    private static SimulationProject WithOven(SimulationProject project) => project with
+    {
+        Endpoints = project.Endpoints.Add(project.FindEndpoint(SmallFab.Saw)! with { Id = new("oven"), Name = "Oven" }),
+        Links = project.Links.Add(project.Links[0] with { Id = new("mes-oven"), Equipment = project.Links[0].Equipment with { Endpoint = new("oven") } }),
+    };
 
     /// <summary>Writes something into a field of a node.</summary>
     private static SimulationProject Set(string node, string parameter, ParameterValue value) => With((Scenario scenario) => scenario with

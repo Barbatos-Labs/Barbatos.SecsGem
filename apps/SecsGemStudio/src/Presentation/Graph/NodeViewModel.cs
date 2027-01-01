@@ -151,9 +151,7 @@ public sealed partial class NodeViewModel : CanvasItemViewModel
         Match(Inputs, ports.Where(port => port.Direction == PortDirection.Input));
         Match(Outputs, ports.Where(port => port.Direction == PortDirection.Output));
 
-        var machine = scenario.MachineOf(model) is { } id ? project.FindEndpoint(id) : null;
-        Machine = machine?.Name;
-        Details = Describe(machine);
+        ShowMachine(scenario);
 
         if (before != model)
         {
@@ -203,12 +201,21 @@ public sealed partial class NodeViewModel : CanvasItemViewModel
     {
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(Summary));
-        Details = Describe(scenario.MachineOf(Model) is { } id ? _project.FindEndpoint(id) : null);
+        ShowMachine(scenario);
 
         foreach (var port in Ports)
         {
             port.Retell();
         }
+    }
+
+    private void ShowMachine(Scenario scenario)
+    {
+        // The route says which one it is, and that is another one with each lot. What its events are called is known all the same.
+        var isOwn = scenario.MachineOf(Model) is not null;
+        var machine = isOwn || _type?.NeedsEndpoint == true ? _project.DescriberOf(scenario, Model) : null;
+        Machine = machine is not null && !isOwn ? _texts["graph.route-machine"] : machine?.Name;
+        Details = Describe(machine);
     }
 
     /// <summary>A step from a newer Studio has the ports that its edges say, so that nothing of it is lost.</summary>

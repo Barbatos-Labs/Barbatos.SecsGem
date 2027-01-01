@@ -1,6 +1,6 @@
 ---
 name: secsgem-studio
-description: Draw, run and explain SECS/GEM scenarios in SecsGemStudio through its MCP tools (project_get, node_catalog, project_apply_edits, run_start, trace_query) - a MES with its machines, a lot start with reports and events, alarms, answers that are late or lost, other CEIDs and commands for a customer, and why a scenario failed. Use this whenever the MCP server secsgem-studio is there, or somebody speaks of SecsGemStudio, a .sgs project, a .sgspkg package or a code such as SGS2003, also in Vietnamese - dựng kịch bản MES và máy, chạy thử lô, mô phỏng đứt cáp hay hết T3, vì sao kịch bản không đạt.
+description: Draw, run and explain SECS/GEM scenarios in SecsGemStudio through its MCP tools (project_get, node_catalog, project_apply_edits, run_start, trace_query) - a MES with its machines, a lot start with reports and events, a whole line that makes lot after lot with products, routes and held lots, alarms, answers that are late or lost, other CEIDs and commands for a customer, and why a scenario failed. Use this whenever the MCP server secsgem-studio is there, or somebody speaks of SecsGemStudio, a .sgs project, a .sgspkg package or a code such as SGS2003, also in Vietnamese - dựng kịch bản MES và máy, chạy thử lô, chạy cả dây chuyền nhiều lô, mô phỏng đứt cáp hay hết T3, vì sao kịch bản không đạt.
 ---
 
 # SecsGemStudio through its tools
@@ -431,6 +431,98 @@ what is kept as different, and run it as they have it:
 `customer_export` writes a package for them with no other customer in it. It opens a dialog at the user's, so
 say before what it is for, and take no for an answer.
 
+## A line, lot after lot
+
+A scenario is one lot. When the user speaks of production, of a shift, of a route or of many lots, describe what is
+made, and the same kind of scenario is played with every lot, on the machine that has it:
+
+- A **product** has the pattern for the numbers of its lots and the codes of its units, and a **route**. Each step of it
+  has all machines that can do it, `scenario` for each lot, and `preparation` once before the first.
+- The **plan** says how often a lot comes in and how many are in the line. Without `lots` it never stops.
+- In these scenarios **leave `endpoint` out** of the nodes. Then they are about the machine that has the lot, and one
+  scenario is for all machines of a step. SGS6007 says where you have forgotten that.
+- `{lot.id}`, `{step.recipe}`, `{step.seconds}`, `{step.good}`, `{unit.code}` and the like stand for what this lot has.
+  They go into any text, and for a value that is no text into `{ "$variable": "lot.id" }`.
+- Let `preparation` begin with a `host.define-reports` without anything. That takes the old reports away, and so it can
+  run a second time after the link was gone.
+
+```json project_apply_edits
+{
+  "label": "A line with the etcher",
+  "edits": [
+    { "kind": "putScenario", "id": "make-ready", "name": "Make ready" },
+    { "kind": "putNodes", "scenario": "make-ready", "nodes": [
+      { "id": "start", "type": "flow.start" },
+      { "id": "connect", "type": "link.connect" },
+      { "id": "hello", "type": "host.establish-communications" },
+      { "id": "forget", "type": "host.define-reports" },
+      { "id": "reports", "type": "host.define-reports",
+        "parameters": { "reports": [ { "id": 10, "variables": [ 2001 ] } ] } },
+      { "id": "with-events", "type": "host.link-events",
+        "parameters": { "events": [ { "event": 102, "reports": [ 10 ] } ] } },
+      { "id": "enable", "type": "host.enable-events", "parameters": { "events": [ 101, 102 ] } } ] },
+    { "kind": "connect", "scenario": "make-ready", "edges": [
+      { "from": "start.next", "to": "connect.in" }, { "from": "connect.selected", "to": "hello.in" },
+      { "from": "hello.done", "to": "forget.in" }, { "from": "forget.done", "to": "reports.in" },
+      { "from": "reports.done", "to": "with-events.in" }, { "from": "with-events.done", "to": "enable.in" } ] },
+
+    { "kind": "putScenario", "id": "etch-a-lot", "name": "Etch a lot" },
+    { "kind": "putNodes", "scenario": "etch-a-lot", "nodes": [
+      { "id": "start", "type": "flow.start" },
+      { "id": "send", "type": "host.send-command",
+        "parameters": { "command": "START", "parameters": [ { "name": "LOTID", "value": "{lot.id}" } ] } },
+      { "id": "ended", "type": "host.wait-for-event", "parameters": { "event": 102, "seconds": 300 } },
+      { "id": "too-late", "type": "check.fail", "parameters": { "reason": "ProcessEnd of {lot.id} never came" } },
+      { "id": "on-start", "type": "equipment.on-command", "parameters": { "command": "START", "hcack": 4 } },
+      { "id": "begin", "type": "equipment.trigger-event", "parameters": { "event": 101 } },
+      { "id": "etch", "type": "flow.delay", "parameters": { "seconds": { "$variable": "step.seconds" } } },
+      { "id": "end", "type": "equipment.trigger-event",
+        "parameters": { "event": 102, "values": [ { "name": "LotId", "value": "{lot.id}" } ] } } ] },
+    { "kind": "connect", "scenario": "etch-a-lot", "edges": [
+      { "from": "start.next", "to": "send.in" }, { "from": "send.done", "to": "ended.in" },
+      { "from": "ended.timeout", "to": "too-late.in" },
+      { "from": "on-start.next", "to": "begin.in" }, { "from": "begin.next", "to": "etch.in" },
+      { "from": "etch.next", "to": "end.in" } ] },
+
+    { "kind": "putProduct", "id": "logic", "product": {
+        "name": "Logic wafer", "lotCode": "W{number:000}", "unitCode": "{lot.id}-{number:00}", "lotSize": 25,
+        "route": [ { "name": "Etch", "machines": [ "etch-01" ], "preparation": "make-ready", "scenario": "etch-a-lot",
+          "recipe": "POLY-7", "seconds": 90, "spread": 10, "failRate": 2 } ] } },
+    { "kind": "setPlan", "plan": { "releaseSeconds": 60, "mostLots": 6, "lots": 5 } }
+  ]
+}
+```
+
+`run_start` without a scenario runs the line, by default 200 times as fast. A line that never stops does not end
+`run_wait` either: look at `line_get` after a while, and end it with `run_stop` when the user has seen enough.
+
+```json run_start
+{}
+```
+
+```json run_wait
+{}
+```
+
+```json answer
+{ "outcome": "completed" }
+```
+
+`line_get` says for each lot where it is and for each machine how much of the time it had work. With `lot` it is all
+about that one, with every unit and where it became bad. `trace_query` has `lot` and `machine` for the same.
+
+```json line_get
+{ "lot": "W003" }
+```
+
+```json trace_query
+{ "lot": "W003", "message": "S2F41", "sml": true }
+```
+
+A lot whose scenario fails is **held**, and the others go on. `line_get` with `"states": [ "held" ]` has the reason.
+Put right what was wrong, and `lot_release` has it go through the same step again, while the line still runs. That is
+somebody's decision in a factory, so ask before you release a lot that the user has not spoken of.
+
 ## When a call is refused
 
 - The answer names the edit, counted from 0, and a code. Put that right and send the whole batch again:
@@ -455,3 +547,6 @@ On a build server the same scenarios run with the program beside Studio. It ends
 ```
 SecsGemStudio.Bridge.exe run Fab12.sgs --all-customers --report out/junit.xml
 ```
+
+The line runs with them if the project has one, with 20 lots if the plan never stops. `--line` runs it alone, and
+`--lots` says how many.

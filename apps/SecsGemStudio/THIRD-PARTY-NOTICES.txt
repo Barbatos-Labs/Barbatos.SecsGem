@@ -68,6 +68,7 @@ System.ClientModel                                       MIT           (c) Micro
 System.Management                                        MIT           (c) Microsoft Corporation
 System.Memory.Data                                       MIT           (c) Microsoft Corporation
 System.Numerics.Tensors                                  MIT           (c) Microsoft Corporation
+ZXing.Net                                                Apache-2.0    (c) Michael Jahn and the authors of ZXing
 
 The two runtimes are .NET itself. What they bring from others is in
 dotnet-THIRD-PARTY-NOTICES.txt beside this file. Some of their files for Windows,

@@ -107,6 +107,17 @@ public sealed record SimulationProject
     public IEnumerable<Id<Endpoint>> MachinesOf(Id<Scenario> scenario)
         => Steps().Where(step => Leads(step.Preparation, scenario) || Leads(step.Scenario, scenario)).SelectMany(step => step.Machines).Distinct();
 
+    /// <summary>Finds the machine whose events, alarms and commands a node speaks of.</summary>
+    /// <remarks>Where a route says which machine it is, that is the first of those that it brings. They are of one kind, or one scenario could not be for all of them.</remarks>
+    /// <param name="scenario">The scenario that the node is in.</param>
+    /// <param name="node">The node.</param>
+    /// <returns>The machine, or null if the node is about none.</returns>
+    public Endpoint? DescriberOf(Scenario scenario, Node node)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        return scenario.MachineOf(node) is { } own ? FindEndpoint(own) : MachinesOf(scenario.Id).Select(FindEndpoint).FirstOrDefault(machine => machine is not null);
+    }
+
     /// <summary>Asks whether a scenario is gone through for a lot, and not only before the first.</summary>
     public bool IsForLots(Id<Scenario> scenario) => Steps().Any(step => Leads(step.Scenario, scenario));
 
