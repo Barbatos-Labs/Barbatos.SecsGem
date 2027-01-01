@@ -4,6 +4,19 @@ A scenario shows what a HOST and a machine say about one lot. A factory never st
 minutes, goes from machine to machine, and while the third is at the last of them the ninth waits for the first.
 Studio can run that as well, with the same scenarios and the same messages.
 
+## Look at a factory first
+
+The first page has three of them under **Watch a factory at work**. Choose one and press **Run**; its guide goes on from there.
+
+| Factory | What there is to see |
+| --- | --- |
+| **Factory: Chip packaging** | Nine steps and eleven machines. Every chip has a code, now and then a bonding wire breaks, and you pull out the cable of a machine |
+| **Factory: A corner of a wafer fab** | Lots come back to the same machines for the next layer. Everybody waits for the scanner, a lot in a hurry goes first, and one is on hold because of a number |
+| **Factory: A board line** | Which reel is on which board, and a shift in about a minute |
+
+All three are short versions. Real lots have more units and go through more steps, and real machines seldom have the same
+numbers for their events. They are projects like any other: change them, undo it, and keep what you have as your own.
+
 ## What goes through the line
 
 | Word | What it is |
@@ -71,7 +84,7 @@ To try a scenario alone, choose **Scenario** beside **Run**. It runs once, with 
 ## Run it
 
 1. Choose **Line** beside **Run**.
-2. Choose how fast. A shift of eight hours takes about half a minute at 1000×, if there is not too much to do.
+2. Choose how fast. A shift of eight hours takes about a minute at 1000×.
 3. Press **Run**. Each machine is made ready, and then the lots come in.
 
 The plan says what comes, under **Plan** on the page **Production**:
@@ -79,8 +92,8 @@ The plan says what comes, under **Plan** on the page **Production**:
 - **Seconds between two lots** and **Lots in the line at most**. If that many are in it, the next one waits outside.
 - **Lots in all**. Leave it empty, and the line never stops until you end the run.
 - **Lots in a hurry, %**. These go before all others wherever they wait.
-- **Number for chance**. With the same number the same lots come, take the same time and have the same bad units. Two
-  lots that come to a machine at the same moment may still go in either order.
+- **Number for chance**. With the same number the same lots come, take the same time and meet the same troubles, whichever
+  machine they get. Two lots that come to a machine at the same moment may still go in either order.
 
 However fast it goes, no answer is late because of that: the clock waits for whoever has something to do.
 
@@ -89,14 +102,15 @@ However fast it goes, no answer is late because of that: the clock waits for who
 The layout **Watch production** in the menu **View** is made for this.
 
 - On the floor each lot is a small box. It waits beside a machine, goes to the next one and lies on it. Below the
-  name of a machine is how many wait there and how many are done.
+  name of a machine is how many wait there and how many are done. Where machines stand close together there is only the
+  name and a bar for the work: click a machine, or point at it, to read all of it.
 - The panel **Lots** has a row for each of them: where it is, for how long, and how many units are good. Select one and
   you see below where it has been, which material was used, and every unit with its code. If one is bad, it says where
   and why.
 - The drawing shows the steps of one lot, and its number stands above. Click the number to stay with this lot,
   and once more to go on to whichever comes next.
-- The trace has the lot of each line. A right click shows only the lines of that one, and **In the trace** in
-  the panel **Lots** does the same.
+- The trace has the lot of each line. It says nothing of Select and Linktest before you switch **HSMS control** on. A
+  right click shows only the lines of that one, and **In the trace** in the panel **Lots** does the same.
 
 A lot that you select in one of these places is selected in all of them.
 
@@ -107,6 +121,9 @@ press **Release**, and the lot goes through the same step again. **Release all**
 
 A machine that could not be made ready takes no lots, and the floor says **down** there. It is asked again as soon as
 you release a lot that could go to it.
+
+A machine that loses its link forgets its reports, even if the link is back by itself a moment later. So it is made ready
+again before its next lot. Only the lot that was in it then is held.
 
 The machine remembers its reports as long as its link is there. A scenario that makes a machine ready can run a second
 time only if it takes the old reports away first: **Define reports** with an empty list does that.

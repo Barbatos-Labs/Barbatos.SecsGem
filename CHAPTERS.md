@@ -253,6 +253,7 @@ was reworded.
 - 228. The window of SecsGemStudio shows a line at work
 - 229. A step of SecsGemStudio is for the machine of the route, and phase 12 is done
 - 230. Closing a link in memory leaves its memory alone
+- 231. SecsGemStudio has three factories that never stop, and runs them as they are again
 
 ## 0. The repository and its build
 
@@ -7827,7 +7828,7 @@ two now.
 
 ## 230. Closing a link in memory leaves its memory alone
 
-fix - its hash is added by the next chapter
+fix - `f389b30`
 
 CI of `main` was red on chapter 229, on Linux alone, in a test that chapter had not touched: T6 is over when the
 answer is there, and the connection was never Selected. It had passed hundreds of times.
@@ -7860,3 +7861,40 @@ caught. The TCP case was checked against the old code with a fault that is force
 passes here.
 
 All twenty-five test projects ran on all three frameworks: 75 of 75 runs passed, 15,189 tests.
+
+## 231. SecsGemStudio has three factories that never stop, and runs them as they are again
+
+feat - its hash is added by the next chapter
+
+The owner had tried the samples and said that they were not like a factory: a machine ran one lot and was
+done. Phase 12 made a line that goes on, and these are the three that Studio begins with. Chip packaging has
+eleven machines, two products and nine steps from back grinding to final test, and each chip has a code and
+ends up in a bin. A corner of a wafer fab has two layers over the same eight machines, so that lots come back
+to a scanner that all of them wait for, and a measurement holds one until somebody decides. A board line has seven
+machines, and a guide that goes from a bad reel to the boards that have its parts. Each has a guide, in both languages, that
+finds out by itself what somebody has done. They speak GEM alone and are short versions, and say so in
+their first step. The three short samples stay as lessons, and the first page has both.
+
+What a guide speaks of has to happen soon. Seeds and rhythms were chosen by running a whole shift again and
+again: a wire breaks in minute 13, a line is too wide in minute 25, and the lot that was held for that comes through when it is let
+go. A shift takes about a minute at a thousand times the speed, and not half of one: that was true
+before the clock waited for answers to be read, and was said in six places.
+
+Running them that often found four defects of phase 12. When the computer was busy for a few milliseconds
+all links of a line went down at once: the fast clock was careful until an answer was sent, and not until whoever
+had asked had read it, and at that speed five milliseconds are T6. A link that went down and came back by
+itself was noticed by nobody, and a machine that has lost its link has forgotten its reports, so every lot
+after that was held. The line now knows on which connection a machine was made ready. The same seed broke wires in
+other lots, depending on which bonder was free first. And a line went on behind the next project that was
+opened, also one that an agent had begun a moment before the window had heard of it.
+
+In the window eleven machines stand close together. What is written over one is as long as there is room
+up to the next, and whole for the one that somebody points at. Linktests of eleven links covered floor and
+trace, and are hidden there until somebody asks for them. A project opens at the scenario that a lot meets
+first. The number of a reel or of a unit finds its lot.
+
+Thirty-one controls break a rule each. Three were not caught at first. A queue before the scanner and a lot in a hurry
+were in no assertion any more since chance had stopped to depend on the machine: the guide of the wafers waits for both, and its
+test is what looks. And a machine that is connected again was made ready in the test because its lot was
+held, and not for the reason that was broken: the cable now comes out while the machine stands still. Another
+test was wrong about what has to happen when a cable is out for a moment, and failed once under load.

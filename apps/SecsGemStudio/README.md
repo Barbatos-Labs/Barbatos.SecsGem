@@ -12,11 +12,12 @@ which F1 opens in Studio. This page is for whoever changes it. [`DESIGN.md`](DES
 Vietnamese: the layers, the data, the scene, the graph, the agent and the plan in phases.
 
 There is a window, in English and Vietnamese, where a scenario is drawn, run and read, the factory from above
-with its messages on their way, and a way in for an AI agent. A project that says what it makes runs as a line,
-with lot after lot from machine to machine, up to a thousand times as fast as a clock. A project can have customers, each with what is
-different for them, and a scenario works with a real machine over TCP when a person allows it. Three samples
-each have a guide that goes along with it, and there are an installer, a manual and a skill for agents. The
-code under `spikes/` is what phase 0 tried before, and is thrown away when nothing needs it any more.
+with its messages on their way, and a way in for an AI agent. A project that says what it makes runs as a
+line, with lot after lot from machine to machine, up to a thousand times as fast as a clock. A project can
+have customers, each with what is different for them, and a scenario works with a real machine over TCP when a
+person allows it. Three short lessons and three factories each have a guide that goes along, and there are an
+installer, a manual and a skill for agents. The code under `spikes/` is what phase 0 tried before, and is
+thrown away when nothing needs it any more.
 
 On Windows, with the .NET 10 SDK:
 
@@ -367,9 +368,17 @@ pictures a second this computer draws of it. It takes half a minute, with the wi
 
 | Sample | What it is for |
 | --- | --- |
-| Your first lot | A host starts a lot, the machine works on it and says that it is done. The guide goes from the first run to a message of its own, a refusal and a customer |
+| Your first lot | A host starts three lots, one after the other, and the machine says of each that it is done. The guide goes from the first run to a message of its own, a refusal and a customer |
 | Two machines, one lot | Two links at once. An alarm comes in the middle, and the host decides what becomes of the lot |
 | When the link fails | Nothing answers, a message is spoiled, the cable is cut: what a host sees of each, and what it should do |
+| Factory: Chip packaging | Eleven machines, two products and nine steps from back grinding to final test. Every chip has a code and ends up in a bin. The guide follows a lot, pulls out a cable and looks for the bottleneck |
+| Factory: A corner of a wafer fab | Two layers over the same eight machines, and a scanner that everybody waits for. A measurement holds one lot, and somebody decides |
+| Factory: A board line | Seven machines that place and solder parts. From a bad reel to the boards that have its parts, and a shift in about a minute |
+
+The factories are made of GEM messages alone and are short versions, and their guides say so. `FactoryParts` has
+what they share: a scenario that makes a machine ready and one that a lot goes through, both for the machine of the
+route. Seed and rhythm are chosen so that what a guide speaks of happens soon: a lot that is held, a wire that breaks, a
+queue. `FactorySampleTests` runs each of them and fails when it does not any more.
 
 A sample is a project like any other, and nothing in it is saved until somebody does. Its guide is a card
 below the project. It says what to do, "Show me" selects what it speaks of, and it notices when it is done. It

@@ -87,4 +87,27 @@ public sealed class LineTests
         Assert.Equal([held.Lot!], run.Trace.Read().OfType<LotChanged>().Where(changed => changed.State == LotState.Held).Select(changed => changed.Lot!));
         Assert.Equal(2, run.Trace.Read().OfType<FrameSent>().Count(frame => frame.Name == "S2F33" && frame.Stamp.Machine == SmallFab.Saw));
     }
+
+    /// <summary>The cable of a machine that stands still comes out and is back at once. Nobody has missed anything, and it has forgotten its reports all the same.</summary>
+    [Fact(Timeout = 60_000)]
+    public async Task AMachineThatWasAwayForAMomentIsAskedForItsReportsAgain()
+    {
+        const int Lots = 3;
+
+        // Ten minutes between two lots: half a minute of a clock on the wall for what is done by hand.
+        var project = SmallFab.For(Lots);
+        await using var run = _floor.Engine.Start(new RunRequest(project with { Plan = project.Plan with { ReleaseSeconds = 600 } }, null) { Speed = 20 });
+        await run.SeeAsync<LotChanged>(changed => changed is { State: LotState.Running, Step: 1 }, TestContext.Current.CancellationToken);
+
+        foreach (var (type, port) in new[] { ("fault.cut-cable", "next"), ("link.connect", "selected") })
+        {
+            Assert.Equal(new DeedResult(port), await run.DoAsync(new Node { Id = new("by-hand"), Type = type, Endpoint = SmallFab.Saw }).WaitAsync(TestContext.Current.CancellationToken));
+        }
+
+        run.Speed = RunRequest.FastestSpeed;
+        await run.Completion.WaitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((Lots, 0), (run.Line!.Count.Done, run.Line.Count.Held));
+        Assert.Equal(2, run.Trace.Read().OfType<FrameSent>().Count(frame => frame.Name == "S2F33" && frame.Stamp.Machine == SmallFab.Saw));
+    }
 }

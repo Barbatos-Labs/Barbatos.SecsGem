@@ -31,6 +31,7 @@ public sealed class RunFeed : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly ITimer _timer;
     private int _isTicking;
+    private ISimulationRun? _forgotten;
 
     /// <summary>Makes it.</summary>
     public RunFeed(IRunControl runs, IUiThread ui, TimeProvider time)
@@ -41,7 +42,7 @@ public sealed class RunFeed : IDisposable
         _runs.Changed += OnRunsChanged;
     }
 
-    /// <summary>Occurs when another run has begun.</summary>
+    /// <summary>Occurs when another run has begun, or there is none to show any more.</summary>
     public event EventHandler? Started;
 
     /// <summary>Occurs when something has happened in it.</summary>
@@ -66,9 +67,29 @@ public sealed class RunFeed : IDisposable
         _stop.Dispose();
     }
 
+    /// <summary>Ends the run that is shown, and shows none any more.</summary>
+    /// <remarks>
+    /// For when another project is opened. What ran says nothing about that one, and a line would go on for ever with
+    /// nobody left to stop it.
+    /// </remarks>
+    public void Forget()
+    {
+        // An agent may have begun it a moment ago, and the window has not heard of it yet.
+        _forgotten = _runs.Current;
+        _forgotten?.Stop();
+
+        if (Run is { } run)
+        {
+            run.StateChanged -= OnRunStateChanged;
+            Run = null;
+            _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            Started?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     private void OnRunsChanged(object? sender, EventArgs e) => _ = _ui.InvokeAsync(() =>
     {
-        if (_runs.Current is { } run && run != Run)
+        if (_runs.Current is { } run && run != Run && run != _forgotten)
         {
             Run?.StateChanged -= OnRunStateChanged;
             Run = run;

@@ -106,6 +106,9 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
     /// <summary>Gets the camera.</summary>
     public TopDownCamera Camera { get; } = new();
 
+    /// <summary>Gets how far the two machines of a row are apart that stand closest. What is written over them has as much room.</summary>
+    public double Between { get; private set; } = double.PositiveInfinity;
+
     /// <summary>Gets a value indicating whether the next picture is another one.</summary>
     [ObservableProperty]
     public partial bool IsMoving { get; private set; }
@@ -466,6 +469,7 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
         var isAnother = project?.Id != _project;
         _project = project?.Id;
         _held = null;
+        Between = project is null ? double.PositiveInfinity : FloorPlan.Between(project);
 
         if (isAnother)
         {

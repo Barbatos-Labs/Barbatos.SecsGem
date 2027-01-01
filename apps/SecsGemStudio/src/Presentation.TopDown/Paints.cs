@@ -49,6 +49,16 @@ internal static class Paints
         [EndpointArchetype.Lithography] = Paint(Of(176, 168, 130)),
         [EndpointArchetype.Metrology] = Paint(Of(142, 168, 160)),
         [EndpointArchetype.Stocker] = Paint(Of(158, 148, 172)),
+        [EndpointArchetype.Saw] = Paint(Of(150, 166, 178)),
+        [EndpointArchetype.Bonder] = Paint(Of(160, 170, 148)),
+        [EndpointArchetype.Press] = Paint(Of(150, 146, 160)),
+        [EndpointArchetype.Marker] = Paint(Of(172, 150, 150)),
+        [EndpointArchetype.Tester] = Paint(Of(146, 170, 176)),
+        [EndpointArchetype.Printer] = Paint(Of(164, 164, 148)),
+        [EndpointArchetype.Placer] = Paint(Of(144, 158, 182)),
+        [EndpointArchetype.Oven] = Paint(Of(180, 152, 136)),
+        [EndpointArchetype.WetBench] = Paint(Of(138, 172, 172)),
+        [EndpointArchetype.Implanter] = Paint(Of(160, 150, 178)),
     };
 
     private static readonly Dictionary<LotLook, Color> Lots = new()

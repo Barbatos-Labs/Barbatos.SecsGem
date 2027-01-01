@@ -142,7 +142,7 @@
                   </DataTemplate>
                 </GridViewColumn.CellTemplate>
               </GridViewColumn>
-              <GridViewColumn Width="94" views:TraceView.Column="Name" Header="{i18n:StringLocalizer Text='column.name'}">
+              <GridViewColumn Width="106" views:TraceView.Column="Name" Header="{i18n:StringLocalizer Text='column.name'}">
                 <GridViewColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock FontFamily="Consolas" FontWeight="SemiBold" Foreground="#F2994A" Text="{Binding Name, Mode=OneTime}" />

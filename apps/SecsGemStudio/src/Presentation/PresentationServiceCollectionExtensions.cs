@@ -34,7 +34,7 @@ namespace Barbatos.SecsGemStudio.Presentation;
 /// <summary>Registers what the window does.</summary>
 public static class PresentationServiceCollectionExtensions
 {
-    private static readonly string[] Files = ["Shell", "Graph", "Nodes", "Diagnostics", "Guides", "Finding", "Production"];
+    private static readonly string[] Files = ["Shell", "Graph", "Nodes", "Diagnostics", "Guides", "Finding", "Production", "Samples"];
 
     /// <summary>Gets the languages that Studio speaks, the first for whoever has none of them.</summary>
     public static IReadOnlyList<string> Cultures { get; } = ["en-US", "vi-VN"];

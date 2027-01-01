@@ -6,6 +6,7 @@
 using System.ComponentModel;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Presentation.Editing;
+using Barbatos.SecsGemStudio.Presentation.Production;
 using Barbatos.SecsGemStudio.Presentation.Running;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -20,6 +21,7 @@ public sealed partial class GuideViewModel : ObservableObject, IDisposable
     private readonly RunFeed _feed;
     private readonly RunViewModel _run;
     private readonly TraceViewModel _trace;
+    private readonly LotsViewModel _lots;
     private readonly ISelection _selection;
     private readonly StudioPages _pages;
     private readonly IStudioTexts _texts;
@@ -29,12 +31,14 @@ public sealed partial class GuideViewModel : ObservableObject, IDisposable
     private int _at;
 
     /// <summary>Makes it.</summary>
-    public GuideViewModel(ProjectDesk desk, RunFeed feed, RunViewModel run, TraceViewModel trace, ISelection selection, StudioPages pages, IStudioTexts texts)
+    public GuideViewModel(ProjectDesk desk, RunFeed feed, RunViewModel run, TraceViewModel trace, LotsViewModel lots, ISelection selection, StudioPages pages, IStudioTexts texts)
     {
-        (_desk, _feed, _run, _trace, _selection, _pages, _texts) = (desk, feed, run, trace, selection, pages, texts);
+        (_desk, _feed, _run, _trace, _lots, _selection, _pages, _texts) = (desk, feed, run, trace, lots, selection, pages, texts);
         _desk.Changed += OnSomethingDone;
         _run.PropertyChanged += OnRunChanged;
         _trace.PropertyChanged += OnTraceChanged;
+        _lots.PropertyChanged += OnLotsChanged;
+        _feed.Ticked += OnTicked;
         _texts.Changed += OnSomethingDone;
     }
 
@@ -104,6 +108,8 @@ public sealed partial class GuideViewModel : ObservableObject, IDisposable
         _desk.Changed -= OnSomethingDone;
         _run.PropertyChanged -= OnRunChanged;
         _trace.PropertyChanged -= OnTraceChanged;
+        _lots.PropertyChanged -= OnLotsChanged;
+        _feed.Ticked -= OnTicked;
         _texts.Changed -= OnSomethingDone;
     }
 
@@ -177,7 +183,24 @@ public sealed partial class GuideViewModel : ObservableObject, IDisposable
 
     private void OnTraceChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(TraceViewModel.Selected))
+        if (e.PropertyName is nameof(TraceViewModel.Selected) or nameof(TraceViewModel.OnlyLot))
+        {
+            Look();
+        }
+    }
+
+    private void OnLotsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(LotsViewModel.Selected) or nameof(LotsViewModel.Search))
+        {
+            Look();
+        }
+    }
+
+    /// <summary>Nobody says that a line has come further, so it is asked for as long as a step waits for that.</summary>
+    private void OnTicked(object? sender, EventArgs e)
+    {
+        if (IsOpen && HasTask && !IsDone && _feed.Run?.Line is not null)
         {
             Look();
         }
@@ -196,7 +219,14 @@ public sealed partial class GuideViewModel : ObservableObject, IDisposable
 
         var step = _guide!.Steps[_at];
 
-        if (step.IsDone?.Invoke(new GuideFacts(_desk.State!, _feed.Run, _run.HasPassed, _run.IsPaused, _trace.Selected?.Event)) == true)
+        var facts = new GuideFacts(_desk.State!, _feed.Run, _run.HasPassed, _run.IsPaused, _trace.Selected?.Event)
+        {
+            Lot = _lots.Selected?.Info,
+            LotOfTrace = _trace.OnlyLot,
+            Sought = _lots.Search,
+        };
+
+        if (step.IsDone?.Invoke(facts) == true)
         {
             _done.Add(_at);
         }

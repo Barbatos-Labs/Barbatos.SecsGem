@@ -333,6 +333,15 @@ public sealed partial class GuideTests
             desk.Guide.ShowCommand.Execute(null);
             Assert.False(desk.Guide.IsDone, $"{step} is done before anybody has done it");
             await act();
+
+            // What a line has done is asked for every tenth of a second, and nobody notices that it takes so long.
+            var until = desk.Time.GetUtcNow() + TimeSpan.FromSeconds(5);
+
+            if (!desk.Guide.IsDone && desk.Run.IsRunning)
+            {
+                await desk.PassAsync(() => desk.Guide.IsDone || desk.Time.GetUtcNow() > until);
+            }
+
             Assert.True(desk.Guide.IsDone, $"{step} was done and is not seen: {desk.Run.Status} {desk.Notice.Text}");
             Goes();
         }

@@ -284,7 +284,7 @@ internal sealed class LinkSession : IAsyncDisposable
         var services = new ServiceCollection();
 
         // First, because the library only adds the system clock and a router of its own where there is none.
-        services.AddSingleton(_setup.Clock);
+        services.AddSingleton(_setup.Pace is { } pace ? new LinkClock(_setup.Clock, pace, Link.Timers) : _setup.Clock);
         services.AddSingleton<ISecsMessageRouter>(provider => side.Wrap(provider.GetRequiredService<SecsMessageRouterBuilder>().Build(provider)));
 
         if (_loggers is not null)

@@ -169,8 +169,8 @@ internal sealed partial class SimulationRun : ISimulationRun
     public ScenarioMap? FindMap(Id<Scenario> id)
         => _maps.GetOrAdd(id, id => Request.Project.FindScenario(id) is { } scenario ? new ScenarioMap(scenario, _catalog) : null);
 
-    /// <summary>Asks whether a machine that was made ready is so no more, because its link is gone.</summary>
-    public bool HasLost(Id<Endpoint> machine) => _sets.Exists(set => set.HasLost(machine));
+    /// <summary>Says which connection to a machine there is, or nothing if there is none now.</summary>
+    public int? ConnectionOf(Id<Endpoint> machine) => _sets.Select(set => set.ConnectionOf(machine)).FirstOrDefault(connection => connection is not null);
 
     /// <summary>Ends it. The first one to say how is the one who is believed.</summary>
     public void End(RunResult result)

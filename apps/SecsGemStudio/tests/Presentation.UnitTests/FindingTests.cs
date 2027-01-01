@@ -261,7 +261,7 @@ public sealed partial class FindingTests
         desk.Get<StudioPages>().Wanted += (_, e) => pages.Add(e.Page);
 
         MenuTests.Do(desk.On(desk.Node("send")), "Find it in the trace");
-        Assert.Equal("S2F41", Assert.Single(desk.Trace.Rows).Name);
+        Assert.Equal(["S2F41", "S2F41", "S2F41"], desk.Trace.Rows.Select(row => row.Name));
         Assert.Equal((StudioPage.Trace, false), (Assert.Single(pages), desk.Trace.ShowsSteps));
 
         // One that sends nothing has only begun and ended.

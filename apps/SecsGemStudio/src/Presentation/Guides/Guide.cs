@@ -37,6 +37,18 @@ public sealed record Guide(string Key, params ValueList<GuideStep> Steps);
 /// <param name="Line">The line of the trace that is selected, or null.</param>
 public sealed record GuideFacts(ProjectState State, ISimulationRun? Run, bool? HasPassed, bool IsPaused, TraceEvent? Line)
 {
+    /// <summary>Gets the lot that is selected among the others, or null.</summary>
+    public LotInfo? Lot { get; init; }
+
+    /// <summary>Gets the lot that the trace shows alone, or null.</summary>
+    public string? LotOfTrace { get; init; }
+
+    /// <summary>Gets what the lots are searched for.</summary>
+    public string Sought { get; init; } = string.Empty;
+
+    /// <summary>Gets the line that the last run had, or null.</summary>
+    public ILine? Factory => Run?.Line;
+
     /// <summary>Gets a value indicating whether what was run is what is shown, with nothing changed since.</summary>
     public bool IsOfNow => Run is not null && Run.Request.Project.Equals(State.Project);
 

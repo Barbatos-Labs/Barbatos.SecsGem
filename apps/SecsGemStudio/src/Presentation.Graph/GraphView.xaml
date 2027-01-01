@@ -696,8 +696,8 @@
       </StackPanel>
     </StackPanel>
 
-    <!-- Which of the lots the canvas shows. A hundred of them go through the same steps. -->
-    <Button HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" Focusable="False" Command="{Binding FollowLotCommand}" aq:Directives.Show="{aq:Expr 'LotNote != null'}" ToolTip="{i18n:StringLocalizer Text='graph.lot-tip'}">
+    <!-- Which of the lots the canvas shows. A hundred of them go through the same steps. On the left it would lie on the title of a frame. -->
+    <Button HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12" Focusable="False" Command="{Binding FollowLotCommand}" aq:Directives.Show="{aq:Expr 'LotNote != null'}" ToolTip="{i18n:StringLocalizer Text='graph.lot-tip'}">
       <Button.Style>
         <Style TargetType="Button" BasedOn="{StaticResource Look.SmallButton}">
           <Style.Triggers>

@@ -79,6 +79,52 @@ internal static class StudioGuides
         },
         new GuideStep("own") { Page = StudioPage.Steps });
 
+    /// <summary>Gets the one of the line that makes chips: lots, one of them, a cable that comes out, and a plan that is too fast.</summary>
+    public static Guide Packaging { get; } = new(
+        "packaging",
+        new GuideStep("look") { Page = StudioPage.Floor },
+        new GuideStep("run") { IsDone = HasBegun },
+        new GuideStep("lot") { Page = StudioPage.Lots, IsDone = facts => facts.Lot is not null },
+        new GuideStep("trace") { Page = StudioPage.Lots, IsDone = facts => facts.LotOfTrace is not null },
+        new GuideStep("chip") { Page = StudioPage.Lots, IsDone = facts => facts.Lot is { State: LotState.Done } },
+        new GuideStep("cut") { Shows = new SelectedLink(new("mes-saw-01")), IsDone = facts => facts.Factory?.Count.Held > 0 },
+        new GuideStep("release") { Page = StudioPage.Lots, IsDone = HasReleased },
+        new GuideStep("faster")
+        {
+            Page = StudioPage.Production,
+            IsDone = facts => facts.Factory is { } line && facts.State.Project.Plan.ReleaseSeconds < PackagingSample.ReleaseSeconds && facts.IsOfNow && line.Machines.Any(machine => machine.Waiting > 1),
+        });
+
+    /// <summary>Gets the one of the wafer fab: who everybody waits for, who goes first, and who decides about a lot that is on hold.</summary>
+    public static Guide Wafers { get; } = new(
+        "wafers",
+        new GuideStep("look") { Page = StudioPage.Floor },
+        new GuideStep("run") { IsDone = HasBegun },
+        new GuideStep("queue") { Shows = new SelectedEndpoint(new("litho-01")), IsDone = facts => facts.Factory?.Machines.Any(machine => machine is { Machine.Value: "litho-01", Waiting: > 0 }) == true },
+        new GuideStep("hot") { Page = StudioPage.Lots, IsDone = facts => facts.Lot is { IsHot: true } },
+        new GuideStep("held") { Page = StudioPage.Lots, IsDone = facts => facts.Lot is { State: LotState.Held } },
+        new GuideStep("release") { Page = StudioPage.Lots, IsDone = HasReleased },
+        new GuideStep("again") { Page = StudioPage.Lots, IsDone = facts => facts.Lot?.Visits.Count(visit => visit.Machine.Value == "litho-01") > 1 });
+
+    /// <summary>Gets the one of the board line: one board, the reel that its parts are from, and how fast a shift goes by.</summary>
+    public static Guide Boards { get; } = new(
+        "boards",
+        new GuideStep("look") { Page = StudioPage.Floor },
+        new GuideStep("run") { IsDone = HasBegun },
+        new GuideStep("board") { Page = StudioPage.Lots, IsDone = facts => facts.Lot is { State: LotState.Done } },
+        new GuideStep("reel") { Page = StudioPage.Lots, IsDone = facts => facts.Sought.StartsWith("R10K-", StringComparison.OrdinalIgnoreCase) },
+        new GuideStep("shift") { IsDone = facts => facts.Factory?.Count.Done >= LotsOfHalfAShift },
+        new GuideStep("own") { Page = StudioPage.Production });
+
+    /// <summary>How many boards lots a line has made when somebody has seen it run fast.</summary>
+    private const int LotsOfHalfAShift = 40;
+
+    private static bool HasBegun(GuideFacts facts) => facts.Factory?.Count.Released > 2;
+
+    /// <summary>Asks whether a lot that was on hold has gone on.</summary>
+    private static bool HasReleased(GuideFacts facts)
+        => facts.Factory?.Lots.Any(lot => lot.State != LotState.Held && lot.Visits.Any(visit => visit.Trouble is not null)) == true;
+
     private static SelectedNodes Step(string scenario, string node) => new(new(scenario), [new(node)]);
 
     /// <summary>Asks whether the machine answers START with an HCACK that is a yes: 0, or 4.</summary>

@@ -380,13 +380,19 @@ public sealed class SceneView : Grid
                 if (_model is { } model && sender is StationViewModel station && _stations.TryGetValue(station, out var drawing))
                 {
                     drawing.RefreshWork();
-                    drawing.PlaceLabel(model.Camera);
+                    drawing.PlaceLabel(model.Camera, model.Between);
                 }
 
                 break;
 
             case nameof(StationViewModel.IsPointedAt):
                 _pointed.Geometry = Under(one => one.IsPointedAt && !one.IsSelected, one => one.IsPointedAt && !one.IsSelected);
+
+                if (_model is { } seen && sender is StationViewModel pointed && _stations.TryGetValue(pointed, out var shown))
+                {
+                    shown.PlaceLabel(seen.Camera, seen.Between);
+                }
+
                 break;
 
             default:
@@ -534,7 +540,7 @@ public sealed class SceneView : Grid
 
         foreach (var drawing in _stations.Values)
         {
-            drawing.PlaceLabel(model.Camera);
+            drawing.PlaceLabel(model.Camera, model.Between);
         }
 
         ShowPackets(model);
@@ -545,7 +551,7 @@ public sealed class SceneView : Grid
         var used = 0;
         var middle = model.Camera.Place;
         var metre = model.Camera.Project(middle.X + 1, 0, middle.Z).X - model.Camera.Project(middle.X, 0, middle.Z).X;
-        var named = StationDrawing.HasRoomForName(metre) ? MostNames : 0;
+        var (legibility, named) = (Readable.At(metre, model.Between), MostNames);
 
         foreach (var packet in model.Packets)
         {
@@ -562,8 +568,9 @@ public sealed class SceneView : Grid
                 _labels.Children.Add(drawing.Label);
             }
 
-            _packets[used].Show(packet, at, used < named ? model.Camera : null);
-            used++;
+            var isNamed = named > 0 && Readable.Says(packet, legibility, model.IsLine);
+            _packets[used].Show(packet, at, isNamed ? model.Camera : null);
+            (used, named) = (used + 1, isNamed ? named - 1 : named);
         }
 
         for (; used < _packets.Count; used++)

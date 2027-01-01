@@ -1229,12 +1229,12 @@ chạy với từng lô, kịch bản chuẩn bị máy, recipe, thời gian, t�
 - Bước không ghi máy nào thì nói về **máy trên lộ trình**, tức là máy đang có lô.
 
 **Lô bị lỗi thì bị giữ, các lô khác vẫn đi.** Người dùng hoặc agent cho nó đi tiếp, và nó làm lại đúng công đoạn đó. Máy mất
-kết nối thì được chuẩn bị lại trước lô kế tiếp, nếu không nó sẽ nhận hết lô này tới lô khác rồi giữ lại tất cả. Máy còn
-kết nối thì không chuẩn bị lại: nó vẫn nhớ report cũ và sẽ từ chối định nghĩa lần nữa.
+kết nối thì được chuẩn bị lại trước lô kế tiếp, kể cả khi link đã tự nối lại, nếu không nó sẽ nhận hết lô này tới lô khác rồi
+giữ lại tất cả. Máy còn kết nối thì không chuẩn bị lại: nó vẫn nhớ report cũ và sẽ từ chối định nghĩa lần nữa.
 
 **Đồng hồ chạy nhanh tới 1000 lần mà không timer nào hết giờ oan.** Đồng hồ nhảy tới timer gần nhất rồi dừng lại khi còn
-ai đó có việc: bản tin đang đi, câu hỏi chưa có trả lời, một bước đang làm. Cách làm thử đầu tiên là chỉ cho thời gian trôi
-nhanh hơn, và T3 hết giờ trong lúc đầu kia còn đang xử lý. Số đo với nhà máy thử bốn máy:
+ai đó có việc: bản tin đang đi, bên hỏi chưa đọc xong câu trả lời, một bước đang làm. Cách làm thử đầu tiên là chỉ cho thời
+gian trôi nhanh hơn, và T3 hết giờ trong lúc đầu kia còn đang xử lý. Số đo với nhà máy thử bốn máy:
 
 | Một ca tám giờ ở 1000× | |
 | --- | --- |
@@ -1247,8 +1247,8 @@ Bản kế hoạch nói phần cũ của trace nằm trong tệp tạm. Studio k
 xong gần nhất vẫn có đủ trong panel **Lô hàng**. Chưa ai cần tới dòng trace của bảy giờ trước.
 
 **Cùng số gieo thì cùng kết quả**: cùng các lô, cùng thời gian, cùng sản phẩm hỏng. Ngẫu nhiên không lấy từ một dãy số chung
-mà tính từ số gieo, lô và bước, nên thứ tự chạy không làm đổi kết quả. Hai lô tới một máy đúng cùng lúc thì vẫn có thể đổi
-thứ tự cho nhau.
+mà tính từ số gieo, lô và bước, nên thứ tự chạy và máy nào nhận lô không làm đổi kết quả. Hai lô tới một máy đúng cùng lúc
+thì vẫn có thể đổi thứ tự cho nhau.
 
 **Trên màn hình.** Trang **Sản xuất** khai báo sản phẩm, lộ trình, kế hoạch. Panel **Lô hàng** cho mỗi lô một dòng, và bên
 dưới là những gì người ta vẫn tra trong MES: đã qua máy nào, lúc nào, vật tư nào, từng sản phẩm với mã Data Matrix hoặc QR
@@ -1265,7 +1265,62 @@ không ai nhìn kịp.
 - Trong cửa sổ không có chỗ nào để nói "máy trên lộ trình", dù agent làm được. Viết manual mới lộ ra.
 
 **Còn thiếu.** Với khách hàng dùng số event khác, bước dành cho máy trên lộ trình vẫn giữ số của bản chung, vì số của khách
-gắn với từng máy. Studio cảnh báo, và sửa được ở bước đó cho riêng khách. Ba dây chuyền mẫu là việc của Giai đoạn 13.
+gắn với từng máy. Studio cảnh báo, và sửa được ở bước đó cho riêng khách.
+
+### 5.18 Kết quả Giai đoạn 13
+
+**Trang đầu nay có ba nhà máy làm việc không ngừng, cạnh ba bài học ngắn.** Mỗi nhà máy để thấy một điều khác nhau:
+
+| Nhà máy | Có gì | Để thấy điều gì |
+| --- | --- | --- |
+| Đóng gói chip | 11 máy, 2 sản phẩm, 9 công đoạn từ mài lưng tới test cuối | Từng chip có mã và vào bin; dây hàn bị đứt; rút cáp thì lô bị giữ; nút thắt nằm ở đâu |
+| Một góc nhà máy wafer | 8 máy, 2 lớp, lô quay lại máy cũ | Hàng chờ trước máy quang khắc; lô gấp; một số đo giữ lô lại |
+| Dây chuyền SMT | 7 máy, 2 loại bo | Từ một cuộn linh kiện lỗi tìm ra các bo đã dùng nó; cả ca trong chừng một phút |
+
+Cả ba chỉ dùng GEM cơ bản và là bản rút gọn. Hướng dẫn nói rõ điều đó ngay ở bước đầu: lô thật có hàng nghìn chip, chip
+thật có hàng chục lớp, và nhiều máy SMT thật không nói SECS/GEM.
+
+**Nhiều máy chỉ cần rất ít kịch bản.** Một kịch bản chuẩn bị máy và một kịch bản chạy lô dùng chung cho hầu hết máy, vì các
+bước đều dành cho máy trên lộ trình. Chỉ máy nào làm việc khác mới có kịch bản riêng: máy hàn dây, máy khắc mã, máy test, máy
+đo. `FactoryParts` giữ phần chung, nên thêm một nhà máy mẫu là thêm một tệp.
+
+**Số gieo và nhịp vào được chọn bằng cách đo, không đoán.** Hướng dẫn bảo người mới chờ một việc thì việc đó phải xảy ra sớm, và
+lô bị giữ khi được cho đi tiếp thì phải về tới đích:
+
+| | Đóng gói chip | Wafer | SMT |
+| --- | --- | --- | --- |
+| Hai lô cách nhau | 330 giây | 600 giây | 360 giây |
+| Một ca ở 1000× | 87 lô, 8,6 giờ trong 78 giây | 48 lô, 8,8 giờ trong 64 giây | 80 lô, 8,5 giờ trong 59 giây |
+| Sản phẩm đạt | 94,1 % | 99,7 % | 93,8 % |
+| Việc đáng xem | Mười một lần đứt dây, lần đầu ở phút 13 | Ba lô bị giữ: 52,7 nm, giới hạn 48, lần đầu ở phút 25 | |
+| Máy bận nhất | DIE-01, 82 %; ở nhịp 200 giây thì 4 lô chờ nó | LITHO-01, 84 %, có lúc 3 lô chờ | REFLOW-01, 87 % |
+
+**Hướng dẫn của nhà máy cũng tự biết khi nào xong**: đã chọn một lô chưa, trace đã lọc theo lô chưa, lô bị giữ đã đi tiếp chưa,
+hàng chờ đã dài ra chưa. Test làm theo từng chữ của cả ba hướng dẫn, bằng cả hai ngôn ngữ, với dây chuyền chạy thật.
+
+**Xem chạy thật mới thấy:**
+
+- Mở project khác thì dây chuyền cũ vẫn chạy ngầm, và cửa sổ vẫn hiện kết quả của nó. Nay nó dừng hẳn, kể cả khi một agent vừa
+  cho nó chạy và cửa sổ chưa kịp biết.
+- Mười một máy đứng gần nhau thì thẻ máy này đè lên thẻ máy kia. Nay thẻ dài hay ngắn tùy khoảng trống giữa hai máy; máy đang chọn
+  hoặc đang trỏ tới luôn có thẻ đầy đủ.
+- Linktest của mười một link phủ kín mặt bằng và trace. Khi chạy dây chuyền, mặt bằng không ghi tên chúng nữa, và trace giấu
+  chúng cho tới khi có người bật lại.
+- Project mở ra ở kịch bản đứng đầu theo bảng chữ cái, tức là "Test cuối". Nay là kịch bản mà một lô gặp đầu tiên.
+- Tìm theo mã cuộn vật tư hoặc mã của một sản phẩm thì không ra gì. Nay ra đúng lô.
+
+**Chạy đi chạy lại nhiều lần mới lộ ra ba lỗi của giai đoạn trước:**
+
+- Máy tính bận vài phần nghìn giây thì cả bảy link của dây chuyền SMT rớt cùng lúc. Đồng hồ nhanh chỉ chậm lại tới khi câu trả
+  lời được *gửi*, mà bên hỏi còn phải đọc nó; ở 1000 lần thì 5 ms thật đã là T6. Nay nó chậm tới khi bên hỏi cất đồng hồ chờ
+  đi (`LinkClock`).
+- Link rớt rồi tự nối lại thì không ai để ý, còn máy đã quên hết report: từ đó mọi lô đều bị giữ. Nay dây chuyền nhớ máy được
+  chuẩn bị trên kết nối thứ mấy, và chuẩn bị lại khi con số đó đổi.
+- Cùng số gieo mà dây hàn đứt ở những lô khác nhau, tùy máy nào trong ba máy rảnh trước. Nay máy không dự phần vào may rủi của
+  lô.
+
+**Còn thiếu.** Chưa có carrier, process job hay bản đồ wafer: thư viện có sẵn, Studio chưa có bước nào cho chúng. Các máy trong
+một nhà máy mẫu dùng chung số event, máy thật thì hiếm khi vậy.
 
 ## 6. Các quyết định
 

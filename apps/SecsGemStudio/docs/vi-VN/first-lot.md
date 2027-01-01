@@ -1,21 +1,22 @@
 # Mười phút đầu tiên
 
-Studio có ba kịch bản mẫu, mỗi mẫu có một hướng dẫn đi kèm. Hướng dẫn nói phải làm gì, chỉ chỗ, và tự biết khi
-nào bạn đã làm xong. Trang này dành cho ai muốn biết trước mình sắp gặp những gì.
+Trang đầu của Studio có ba bài học ngắn và ba nhà máy mẫu, cái nào cũng có một hướng dẫn đi kèm. Hướng dẫn nói phải
+làm gì, chỉ chỗ, và tự biết khi nào bạn đã làm xong. Trang này dành cho ai muốn biết trước mình sắp gặp những gì.
 
-## Chạy lô đầu tiên
+## Chạy ba lô đầu tiên
 
 1. Mở Studio rồi chọn **Lô đầu tiên** ở trang đầu.
 2. Bấm **Chạy** ở phía trên, hoặc F5.
 3. Xem các bản tin chạy dọc theo dây cáp. Sau vài giây, thanh phía trên báo **Đạt**.
 
 Những gì vừa xảy ra: HOST kết nối tới một máy khắc, cho máy biết HOST muốn được báo những event nào, rồi gửi
-lệnh START. Máy chạy lô và báo về hai lần: một lần khi bắt đầu, một lần khi xong.
+lệnh START. Máy chạy lô và báo về hai lần: một lần khi bắt đầu, một lần khi xong. HOST lặp lại từ START cho lô
+thứ hai và thứ ba.
 
 ## Đọc những gì đã đi trên đường truyền
 
 Trang **Trace** có một dòng cho mỗi bản tin. Chọn một dòng thì nội dung của nó hiện bên cạnh, viết bằng SML.
-Đây là các bản tin của lô đầu tiên, theo đúng thứ tự:
+Đây là các bản tin của lô đầu tiên, theo đúng thứ tự. Hai lô sau chỉ cần hai dòng cuối:
 
 | Bản tin | Từ | Ý nghĩa |
 | --- | --- | --- |
@@ -43,5 +44,6 @@ chạy tiếp, còn Shift+F5 kết thúc lần chạy.
 
 ## Tiếp theo
 
-Hai mẫu còn lại nằm sau nút **?** ở góc trên bên phải: hai máy với một alarm xảy ra giữa chừng, và chuyện gì
-xảy ra [khi đường truyền có sự cố](faults.md). Sau đó, hãy [tự vẽ một kịch bản](draw.md).
+Mọi mẫu đều nằm ở trang đầu, và sau nút **?** ở góc trên bên phải. Còn hai bài học nữa: hai máy với một alarm xảy ra
+giữa chừng, và chuyện gì xảy ra [khi đường truyền có sự cố](faults.md). Muốn xem cả một nhà máy làm việc thì mở
+[một trong ba nhà máy mẫu](line.md#xem-một-nhà-máy-trước). Sau đó, hãy [tự vẽ một kịch bản](draw.md).

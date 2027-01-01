@@ -484,7 +484,10 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         _project = project?.Id;
 
         var scenario = isAnother || Scenario is null ? null : project?.FindScenario(Scenario.Id);
-        scenario ??= project?.Scenarios.FirstOrDefault();
+
+        // Of a factory it is the one that a lot meets first. In the list there may be one before it that makes a machine ready.
+        scenario ??= project?.Products.SelectMany(product => product.Route).Select(step => step.Scenario).OfType<Id<Scenario>>().Select(project.FindScenario).FirstOrDefault()
+            ?? project?.Scenarios.FirstOrDefault();
 
         if (isAnother || scenario?.Id != _shown)
         {

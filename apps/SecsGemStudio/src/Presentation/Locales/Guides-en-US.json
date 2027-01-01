@@ -11,7 +11,7 @@
     "return": "Show the guide again",
     "lot-start": {
       "title": "Your first lot",
-      "about": "A host starts a lot on an etcher and waits until it is done. The place to begin.",
+      "about": "A host runs three lots on an etcher, one after the other. The place to begin.",
       "look": {
         "title": "What you see",
         "text": "On top is the factory floor from above: MES is the host, and ETCH-01 is an etcher. Below it is the scenario, read from left to right. What you select has its details on the right, and what happens is written at the bottom.\n\nNothing here leaves this computer."
@@ -111,6 +111,102 @@
       "own": {
         "title": "In a scenario of your own",
         "text": "Press **Show me**. The group **Faults** has everything that can go wrong on a link. Put one of them before the message that it is for, in any scenario."
+      }
+    },
+    "packaging": {
+      "title": "Factory: Chip packaging",
+      "about": "Wafers come in and tested chips go out: nine steps, eleven machines, and lot after lot without an end.",
+      "look": {
+        "title": "A packaging line",
+        "text": "The row behind grinds, saws and attaches the dies. In the middle are three wire bonders, because bonding takes longest. The row in front molds, marks, mounts balls, cuts the chips apart and tests them.\n\nIt is a short version: a real lot has thousands of chips and goes through more steps. Here a lot has 24 chips, and all machines have the same numbers for their events."
+      },
+      "run": {
+        "title": "Let the line run",
+        "text": "Press **Run**, or F5. A lot comes in every 330 seconds of production. A violet block is a lot on its way from one machine to the next, and the yellow bar on a machine says how far it is with its work. Click a machine to read which lot it has and for how long.\n\nTime goes faster than a clock. The speed is right beside the stop button."
+      },
+      "lot": {
+        "title": "Follow one lot",
+        "text": "Press **Show me**, and click a lot in the list. On the right are the machines that it went through. It is lit on the floor as well, and the page **Scenario** shows its steps."
+      },
+      "trace": {
+        "title": "The messages of this lot alone",
+        "text": "Press **In the trace**. What is left are the messages about this lot: PP-SELECT, START, and the two events of each machine. The × beside its number brings back all others."
+      },
+      "chip": {
+        "title": "Every single chip",
+        "text": "Press **Show me**, and choose a lot that is done. Each chip has a code of its own; click one, and its Data Matrix code is shown. A phone can read it. Of a bad chip it says at which step and why.\n\nThe column **Material** says which spool of gold wire is in this lot."
+      },
+      "cut": {
+        "title": "Pull out a cable",
+        "text": "Press **Show me**: this is the link to SAW-01. While that machine has a lot, click the link on the left with the right button and choose **Cut the cable**.\n\nThe machine saws on, and can tell nobody that it is done. The host waits for 15 minutes of production and then holds the lot. The others go on, because the machine is connected and made ready again."
+      },
+      "release": {
+        "title": "Let it go on",
+        "text": "A lot on hold is red. Choose it to read why, and press **Release**. It goes through the same step again.\n\nIn a real factory somebody decides that: they have to see whether the wafers were sawn or not."
+      },
+      "faster": {
+        "title": "Find the bottleneck",
+        "text": "Press **Show me**. Under **Plan**, change **Seconds between two lots** from 330 to 200, and run again. Lots come in faster than the saw and the die bonder can work, and the queues before SAW-01 and DIE-01 get longer.\n\nThe line under the route has said before which step is the slowest."
+      }
+    },
+    "wafers": {
+      "title": "Factory: A corner of a wafer fab",
+      "about": "Layer after layer, the lots come back to the same machines. Everybody waits for the scanner.",
+      "look": {
+        "title": "A corner of a wafer fab",
+        "text": "A chip is made in layers: film, lithography, measurement, etch or implant, and a clean. Then the lot comes back for the next layer.\n\nIt is a short version: a real chip has dozens of layers and hundreds of steps. Here there are two layers and eight machines. A lot is a box of 25 wafers."
+      },
+      "run": {
+        "title": "Let the fab run",
+        "text": "Press **Run**, or F5. Lots that begin with W are logic, and go through both layers. Those with S are image sensors, and come here for one layer only."
+      },
+      "queue": {
+        "title": "The queue before the scanner",
+        "text": "Press **Show me**: LITHO-01 costs the most, and there is only one. Every lot goes through it, and those of logic twice. Wait until the sign on it says that a lot is waiting."
+      },
+      "hot": {
+        "title": "A lot in a hurry",
+        "text": "Press **Show me**, and choose a lot that says **in a hurry**. It is yellow on the floor, and goes into a machine before all others that wait."
+      },
+      "held": {
+        "title": "On hold because of a number",
+        "text": "CDSEM-01 measures how wide the lines are and reports it. If that is more than 48 nm the host holds the lot. When there is a red one in the list, choose it: the reason has both the number and the limit.\n\nIf you wait too long, make it go faster."
+      },
+      "release": {
+        "title": "An engineer decides",
+        "text": "Press **Release**: the lot is measured again. In a real fab an engineer lets it go on, has the layer made again, or scraps the lot."
+      },
+      "again": {
+        "title": "Twice through the same machine",
+        "text": "Press **Show me**, and choose a lot with W that is halfway through. **Where it has been** has LITHO-01 twice, each time with another recipe. The route is how the MES knows which one it is now."
+      }
+    },
+    "boards": {
+      "title": "Factory: A board line",
+      "about": "Paste, parts, oven, camera. And from one board back to the reel that its parts are from.",
+      "look": {
+        "title": "A board line",
+        "text": "Boards go from left to right in the row behind: paste printing, paste inspection, two machines that place parts. Then the line turns round: oven, camera, function test.\n\nIt is a short version. On a real line boards go one behind the other; here a lot of 20 goes together. Many of these machines speak another protocol; here all of them speak SECS/GEM."
+      },
+      "run": {
+        "title": "Let the line run",
+        "text": "Press **Run**, or F5. There are two kinds of boards. Of three lots two are motor drives, and one is a sensor gateway."
+      },
+      "board": {
+        "title": "One board",
+        "text": "Press **Show me**, and choose a lot that is done. Press **QR**, and click the boards to see their codes. They are what the camera reads before it looks."
+      },
+      "reel": {
+        "title": "Which reel was bad?",
+        "text": "The supplier says that the reel R10K-001 is bad. Press **Show me**, and write R10K-001 into **Search**. What is left are the lots that used it.\n\nThe code of a board finds its lot too."
+      },
+      "shift": {
+        "title": "A shift in about a minute",
+        "text": "Empty **Search**, and choose the speed 1000×. After about half a minute half a shift is over: 40 lots are done. The line under the list says how many units were good, and how long a lot took on average."
+      },
+      "own": {
+        "title": "A line of your own",
+        "text": "Press **Show me**. Products, routes and the plan are changed on this page, and everything can be undone. To begin with nothing, make a new project, add machines, and come back here."
       }
     }
   },

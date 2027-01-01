@@ -142,7 +142,7 @@ internal sealed partial class SelfCheck(ShellViewModel shell, PanelsViewModel pa
                 await SettleAsync();
             }
 
-            foreach (var sample in shell.Samples.Skip(1))
+            foreach (var sample in shell.Lessons.Skip(1))
             {
                 await shell.OpenSampleCommand.ExecuteAsync(sample);
                 await SettleAsync();
@@ -170,7 +170,7 @@ internal sealed partial class SelfCheck(ShellViewModel shell, PanelsViewModel pa
                 Picture(window, folder, $"10-{sample.Key}");
             }
 
-            if (await RunLineAsync(window, folder) is { Count: > 0 } left)
+            if (await RunLinesAsync(window, folder) is { Count: > 0 } left)
             {
                 await File.WriteAllLinesAsync(Path.Combine(folder, "error.txt"), left);
                 return SomethingWentWrong;

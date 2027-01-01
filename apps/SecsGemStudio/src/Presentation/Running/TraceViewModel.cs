@@ -158,6 +158,7 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
     /// <summary>The most lines that are shown. The run keeps more of them.</summary>
     internal const int MostRows = 20_000;
 
+    private readonly bool[] _showsControl = [true, false];
     private readonly RunFeed _feed;
     private readonly ISelection _selection;
     private readonly IStudioTexts _texts;
@@ -199,6 +200,7 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
     public partial bool ShowsSteps { get; set; }
 
     /// <summary>Gets or sets a value indicating whether Select, Linktest and the like have lines too.</summary>
+    /// <remarks>A line has a Linktest on one of its links all the time, so it begins without them. What somebody chooses stays, for each of the two.</remarks>
     [ObservableProperty]
     public partial bool ShowsControl { get; set; } = true;
 
@@ -405,6 +407,7 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
         Rows.Clear();
         (Selected, IsEmpty, IsFollowing) = (null, true, true);
         (HasLots, OnlyLot) = (_feed.Run?.Line is not null, null);
+        ShowsControl = _showsControl[HasLots ? 1 : 0];
 
         if (!HasLots && SortedBy == TraceColumn.Lot)
         {
@@ -487,7 +490,11 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
 
     partial void OnShowsStepsChanged(bool value) => Fill();
 
-    partial void OnShowsControlChanged(bool value) => Fill();
+    partial void OnShowsControlChanged(bool value)
+    {
+        _showsControl[HasLots ? 1 : 0] = value;
+        Fill();
+    }
 
     partial void OnOnlyLotChanged(string? value) => Fill();
 

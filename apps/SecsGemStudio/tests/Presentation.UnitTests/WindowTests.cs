@@ -130,7 +130,7 @@ public sealed class WindowTests
         desk.Run.StartCommand.Execute(null);
         await desk.FinishAsync();
 
-        desk.Trace.Selected = desk.Trace.Rows.Single(row => row.Name == "S2F41");
+        desk.Trace.Selected = desk.Trace.Rows.First(row => row.Name == "S2F41");
         Assert.Contains("'LOT-001'", desk.Trace.Detail, StringComparison.Ordinal);
         Assert.Equal(("MES", "ETCH-01", true), (desk.Trace.Selected.From, desk.Trace.Selected.To, desk.Trace.Selected.IsFromHost!.Value));
 
@@ -145,7 +145,7 @@ public sealed class WindowTests
         Assert.Equal("S2F41", desk.Trace.Selected?.Name);
 
         desk.Trace.Search = "s6f11";
-        Assert.Equal(["S6F11", "S6F11"], desk.Trace.Rows.Select(row => row.Name));
+        Assert.Equal(Enumerable.Repeat("S6F11", 6), desk.Trace.Rows.Select(row => row.Name));
     });
 
     [Fact(Timeout = 30_000)]
@@ -209,7 +209,7 @@ public sealed class WindowTests
     {
         desk.Run.StartCommand.Execute(null);
         await desk.FinishAsync();
-        desk.Trace.Selected = desk.Trace.Rows.Single(row => row.Name == "S2F41");
+        desk.Trace.Selected = desk.Trace.Rows.First(row => row.Name == "S2F41");
 
         desk.Run.StepCommand.Execute(null);
         await Desk.UntilAsync(() => desk.Trace.Rows.Count == 0);

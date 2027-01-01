@@ -1,9 +1,10 @@
 # The first ten minutes
 
-Studio has three samples, and a guide goes along with each. The guide says what to do, shows where it is, and
-notices by itself that you have done it. This page is for whoever wants to know beforehand what comes.
+The first page of Studio has three short lessons and three factories, and a guide goes along with each. The guide
+says what to do, shows where it is, and notices by itself that you have done it. This page is for whoever wants to
+know beforehand what comes.
 
-## Run the first lot
+## Run the first three lots
 
 1. Start Studio and choose **Your first lot** on the first page.
 2. Press **Run** at the top, or F5.
@@ -11,12 +12,12 @@ notices by itself that you have done it. This page is for whoever wants to know 
 
 What you have seen: a HOST has connected to an etcher, has told it which events it wants to hear of, and has
 sent the command START. The machine has worked on the lot and has said twice what it did: that it has begun,
-and that it is done.
+and that it is done. For the second lot and the third the HOST begins again with START.
 
 ## Read what went over the line
 
 The page **Trace** has a line for each message. Choose one, and its content is beside it in SML. These are the
-messages of the first lot, in the order in which they come:
+messages of the first lot, in the order in which they come. The next two need only the last two lines:
 
 | Message | From | What it says |
 | --- | --- | --- |
@@ -44,5 +45,6 @@ ends the run.
 
 ## Where to go from here
 
-The two other samples are behind the button **?** at the top on the right: two machines with an alarm in the
-middle, and what happens [when the link fails](faults.md). After that, [draw your own scenario](draw.md).
+All samples are on the first page, and behind the button **?** at the top on the right. There are two more lessons:
+two machines with an alarm in the middle, and what happens [when the link fails](faults.md). To see a whole factory
+at work, open [one of the three](line.md#look-at-a-factory-first). After that, [draw your own scenario](draw.md).

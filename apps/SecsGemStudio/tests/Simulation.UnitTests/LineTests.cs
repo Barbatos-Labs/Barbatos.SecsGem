@@ -95,6 +95,23 @@ public sealed class LineTests
             => [.. run.Line!.Lots.Select(lot => (lot.Id, lot.Product.Id.Value, lot.IsHot, lot.Visits[0].Bad))];
     }
 
+    /// <summary>Three machines can do it, and which of them gets a lot is up to which was free a moment earlier. What comes of the lot is not.</summary>
+    [Fact(Timeout = 60_000)]
+    public async Task ChanceIsAboutTheLotAndNotAboutTheMachineThatItGets()
+    {
+        var chance = Bench.Scene(Work.Value, [LotStart.Step("start", "flow.start"), LotStart.Step("breaks", "flow.chance", new Field("percent", 40)), LotStart.Step("broken", "check.fail", new Field("reason", "broken"))], "start.next > breaks.in", "breaks.yes > broken.in");
+        var held = new List<string>();
+
+        foreach (var machine in new[] { A, B, C })
+        {
+            var run = await RunAsync(TestContext.Current.CancellationToken, Factory(new() { Lots = 30, MostLots = 30, ReleaseSeconds = 1 }, [Make("one", Step("only", 1, [machine]) with { Scenario = Work })], chance));
+            held.Add(string.Join(' ', run.Line!.Lots.Where(lot => lot.State == LotState.Held).Select(lot => lot.Id)));
+        }
+
+        Assert.InRange(held[0].Split(' ').Length, 6, 18);
+        Assert.Single(held.Distinct());
+    }
+
     [Fact(Timeout = 60_000)]
     public async Task AHotLotGoesBeforeAllOthersThatWait()
     {
@@ -214,11 +231,11 @@ public sealed class LineTests
             }
             else if (++lots == 3)
             {
-                _bench.IsLost = true;
+                _bench.Connection = null;
             }
 
             // With the first lot something is wrong, and not with the machine.
-            return _bench.IsLost || lots == 1 ? "timeout" : "done";
+            return _bench.Connection is null || lots == 1 ? "timeout" : "done";
         };
 
         await using var run = Start(Factory(
@@ -237,11 +254,52 @@ public sealed class LineTests
         Assert.Equal((MachineWork.Down, IssueKinds.LeadsNowhere), (run.Line.Machines[0].Work, run.Line.Machines[0].Trouble?.Kind));
 
         // Somebody has seen to it, and lets the lot go on.
-        _bench.IsLost = false;
+        _bench.Connection = 2;
         var held = run.Line.Lots.Last(lot => lot.State == LotState.Held);
         Assert.True(run.Line.Release(held.Id));
         await run.SeeAsync<LotChanged>(changed => changed.Lot == held.Id && changed.State == LotState.Done, TestContext.Current.CancellationToken);
         Assert.Equal((3, 1, null), (ready, run.Line.Count.Held, run.Line.Machines[0].Trouble));
+    }
+
+    /// <summary>A link that comes back by itself is there when anybody asks, and the machine has forgotten everything all the same.</summary>
+    [Theory(Timeout = 60_000)]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    public async Task AMachineThatIsConnectedAgainIsMadeReadyBeforeItsNextLot(bool isAtWork, int held)
+    {
+        var (readyOn, lots) = (new List<int?>(), 0);
+        _bench.OnAsk = context =>
+        {
+            if (context.Where.Scenario == Ready)
+            {
+                readyOn.Add(_bench.Connection);
+                return "done";
+            }
+
+            if (++lots == 3 && isAtWork)
+            {
+                _bench.Connection = 2;
+            }
+
+            return readyOn[^1] == _bench.Connection ? "done" : "timeout";
+        };
+
+        // A minute between two lots, so that the machine stands still while nobody wants anything of it.
+        await using var run = Start(Factory(
+            new() { Lots = 8, ReleaseSeconds = 60 },
+            [Make("one", Step("only", 3, [A]) with { Preparation = Ready, Scenario = Work })],
+            AskingFor(Ready),
+            AskingFor(Work)));
+
+        if (!isAtWork)
+        {
+            await run.SeeAsync<LotChanged>(changed => changed.State == LotState.Done, TestContext.Current.CancellationToken);
+            _bench.Connection = 2;
+        }
+
+        await run.Completion.WaitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal((held, 8L - held), (run.Line!.Count.Held, run.Line.Count.Done));
+        Assert.Equal([1, 2], readyOn);
     }
 
     [Fact(Timeout = 60_000)]

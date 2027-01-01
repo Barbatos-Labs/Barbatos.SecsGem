@@ -47,6 +47,36 @@ public enum EndpointArchetype
 
     /// <summary>A stocker.</summary>
     Stocker,
+
+    /// <summary>A saw or a grinder.</summary>
+    Saw,
+
+    /// <summary>A machine that bonds dies or wires.</summary>
+    Bonder,
+
+    /// <summary>A molding press.</summary>
+    Press,
+
+    /// <summary>A laser that marks units.</summary>
+    Marker,
+
+    /// <summary>A tester.</summary>
+    Tester,
+
+    /// <summary>A stencil printer.</summary>
+    Printer,
+
+    /// <summary>A machine that places parts.</summary>
+    Placer,
+
+    /// <summary>An oven that things go through.</summary>
+    Oven,
+
+    /// <summary>A wet bench.</summary>
+    WetBench,
+
+    /// <summary>An implanter.</summary>
+    Implanter,
 }
 
 /// <summary>Where something stands on the floor.</summary>

@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using System.Globalization;
+using Barbatos.SecsGemStudio.Domain.Production;
 using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Graph;
 using Barbatos.SecsGemStudio.Presentation.Texts;
@@ -27,6 +28,9 @@ public sealed record SpeedChoice(double Speed)
 /// <summary>Run, pause, step and stop.</summary>
 public sealed partial class RunViewModel : ObservableObject, IDisposable
 {
+    private const int SecondsToSeeALotComeIn = 5;
+    private const string NoTime = "00:00.0";
+
     private readonly ProjectDesk _desk;
     private readonly IRunControl _runs;
     private readonly RunFeed _feed;
@@ -46,10 +50,8 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
     public RunViewModel(ProjectDesk desk, IRunControl runs, RunFeed feed, ScenarioGraphViewModel graph, Notice notice, IStudioTexts texts, IUiThread ui, TimeProvider time)
     {
         (_desk, _runs, _feed, _graph, _notice, _texts, _ui, _time) = (desk, runs, feed, graph, notice, texts, ui, time);
-        _speeds = [At(1), At(10)];
+        _speeds = [Speeds.First(choice => choice.Speed == 1), Speeds.First(choice => choice.Speed == 10)];
         Speed = _speeds[0];
-
-        SpeedChoice At(double speed) => Speeds.First(choice => choice.Speed == speed);
 
         _feed.Started += OnRunStarted;
         _feed.Arrived += OnTraceArrived;
@@ -99,7 +101,7 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets how long it has run, on its own clock.</summary>
     [ObservableProperty]
-    public partial string Elapsed { get; private set; } = "00:00.0";
+    public partial string Elapsed { get; private set; } = NoTime;
 
     /// <summary>Gets a value indicating whether the clock of the run says something else than the one on the wall, with which it began.</summary>
     [ObservableProperty]
@@ -269,6 +271,17 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
         _project = _desk.Project?.Id;
         HasLine = _desk.Project?.Products.Count > 0;
 
+        if (isAnother)
+        {
+            _feed.Forget();
+        }
+
+        if (isAnother && HasLine)
+        {
+            _speeds[1] = SpeedToWatch(_desk.Project!.Plan);
+            Speed = _speeds[RunsLine ? 1 : 0];
+        }
+
         // Whoever makes something wants to see it made. From then on they say themselves what runs.
         if (isAnother || HasLine != hadLine)
         {
@@ -277,6 +290,10 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
 
         LookOutside();
     }
+
+    /// <summary>Gives the speed at which a lot comes in every few seconds: as fast as that is, and no faster than somebody can follow.</summary>
+    private SpeedChoice SpeedToWatch(ProductionPlan plan)
+        => Speeds.Last(choice => choice.Speed <= 1 || choice.Speed * SecondsToSeeALotComeIn <= (double)plan.ReleaseSeconds);
 
     private void LookOutside() => IsInRealTime = (RunsLine || _graph.Scenario is not null) && _desk.Project?.LeadsOutside(RunsLine ? null : _graph.Scenario?.Id) == true;
 
@@ -307,7 +324,11 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
 
     private void ShowTime()
     {
-        if (_run is { } run)
+        if (_run is null)
+        {
+            (Elapsed, IsClockItsOwn) = (NoTime, false);
+        }
+        else if (_run is { } run)
         {
             // A line runs for days, and says so in hours.
             var (time, hours) = (run.Elapsed, (int)run.Elapsed.TotalHours);

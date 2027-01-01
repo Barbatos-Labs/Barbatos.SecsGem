@@ -49,6 +49,24 @@ public static class FloorPlan
         ? FloorArea.Around(default, 10, 8)
         : project.Endpoints.Select(AreaOf).Aggregate((one, other) => one.With(other));
 
+    /// <summary>Tells how far the two machines of a row are apart that stand closest, from middle to middle.</summary>
+    /// <returns>As far as somebody likes, if no row has two.</returns>
+    public static double Between(SimulationProject project)
+    {
+        var machines = project.Endpoints.Where(endpoint => endpoint.Role == EndpointRole.Equipment).Select(endpoint => endpoint.Placement).ToList();
+        var closest = double.PositiveInfinity;
+
+        foreach (var (number, one) in machines.Index())
+        {
+            foreach (var other in machines.Skip(number + 1).Where(other => Math.Abs(other.Z - one.Z) < MachineSize))
+            {
+                closest = Math.Min(closest, Math.Abs(other.X - one.X));
+            }
+        }
+
+        return closest;
+    }
+
     /// <summary>Finds the ways of all links.</summary>
     /// <remarks>
     /// Out of the side of the host, along the aisle in front of the machine and into it from there. Each has a lane of

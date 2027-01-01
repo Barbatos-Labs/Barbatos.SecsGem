@@ -11,7 +11,7 @@
     "return": "Hiện lại hướng dẫn",
     "lot-start": {
       "title": "Lô đầu tiên",
-      "about": "HOST cho máy khắc chạy một lô rồi chờ tới khi xong. Nên bắt đầu từ đây.",
+      "about": "HOST cho máy khắc chạy ba lô, hết lô này tới lô khác. Nên bắt đầu từ đây.",
       "look": {
         "title": "Cửa sổ có những gì?",
         "text": "Phía trên là mặt bằng nhà máy nhìn từ trên xuống: MES là HOST, ETCH-01 là máy khắc. Bên dưới là kịch bản, đọc từ trái sang phải. Chọn thứ gì thì chi tiết của nó hiện ở cột phải, còn mọi việc xảy ra được ghi lại ở dưới cùng.\n\nKhông có gì ở đây được gửi ra khỏi máy tính này."
@@ -111,6 +111,102 @@
       "own": {
         "title": "Trong kịch bản của bạn",
         "text": "Bấm **Chỉ cho tôi**. Nhóm **Gây lỗi** có đủ các sự cố có thể xảy ra trên đường truyền. Đặt một bước lỗi trước bản tin cần gây lỗi, trong bất kỳ kịch bản nào."
+      }
+    },
+    "packaging": {
+      "title": "Nhà máy: Đóng gói chip",
+      "about": "Wafer vào, chip đã test đi ra: chín công đoạn, mười một máy, và lô nối tiếp lô không ngừng.",
+      "look": {
+        "title": "Một dây chuyền đóng gói",
+        "text": "Hàng trên mài lưng, cắt wafer rồi gắn die. Hàng giữa là ba máy hàn dây, vì hàn dây lâu nhất. Hàng dưới đúc nhựa, khắc mã, gắn bi hàn, tách chip rồi test.\n\nĐây là bản rút gọn: lô thật có hàng nghìn chip và qua nhiều công đoạn hơn. Ở đây mỗi lô có 24 chip, và các máy dùng chung số event."
+      },
+      "run": {
+        "title": "Cho dây chuyền chạy",
+        "text": "Bấm **Chạy**, hoặc F5. Cứ 330 giây sản xuất lại có một lô vào. Khối màu tím là lô đang đi từ máy này sang máy kia, còn thanh màu vàng trên máy cho biết máy đã làm tới đâu. Bấm vào một máy để đọc nó đang có lô nào và còn bao lâu.\n\nThời gian chạy nhanh hơn đồng hồ thật. Chọn tốc độ ở ngay bên phải nút dừng."
+      },
+      "lot": {
+        "title": "Theo một lô",
+        "text": "Bấm **Chỉ cho tôi**, rồi bấm vào một lô trong danh sách. Bên phải là những máy nó đã đi qua. Lô đó cũng sáng lên trên mặt bằng, còn trang **Kịch bản** hiện các bước của nó."
+      },
+      "trace": {
+        "title": "Bản tin của riêng lô đó",
+        "text": "Bấm **Xem trong trace**. Trace chỉ còn những bản tin về lô này: PP-SELECT, START, rồi hai event của từng máy. Bấm dấu × cạnh số lô để xem lại tất cả."
+      },
+      "chip": {
+        "title": "Từng con chip",
+        "text": "Bấm **Chỉ cho tôi**, rồi chọn một lô đã xong. Mỗi chip có một mã riêng; bấm vào chip nào thì mã Data Matrix của nó hiện ra, quét được bằng điện thoại. Chip hỏng thì ghi rõ hỏng ở công đoạn nào và vì sao.\n\nCột **Vật tư** cho biết cuộn dây vàng nào đã nằm trong lô này."
+      },
+      "cut": {
+        "title": "Rút cáp một máy",
+        "text": "Bấm **Chỉ cho tôi**: đây là link tới SAW-01. Khi máy đó đang có lô, bấm chuột phải vào link ở cột trái rồi chọn **Cắt cáp**.\n\nMáy vẫn cắt xong, nhưng không báo được cho ai. HOST chờ 15 phút sản xuất rồi giữ lô đó lại. Các lô khác vẫn đi tiếp, vì máy đã được nối lại và chuẩn bị lại."
+      },
+      "release": {
+        "title": "Cho lô đi tiếp",
+        "text": "Lô bị giữ có màu đỏ. Chọn nó để đọc lý do, rồi bấm **Cho đi tiếp**. Nó làm lại đúng công đoạn đó.\n\nTrong nhà máy thật, đây là việc của một người: họ phải xem wafer đã được cắt hay chưa."
+      },
+      "faster": {
+        "title": "Tìm nút thắt",
+        "text": "Bấm **Chỉ cho tôi**. Ở **Kế hoạch**, sửa **Hai lô cách nhau (giây)** từ 330 thành 200, rồi chạy lại. Lô vào nhanh hơn tốc độ của máy cắt và máy gắn die, nên hàng chờ dài dần trước SAW-01 và DIE-01.\n\nDòng dưới lộ trình đã nói trước công đoạn nào chậm nhất."
+      }
+    },
+    "wafers": {
+      "title": "Nhà máy: Một góc nhà máy wafer",
+      "about": "Hết lớp này tới lớp khác, các lô quay lại đúng những máy cũ. Ai cũng phải chờ máy quang khắc.",
+      "look": {
+        "title": "Một góc nhà máy wafer",
+        "text": "Chip được làm từng lớp: phủ màng, quang khắc, đo, khắc hoặc cấy ion, rồi làm sạch. Sau đó lô quay lại từ đầu cho lớp kế tiếp.\n\nĐây là bản rút gọn: chip thật có hàng chục lớp và hàng trăm bước. Ở đây có hai lớp và tám máy. Mỗi lô là một hộp 25 wafer."
+      },
+      "run": {
+        "title": "Cho nhà máy chạy",
+        "text": "Bấm **Chạy**, hoặc F5. Lô bắt đầu có mã W là mạch logic, đi qua cả hai lớp. Lô có mã S là cảm biến ảnh, chỉ tới đây để làm một lớp."
+      },
+      "queue": {
+        "title": "Hàng chờ trước máy quang khắc",
+        "text": "Bấm **Chỉ cho tôi**: LITHO-01 là máy đắt nhất và chỉ có một. Lô nào cũng phải qua nó, lô logic còn qua hai lần. Chờ tới khi thẻ trên máy báo có lô đang chờ."
+      },
+      "hot": {
+        "title": "Lô gấp",
+        "text": "Bấm **Chỉ cho tôi**, rồi chọn một lô có chữ **gấp**. Lô gấp có màu vàng trên mặt bằng, và luôn được vào máy trước các lô đang chờ khác."
+      },
+      "held": {
+        "title": "Lô bị giữ vì số đo",
+        "text": "Máy CDSEM-01 đo bề rộng đường mạch rồi báo cho HOST. Rộng hơn 48 nm thì HOST giữ lô lại. Khi danh sách có một lô màu đỏ, hãy chọn nó: lý do ghi cả số đo được lẫn giới hạn.\n\nNếu phải chờ lâu, hãy tăng tốc độ."
+      },
+      "release": {
+        "title": "Kỹ sư quyết định",
+        "text": "Bấm **Cho đi tiếp**: lô được đo lại. Trong nhà máy thật, kỹ sư có thể cho đi tiếp, cho làm lại lớp đó, hoặc bỏ lô."
+      },
+      "again": {
+        "title": "Hai lần qua cùng một máy",
+        "text": "Bấm **Chỉ cho tôi**, rồi chọn một lô W đã đi được nửa đường. Bảng **Đã đi qua** có LITHO-01 hai lần, mỗi lần một recipe khác nhau. Nhờ lộ trình mà MES biết lần này lô cần recipe nào."
+      }
+    },
+    "boards": {
+      "title": "Nhà máy: Dây chuyền SMT",
+      "about": "Kem hàn, linh kiện, lò hàn, camera. Từ một bo mạch truy ngược về đúng cuộn linh kiện.",
+      "look": {
+        "title": "Một dây chuyền SMT",
+        "text": "Bo mạch đi từ trái sang phải ở hàng sau: in kem hàn, kiểm kem hàn, hai máy gắn linh kiện. Rồi dây chuyền vòng lại: lò hàn, camera, test chức năng.\n\nĐây là bản rút gọn. Trên dây chuyền thật, các bo đi nối đuôi nhau từng bo một; ở đây cả lô 20 bo đi cùng nhau. Nhiều máy SMT dùng giao thức khác; ở đây xem như máy nào cũng có SECS/GEM."
+      },
+      "run": {
+        "title": "Cho dây chuyền chạy",
+        "text": "Bấm **Chạy**, hoặc F5. Có hai loại bo mạch. Cứ ba lô thì hai lô là bo điều khiển động cơ, một lô là bo cảm biến."
+      },
+      "board": {
+        "title": "Một bo mạch",
+        "text": "Bấm **Chỉ cho tôi**, rồi chọn một lô đã xong. Bấm **QR** rồi bấm vào từng bo để xem mã của nó. Đây cũng là mã mà camera đọc trước khi kiểm."
+      },
+      "reel": {
+        "title": "Cuộn linh kiện nào bị lỗi?",
+        "text": "Nhà cung cấp báo cuộn điện trở R10K-001 có vấn đề. Bấm **Chỉ cho tôi**, rồi gõ R10K-001 vào ô **Tìm**. Còn lại đúng những lô đã dùng cuộn đó.\n\nGõ mã của một bo thì tìm ra lô của nó."
+      },
+      "shift": {
+        "title": "Cả một ca trong chừng một phút",
+        "text": "Xóa ô **Tìm**, rồi chọn tốc độ 1000×. Sau khoảng nửa phút là xong nửa ca: 40 lô. Dòng dưới danh sách cho biết tỉ lệ đạt và thời gian trung bình của một lô."
+      },
+      "own": {
+        "title": "Dây chuyền của bạn",
+        "text": "Bấm **Chỉ cho tôi**. Sản phẩm, lộ trình và kế hoạch đều sửa được ở trang này, và mọi thay đổi đều hoàn tác được. Muốn bắt đầu từ trống thì tạo project mới, thêm máy, rồi vào trang này."
       }
     }
   },

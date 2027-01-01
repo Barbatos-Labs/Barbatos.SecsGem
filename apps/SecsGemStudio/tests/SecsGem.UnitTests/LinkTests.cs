@@ -53,6 +53,38 @@ public sealed class LinkTests
         FloorTraces.Passed((await run.Completion.WaitAsync(TestContext.Current.CancellationToken), run));
     }
 
+    /// <summary>An answer that is on its way is no answer yet. A fast clock that took it for one went past T6, and all links of a line were gone.</summary>
+    [Fact(Timeout = 15_000)]
+    public async Task AFastClockIsCarefulUntilWhoeverAskedHasTheAnswer()
+    {
+        var pace = new Pace();
+        var floor = new Floor(pace: pace) { Link = link => link with { Delay = TimeSpan.FromSeconds(1), Timers = link.Timers with { LinkTest = TimeSpan.Zero } } };
+        var run = floor.Start(Connected("s", [About("ask", "host.are-you-there")], "connect.selected > ask.in", "ask.done > done.in"));
+        await SeeAsync("S1F1");
+        Assert.NotEqual(0, pace.Open);
+
+        // It is sent now, and a second later it is there.
+        await SeeAsync("S1F2");
+        Assert.NotEqual(0, pace.Open);
+        floor.Time.Advance(TimeSpan.FromSeconds(1));
+
+        FloorTraces.Passed((await run.Completion.WaitAsync(TestContext.Current.CancellationToken), run));
+        Assert.Equal(0, pace.Open);
+
+        async Task SeeAsync(string name)
+        {
+            while (!run.Trace.Read().OfType<FrameSent>().Any(frame => frame.Name == name))
+            {
+                await run.SettleAsync(TestContext.Current.CancellationToken);
+
+                if (!run.Trace.Read().OfType<FrameSent>().Any(frame => frame.Name == name))
+                {
+                    floor.Time.Advance(TimeSpan.FromSeconds(1));
+                }
+            }
+        }
+    }
+
     [Fact(Timeout = 15_000)]
     public async Task TwoPassiveEndsNeverMeet()
     {
@@ -218,6 +250,33 @@ public sealed class LinkTests
             }
 
             _floor.Time.Advance(step);
+        }
+    }
+
+    /// <summary>Counts what a fast clock has to wait for.</summary>
+    private sealed class Pace : IRunPace
+    {
+        private int _open;
+
+        public int Open => Volatile.Read(ref _open);
+
+        public IDisposable Careful(TimeSpan atMost)
+        {
+            Interlocked.Increment(ref _open);
+            return new Care(this);
+        }
+
+        private sealed class Care(Pace pace) : IDisposable
+        {
+            private int _isOver;
+
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _isOver, 1) == 0)
+                {
+                    Interlocked.Decrement(ref pace._open);
+                }
+            }
         }
     }
 }

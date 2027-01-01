@@ -124,7 +124,7 @@ public sealed class DroppingTests
     [Fact(Timeout = 15_000)]
     public Task AStepThatIsLetGoOnAnotherGoesBehindIt() => Desk.SampleAsync(desk =>
     {
-        var (ended, passed, revision) = (desk.Node("ended").Location, desk.Node("passed").Location, desk.Session.Current!.Revision);
+        var (ended, last, revision) = (desk.Node("ended").Location, desk.Node("same-lot").Location, desk.Session.Current!.Revision);
         var delay = new DraggedType("Delay", desk.Type("flow.delay"));
         var aim = desk.Graph.Aim(delay, new CanvasPoint(desk.Node("send").Location.X + 50, desk.Node("send").Location.Y + 40), null, 0);
 
@@ -140,7 +140,7 @@ public sealed class DroppingTests
         // It is where the next one was, and all that comes after has made room.
         Assert.Equal(ended, added.Location);
         Assert.Equal(new CanvasPoint(ended.X + 290, ended.Y), desk.Node("ended").Location);
-        Assert.Equal(new CanvasPoint(passed.X + 290, passed.Y), desk.Node("passed").Location);
+        Assert.Equal(new CanvasPoint(last.X + 290, last.Y), desk.Node("same-lot").Location);
         Assert.Contains(added.Id, desk.Scenario.Groups.Single(group => group.Id.Value == "lot").Nodes);
         Assert.Equal(revision + 1, desk.Session.Current!.Revision);
 
@@ -258,10 +258,10 @@ public sealed class DroppingTests
         Assert.Equal(((ParameterValue)102, Etcher), (desk.Scenario.Nodes[^1]["event"], desk.Scenario.Nodes[^1].Endpoint));
 
         desk.Graph.Aim(ended, new CanvasPoint(5000, 3000), null, 0).Ways[3].Do!();
-        Assert.Contains("LOT-001", $"{desk.Scenario.Nodes[^1]["sml"]}", StringComparison.Ordinal);
+        Assert.Contains("LOT-003", $"{desk.Scenario.Nodes[^1]["sml"]}", StringComparison.Ordinal);
         Assert.Equal((ParameterValue)"equipment", desk.Scenario.Nodes[^1]["from"]);
 
-        desk.Graph.Aim(desk.Trace.Rows.Single(row => row.Name == "S2F41").Dragged!, new CanvasPoint(7000, 3000), null, 0).Ways[0].Do!();
+        desk.Graph.Aim(desk.Trace.Rows.First(row => row.Name == "S2F41").Dragged!, new CanvasPoint(7000, 3000), null, 0).Ways[0].Do!();
         Assert.Equal((ParameterValue)"START", desk.Scenario.Nodes[^1]["command"]);
 
         // A customer has other numbers. One that the machine does not have is not written into a step.

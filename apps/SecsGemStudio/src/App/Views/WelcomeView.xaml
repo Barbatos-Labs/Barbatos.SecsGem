@@ -23,6 +23,27 @@
       <Setter Property="Foreground" Value="{StaticResource Look.Dim}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
+    <DataTemplate x:Key="Lesson">
+      <Button Style="{StaticResource Card}" Background="#1F4A3A" CommandParameter="{Binding}"
+              Command="{Binding DataContext.OpenSampleCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+        <StackPanel>
+          <TextBlock Style="{StaticResource CardTitle}" Text="{i18n:StringLocalizer BindText={Binding Title}}" />
+          <TextBlock Style="{StaticResource CardText}" Foreground="#B9C7C0" Text="{i18n:StringLocalizer BindText={Binding About}}" />
+        </StackPanel>
+      </Button>
+    </DataTemplate>
+    <DataTemplate x:Key="Factory">
+      <Button Style="{StaticResource Card}" Background="#243F63" CommandParameter="{Binding}"
+              Command="{Binding DataContext.OpenSampleCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+        <StackPanel>
+          <TextBlock Style="{StaticResource CardTitle}" Text="{i18n:StringLocalizer BindText={Binding Title}}" />
+          <TextBlock Style="{StaticResource CardText}" Foreground="#B6C3D6" Text="{i18n:StringLocalizer BindText={Binding About}}" />
+        </StackPanel>
+      </Button>
+    </DataTemplate>
+    <ItemsPanelTemplate x:Key="Side">
+      <UniformGrid Rows="1" />
+    </ItemsPanelTemplate>
   </UserControl.Resources>
 
   <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto">
@@ -31,24 +52,10 @@
       <TextBlock Margin="0,4,0,12" FontSize="14" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='shell.welcome'}" TextWrapping="Wrap" />
 
       <TextBlock Style="{StaticResource Look.Heading}" Text="{i18n:StringLocalizer Text='shell.welcome-learn'}" />
-      <ItemsControl Margin="-5,0" Focusable="False" ItemsSource="{Binding Samples}">
-        <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate>
-            <UniformGrid Rows="1" />
-          </ItemsPanelTemplate>
-        </ItemsControl.ItemsPanel>
-        <ItemsControl.ItemTemplate>
-          <DataTemplate>
-            <Button Style="{StaticResource Card}" Background="#1F4A3A" CommandParameter="{Binding}"
-                    Command="{Binding DataContext.OpenSampleCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
-              <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="{i18n:StringLocalizer BindText={Binding Title}}" />
-                <TextBlock Style="{StaticResource CardText}" Foreground="#B9C7C0" Text="{i18n:StringLocalizer BindText={Binding About}}" />
-              </StackPanel>
-            </Button>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
+      <ItemsControl Margin="-5,0" Focusable="False" ItemTemplate="{StaticResource Lesson}" ItemsPanel="{StaticResource Side}" ItemsSource="{Binding Lessons}" />
+
+      <TextBlock Style="{StaticResource Look.Heading}" Text="{i18n:StringLocalizer Text='shell.welcome-watch'}" />
+      <ItemsControl Margin="-5,0" Focusable="False" ItemTemplate="{StaticResource Factory}" ItemsPanel="{StaticResource Side}" ItemsSource="{Binding Factories}" />
 
       <TextBlock Style="{StaticResource Look.Heading}" Text="{i18n:StringLocalizer Text='shell.welcome-work'}" />
       <UniformGrid Margin="-5,0" Rows="1">

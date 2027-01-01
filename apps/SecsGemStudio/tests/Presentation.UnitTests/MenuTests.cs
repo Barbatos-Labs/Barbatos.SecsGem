@@ -111,9 +111,9 @@ public sealed class MenuTests
         Assert.Equal(before, desk.Scenario);
 
         // Only the way goes on. What a step gave to others is gone with it.
-        Do(desk.On(desk.Node("same-lot")), "Delete, and close the gap");
-        Assert.Contains(desk.Scenario.Edges, edge => $"{edge.From}" == "ended.received" && $"{edge.To}" == "passed.in");
-        Assert.DoesNotContain(desk.Scenario.Edges, edge => edge.From.Node.Value == "reported-lot");
+        Do(desk.On(desk.Node("count")), "Delete, and close the gap");
+        Assert.Contains(desk.Scenario.Edges, edge => $"{edge.From}" == "lots.body" && $"{edge.To}" == "name.in");
+        Assert.DoesNotContain(desk.Scenario.Edges, edge => edge.From.Port == "index");
     });
 
     [Fact(Timeout = 15_000)]
@@ -183,8 +183,8 @@ public sealed class MenuTests
     [Fact(Timeout = 15_000)]
     public Task AllThatComesAfterAStepIsSelected() => Desk.SampleAsync(desk =>
     {
-        Do(desk.On(desk.Node("same-lot")), "Select all that comes after it");
-        Assert.Equal(["passed", "same-lot"], Selected());
+        Do(desk.On(desk.Node("say-refused")), "Select all that comes after it");
+        Assert.Equal(["refused", "say-refused"], Selected());
 
         // A way that leads back to where it began comes to an end all the same.
         desk.Project.Apply("edit.connect", new Connect(desk.Scenario.Id, new Edge(new(new("say-ended"), "next"), new(new("warm-up"), "in"))));

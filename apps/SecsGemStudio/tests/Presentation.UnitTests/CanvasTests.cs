@@ -278,7 +278,7 @@ public sealed class CanvasTests
     [Fact(Timeout = 15_000)]
     public Task AFrameThatGoesAsAWholeStaysOne() => DrawingAsync(desk =>
     {
-        var (run, alarm) = (Frame(desk, "2. Run a lot"), Frame(desk, "If there is an alarm"));
+        var (run, alarm) = (Frame(desk, "2. Run lot after lot"), Frame(desk, "If there is an alarm"));
         var before = desk.Scenario.Groups;
         desk.Graph.BeginCarry(alarm);
         desk.Graph.Carry(run.Area.X - alarm.Area.X, run.Area.Y - alarm.Area.Y);
@@ -291,7 +291,7 @@ public sealed class CanvasTests
     [Fact(Timeout = 15_000)]
     public Task AFrameIsFoldedUp() => DrawingAsync(desk =>
     {
-        var frame = Frame(desk, "2. Run a lot");
+        var frame = Frame(desk, "2. Run lot after lot");
         var inside = desk.Graph.AddNote(desk.Node("body").Location)!;
         inside.EndWriting(isKept: true);
         var tied = desk.Graph.AddNote(default, desk.Node("send"))!;
@@ -306,7 +306,7 @@ public sealed class CanvasTests
         Assert.True(desk.Scenario.Groups.Single(group => group.Id == frame.Id).IsCollapsed);
         Assert.Equal(open.Corner, frame.Area.Corner);
         Assert.True(frame.Area.Width < open.Width && frame.Area.Height < open.Height);
-        Assert.Equal("Steps: 9", frame.Count);
+        Assert.Equal("Steps: 12", frame.Count);
         Assert.All(desk.Graph.Nodes, node => Assert.Equal(node.Frame == frame, node.IsHidden));
         Assert.True(inside.IsHidden);
         Assert.True(tied.IsHidden);
@@ -338,7 +338,7 @@ public sealed class CanvasTests
     [Fact(Timeout = 15_000)]
     public Task WhatIsFoldedUpIsNotSelectedByARectangle() => DrawingAsync(desk =>
     {
-        var frame = Frame(desk, "2. Run a lot");
+        var frame = Frame(desk, "2. Run lot after lot");
         frame.IsCollapsed = true;
         desk.Node("hello").IsSelected = true;
         desk.Node("send").IsSelected = true;

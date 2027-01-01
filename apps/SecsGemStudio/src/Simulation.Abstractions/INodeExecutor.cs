@@ -161,11 +161,12 @@ public interface INodeSet : IAsyncDisposable
     /// <summary>Gets it, by the key of the type of node.</summary>
     IReadOnlyDictionary<string, INodeExecutor> Executors { get; }
 
-    /// <summary>Asks whether a machine that was made ready is so no more, because its link is gone.</summary>
+    /// <summary>Says which connection to a machine there is, counted from one, or nothing if there is none now.</summary>
     /// <remarks>
-    /// One that is connected again has forgotten which reports the host had asked for. One that never lost its link has
-    /// not, and refuses to define them twice. So nobody makes a machine ready again without having asked this.
+    /// A machine that is connected again has forgotten which reports the host had asked for, also if nobody saw that it
+    /// was away. One that never lost its link has not, and refuses to define them twice. So a machine that was made ready
+    /// on one connection is made ready again if there is another one, and only then.
     /// </remarks>
     /// <param name="machine">The machine.</param>
-    bool HasLost(Id<Endpoint> machine) => false;
+    int? ConnectionOf(Id<Endpoint> machine) => null;
 }

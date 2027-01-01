@@ -44,8 +44,8 @@ internal sealed class Bench : INodeKit, INodeSet
     /// <summary>Gets what happens when the host asks. It says at which port the node goes on.</summary>
     public Func<IStepContext, string> OnAsk { get; set; } = _ => "done";
 
-    /// <summary>Gets or sets a value indicating whether the links are gone.</summary>
-    public bool IsLost { get; set; }
+    /// <summary>Gets or sets which connection each machine has, or nothing if their links are gone.</summary>
+    public int? Connection { get; set; } = 1;
 
     /// <summary>Gets each wait that ended: the node, from where it looks back, and whether it had seen this before.</summary>
     public ConcurrentQueue<(string Node, long Since, bool HadIt)> Waits { get; } = [];
@@ -88,7 +88,7 @@ internal sealed class Bench : INodeKit, INodeSet
 
     public INodeSet Open(RunSetup setup) => this;
 
-    public bool HasLost(Id<Endpoint> machine) => IsLost;
+    public int? ConnectionOf(Id<Endpoint> machine) => Connection;
 
     public ValueTask DisposeAsync()
     {

@@ -81,7 +81,11 @@ internal sealed class Visit : IDisposable
     public void Dispose() => _ending.Dispose();
 
     /// <summary>Gives the next number that a node asks for, from nought to one.</summary>
-    public double Roll(NodeRef node) => Dice.Roll([.. _whose, Dice.Of(Machine.Id.Value), Dice.Of(node.ToString()), _rolls.AddOrUpdate(node, 1, (_, count) => count + 1)]);
+    /// <remarks>
+    /// The machine has no part in it while there is a lot. Which of three that are free a lot gets is up to which was
+    /// free a moment earlier, and a second run would have other wires break.
+    /// </remarks>
+    public double Roll(NodeRef node) => Dice.Roll([.. _whose, Lot is null ? Dice.Of(Machine.Id.Value) : 0, Dice.Of(node.ToString()), _rolls.AddOrUpdate(node, 1, (_, count) => count + 1)]);
 
     /// <summary>Gives what one of the <see cref="Blanks"/> stands for, or nothing if there is no such thing now.</summary>
     /// <param name="name">Its name.</param>

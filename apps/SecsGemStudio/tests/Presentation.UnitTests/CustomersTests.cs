@@ -148,7 +148,7 @@ public sealed class CustomersTests
         await desk.FinishAsync();
         Assert.True(desk.Run.HasPassed, string.Join('\n', desk.Trace.Rows.Select(row => $"{row.Time} {row.From} {row.Name} {row.Text}")));
 
-        desk.Trace.Selected = desk.Trace.Rows.Single(row => row.Name == "S2F41");
+        desk.Trace.Selected = desk.Trace.Rows.First(row => row.Name == "S2F41");
         Assert.All(said, words => Assert.Contains(words, desk.Trace.Detail, StringComparison.Ordinal));
     });
 

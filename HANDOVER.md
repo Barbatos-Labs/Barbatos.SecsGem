@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 230. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 231. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -144,8 +144,10 @@ Open:
   finds everything, and a lot that is drawn by dragging alone. So is phase 10: panels that are moved, closed, torn
   off and where they were the next time. So is phase 11: Studio finds a newer version of itself, shows what is new
   and installs it. So is phase 12: a project has products with a route and a plan, and a run is a line that makes lot
-  after lot. The next is phase 13, three lines to begin with. Until then no sample has a product, and the pages about
-  the line have no pictures.
+  after lot. So is phase 13: three factories to begin with, for chips, wafers and boards, each with a guide. The next
+  and last is phase 14, lessons inside the window in the way of a game.
+- **The factories speak GEM and nothing of the 300 mm standards.** Carriers, process jobs and wafer maps have packages
+  here and no steps in Studio. Their lots are small, and all machines of one factory share the numbers of their events.
 - **The frame rate on an office machine.** `SecsGemStudio.exe --measure <folder>` writes it down in half a
   minute. If 60 is not reached, the messages become a 2D layer over the scene. Where they are is known without
   WPF, so only `SceneView` and `PacketDrawing` change.

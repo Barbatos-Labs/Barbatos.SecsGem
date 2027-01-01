@@ -26,9 +26,9 @@ internal sealed class StationDrawing
         [LampState.Alarm] = Sign("M 5,0 L 10,5 L 5,10 L 0,5 Z"),
     };
 
-    // Pixels for a metre. With fewer there is no room for the words, and then not even for the name.
-    private const double RoomForWords = 18;
-    private const double RoomForName = 9;
+    // Beside the bar there is how long it still takes, if there is room for that.
+    private const double Bar = 84;
+    private const double ShortBar = 50;
 
     private readonly GeometryModel3D _body = new();
     private readonly GeometryModel3D _lamp = new();
@@ -51,7 +51,6 @@ internal sealed class StationDrawing
         DockPanel.SetDock(_left, Dock.Right);
         _work = new DockPanel
         {
-            MinWidth = 84,
             Margin = new Thickness(0, 2, 0, 1),
             Children =
             {
@@ -123,21 +122,23 @@ internal sealed class StationDrawing
         _lots.Text = Station.LineText;
     }
 
-    /// <summary>Tells whether a name can be read where the camera is.</summary>
-    /// <param name="metre">How many pixels a metre has.</param>
-    public static bool HasRoomForName(double metre) => metre >= RoomForName;
-
     /// <summary>Puts the name over the machine, with as much of it as there is room for.</summary>
-    public void PlaceLabel(TopDownCamera camera)
+    /// <param name="camera">From where it is seen.</param>
+    /// <param name="between">How far the next machine is away.</param>
+    public void PlaceLabel(TopDownCamera camera, double between)
     {
         var area = Station.Area;
         var (left, right) = (camera.Project(area.Left, FloorPlan.Height, area.Back), camera.Project(area.Right, FloorPlan.Height, area.Back));
-        var metre = (right.X - left.X) / area.Width;
+        var isLookedAt = Station.IsSelected || Station.IsPointedAt;
+        var legibility = Readable.At((right.X - left.X) / area.Width, between, isLookedAt);
+        var hasWords = legibility == Legibility.Words;
 
-        _line.Visibility = metre >= RoomForWords ? Visibility.Visible : Visibility.Collapsed;
-        _lots.Visibility = metre >= RoomForWords && _lots.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _name.FontSize = metre >= RoomForWords ? 13 : 11;
-        Label.Visibility = HasRoomForName(metre) ? Visibility.Visible : Visibility.Hidden;
+        _line.Visibility = _left.Visibility = hasWords ? Visibility.Visible : Visibility.Collapsed;
+        _lots.Visibility = hasWords && _lots.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        (_name.FontSize, _work.MinWidth) = hasWords ? (13, Bar) : (11, ShortBar);
+        Label.Visibility = legibility == Legibility.Nothing ? Visibility.Hidden : Visibility.Visible;
+
+        Panel.SetZIndex(Label, isLookedAt ? 1 : 0);
 
         // What is inside says that it has another size when WPF comes to it, and that is too late for this.
         foreach (var part in _holders)

@@ -337,6 +337,44 @@ public sealed class FloorTests
         Assert.Equal(PacketGroup.Error, Packet.GroupOf(Frame(EndpointRole.Host, 0, 0) with { Kind = FrameKind.Reject }));
     }
 
+    /// <summary>What is written over one machine would lie on the next, and a line has a hundred messages a minute.</summary>
+    [Theory]
+    [InlineData(30, 11, 1, true, true)]
+    [InlineData(30, 11, 1, false, true)]
+    [InlineData(18, 11, 0, true, false)]
+    [InlineData(18, 11, 0, false, true)]
+    [InlineData(17.9, 11, 1, false, true)]
+    [InlineData(17.9, 11, 1, true, false)]
+    [InlineData(17.9, 11, 0, false, false)]
+    [InlineData(17.9, 5, 1, true, true)]
+    [InlineData(9, 9, 1, true, true)]
+    [InlineData(8.9, 9, 1, true, false)]
+    public void AMessageHasItsNameWhereItCanBeRead(double metre, byte stream, int kind, bool isLine, bool isSaid)
+    {
+        var player = new PacketPlayer();
+        Add(player, [Frame(EndpointRole.Host, stream == 11 ? (byte)6 : stream, 11) with { Kind = kind == 0 ? FrameKind.LinktestRequest : FrameKind.Data }]);
+        player.Advance(TimeSpan.FromMilliseconds(1), _ => { });
+        Assert.Equal(isSaid, Readable.Says(Assert.Single(player.Packets), Readable.At(metre, 10), isLine));
+    }
+
+    /// <summary>A card with the words is about 130 pixels wide, and two machines of one row can stand closer.</summary>
+    [Fact]
+    public void WhatIsWrittenOverAMachineHasTheRoomUpToTheNext()
+    {
+        Assert.Equal(Legibility.Words, Readable.At(24, 5.5));
+        Assert.Equal(Legibility.Names, Readable.At(23, 5.5));
+        Assert.Equal(Legibility.Words, Readable.At(18, double.PositiveInfinity));
+        Assert.Equal(Legibility.Names, Readable.At(17.9, double.PositiveInfinity));
+        Assert.Equal(Legibility.Words, Readable.At(9, 5.5, isLookedAt: true));
+        Assert.Equal(Legibility.Nothing, Readable.At(8.9, 5.5, isLookedAt: true));
+
+        Assert.Equal(double.PositiveInfinity, FloorPlan.Between(Of()));
+        Assert.Equal(double.PositiveInfinity, FloorPlan.Between(Of(new(0, 0), new(1, 2))));
+        Assert.Equal(4.5, FloorPlan.Between(Of(new(0, 0), new(10, 1.5), new(14.5, 0), new(1, 9))));
+
+        static SimulationProject Of(params Placement[] places) => Fab(default) with { Endpoints = [.. places.Select((place, number) => Machine($"eqp-{number}", place))], Links = [] };
+    }
+
     internal static FrameSent Frame(EndpointRole from, byte stream, byte function)
         => new(default, Link, 1, from, FrameKind.Data, stream, function, false, null, default);
 

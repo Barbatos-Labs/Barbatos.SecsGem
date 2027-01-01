@@ -26,11 +26,22 @@ public sealed record StudioSample(Guide Guide, Func<IStudioTexts, SimulationProj
 /// <summary>The samples, in the order in which somebody learns from them.</summary>
 public static class StudioSamples
 {
-    /// <summary>Gets them.</summary>
-    public static IReadOnlyList<StudioSample> All { get; } =
+    /// <summary>Gets the short ones, each with one scenario at a time to learn from.</summary>
+    public static IReadOnlyList<StudioSample> Lessons { get; } =
     [
         new(StudioGuides.LotStart, LotStartSample.Make),
         new(StudioGuides.TwoMachines, TwoMachinesSample.Make),
         new(StudioGuides.Trouble, TroubleSample.Make),
     ];
+
+    /// <summary>Gets the factories, where lot after lot goes from machine to machine.</summary>
+    public static IReadOnlyList<StudioSample> Factories { get; } =
+    [
+        new(StudioGuides.Packaging, PackagingSample.Make),
+        new(StudioGuides.Wafers, WafersSample.Make),
+        new(StudioGuides.Boards, BoardsSample.Make),
+    ];
+
+    /// <summary>Gets all of them.</summary>
+    public static IReadOnlyList<StudioSample> All { get; } = [.. Lessons, .. Factories];
 }

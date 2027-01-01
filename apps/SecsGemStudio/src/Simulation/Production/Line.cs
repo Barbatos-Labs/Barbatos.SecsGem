@@ -262,6 +262,7 @@ internal sealed class Line : ILine
         lock (_gate)
         {
             (station.Work, station.Trouble, station.Since) = (trouble is null ? MachineWork.Idle : MachineWork.Down, trouble, _run.Elapsed);
+            station.Connection = _run.ConnectionOf(station.Machine.Id);
 
             if (trouble is not null)
             {
@@ -283,6 +284,16 @@ internal sealed class Line : ILine
         (station.Work, station.Visit, station.Since, station.Trouble) = (MachineWork.Preparing, null, _run.Elapsed, null);
         _going.RemoveAll(task => task.IsCompleted);
         _going.Add(Task.Run(() => PrepareAsync(station), CancellationToken.None));
+    }
+
+    /// <summary>Makes a machine that has nothing to do ready again if its link is another one than when it was, or gone.</summary>
+    /// <remarks>It knows nothing any more of what the host had asked it for. It would take one lot after the other, and hold them all.</remarks>
+    private void PrepareIfForgotten(Station station)
+    {
+        if (station.Connection != _run.ConnectionOf(station.Machine.Id))
+        {
+            PrepareAgain(station);
+        }
     }
 
     private async Task ReleaseAsync()
@@ -391,6 +402,14 @@ internal sealed class Line : ILine
                 continue;
             }
 
+            // Its link may have come back by itself while nobody wanted anything of it.
+            PrepareIfForgotten(station);
+
+            if (station.Work != MachineWork.Idle)
+            {
+                continue;
+            }
+
             _waiting.Remove(lot);
             var visit = new Visit(_plan.Seed, lot.Product, lot.Step, station.Machine, lot, _stop, Materials(station, lot));
             (station.Work, station.Visit, station.Since) = (MachineWork.Busy, visit, _run.Elapsed);
@@ -474,16 +493,8 @@ internal sealed class Line : ILine
             station.Busy += now - station.Began!.Value;
             station.Began = null;
 
-            if (trouble is not null && _run.HasLost(station.Machine.Id))
-            {
-                // It would take one lot after the other, and hold them all.
-                PrepareAgain(station);
-            }
-            else
-            {
-                (station.Work, station.Visit, station.Since) = (MachineWork.Idle, null, now);
-            }
-
+            (station.Work, station.Visit, station.Since) = (MachineWork.Idle, null, now);
+            PrepareIfForgotten(station);
             lot.Go(trouble is null ? LotState.Waiting : LotState.Held, now, visit, trouble);
             Note(lot);
 
@@ -580,6 +591,9 @@ internal sealed class Line : ILine
         public TimeSpan Busy { get; set; }
 
         public Issue? Trouble { get; set; }
+
+        /// <summary>Gets or sets which connection it was made ready on, or nothing if there was none.</summary>
+        public int? Connection { get; set; }
 
         /// <summary>Gets what is in it of each material, and for how many units that is enough.</summary>
         public Dictionary<(string Name, string Code), (string Code, int Left)> Reels { get; } = [];

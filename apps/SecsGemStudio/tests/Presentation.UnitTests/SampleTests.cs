@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Text.RegularExpressions;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Editing;
@@ -14,8 +15,11 @@ using Barbatos.SecsGemStudio.Simulation;
 namespace Barbatos.SecsGemStudio.Presentation.UnitTests;
 
 /// <summary>The project that somebody sees first. It has to be right in every language.</summary>
-public sealed class SampleTests
+public sealed partial class SampleTests
 {
+    [GeneratedRegex("LOT-[0-9]+")]
+    private static partial Regex Lot();
+
     public static TheoryData<string> Cultures => [.. PresentationServiceCollectionExtensions.Cultures];
 
     [Theory(Timeout = 30_000)]
@@ -34,10 +38,23 @@ public sealed class SampleTests
             Assert.True(desk.Run.HasPassed, string.Join('\n', desk.Trace.Rows.Select(row => $"{row.Time} {row.From} {row.Name} {row.Text}")));
             Assert.Equal(desk.Texts["run.Passed"], desk.Run.Status);
             Assert.DoesNotContain(desk.Trace.Rows, row => row.Kind == TraceKind.Issue);
-            Assert.Equal(["S1F13", "S1F17", "S2F33", "S2F35", "S2F37", "S2F41", "S6F12", "S6F12"], Said(fromHost: true).Where(name => name != "S1F14"));
-            Assert.Equal(["S1F18", "S2F34", "S2F36", "S2F38", "S2F42", "S6F11", "S6F11"], Said(fromHost: false).Where(name => !name.StartsWith("S1F1", StringComparison.Ordinal) || name == "S1F18"));
+            string[] ofALot = ["S2F41", "S6F12", "S6F12"];
+            string[] byTheMachine = ["S2F42", "S6F11", "S6F11"];
+            Assert.Equal(["S1F13", "S1F17", "S2F33", "S2F35", "S2F37", .. ofALot, .. ofALot, .. ofALot], Said(fromHost: true).Where(name => name != "S1F14"));
+            Assert.Equal(
+                ["S1F18", "S2F34", "S2F36", "S2F38", .. byTheMachine, .. byTheMachine, .. byTheMachine],
+                Said(fromHost: false).Where(name => !name.StartsWith("S1F1", StringComparison.Ordinal) || name == "S1F18"));
+
+            // Each start is for the next lot, and the link is prepared once for all of them.
+            Assert.Equal(["LOT-001", "LOT-002", "LOT-003"], desk.Trace.Rows.Where(row => row.Name == "S2F41").ToList().Select(LotOf));
 
             IEnumerable<string> Said(bool fromHost) => desk.Trace.Rows.Where(row => row.Kind == TraceKind.Message && row.IsFromHost == fromHost).Select(row => row.Name);
+
+            string LotOf(TraceRow row)
+            {
+                desk.Trace.Selected = row;
+                return Lot().Match(desk.Trace.Detail).Value;
+            }
         },
         culture);
 

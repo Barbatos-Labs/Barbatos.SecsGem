@@ -4,6 +4,19 @@ Một kịch bản cho thấy HOST và máy nói gì với nhau về một lô. 
 một lô vào, đi từ máy này sang máy khác, và khi lô thứ ba ở máy cuối cùng thì lô thứ chín đang chờ máy đầu tiên. Studio
 chạy được cả như vậy, vẫn bằng những kịch bản và những bản tin đó.
 
+## Xem một nhà máy trước
+
+Trang đầu có ba nhà máy mẫu, ở mục **Xem một nhà máy chạy**. Chọn một cái rồi bấm **Chạy**, hướng dẫn sẽ dẫn bạn đi tiếp.
+
+| Nhà máy | Có gì để xem |
+| --- | --- |
+| **Nhà máy: Đóng gói chip** | Chín công đoạn, mười một máy. Từng con chip có mã, dây hàn thỉnh thoảng bị đứt, và bạn thử rút cáp một máy |
+| **Nhà máy: Một góc nhà máy wafer** | Các lô quay lại máy cũ cho lớp kế tiếp. Ai cũng chờ máy quang khắc, lô gấp đi trước, và một lô bị giữ vì số đo |
+| **Nhà máy: Dây chuyền SMT** | Cuộn linh kiện nào đã nằm trên bo nào, và cả một ca sản xuất trong chừng một phút |
+
+Cả ba đều là bản rút gọn. Lô thật có nhiều sản phẩm hơn, đi qua nhiều công đoạn hơn, và máy thật hiếm khi dùng chung số
+event. Chúng là những project bình thường: sửa được, hoàn tác được, và lưu lại thành của bạn được.
+
 ## Cái gì đi qua dây chuyền?
 
 | Từ | Nghĩa là gì |
@@ -70,7 +83,7 @@ Muốn thử riêng một kịch bản thì chọn **Kịch bản** cạnh nút 
 ## Cho chạy
 
 1. Chọn **Dây chuyền** cạnh nút **Chạy**.
-2. Chọn tốc độ. Một ca tám giờ mất khoảng nửa phút ở 1000×, nếu không có quá nhiều việc.
+2. Chọn tốc độ. Một ca tám giờ mất chừng một phút ở 1000×.
 3. Bấm **Chạy**. Từng máy được chuẩn bị, rồi các lô bắt đầu vào.
 
 Kế hoạch quyết định lô nào vào, ở mục **Kế hoạch** của trang **Sản xuất**:
@@ -78,8 +91,8 @@ Kế hoạch quyết định lô nào vào, ở mục **Kế hoạch** của tra
 - **Hai lô cách nhau (giây)** và **Nhiều nhất trên dây chuyền**. Đủ số đó rồi thì lô kế tiếp chờ ở ngoài.
 - **Tổng số lô**. Để trống thì dây chuyền chạy mãi, tới khi bạn kết thúc.
 - **Lô gấp, %**. Các lô này được đi trước ở mọi chỗ phải chờ.
-- **Số gieo ngẫu nhiên**. Cùng một số thì các lô ra y như nhau, mất thời gian như nhau và hỏng đúng những cái đó. Hai lô tới
-  một máy cùng lúc thì vẫn có thể đổi thứ tự cho nhau.
+- **Số gieo ngẫu nhiên**. Cùng một số thì các lô ra y như nhau, mất thời gian như nhau và gặp đúng những trục trặc đó, dù
+  máy nào nhận chúng. Hai lô tới một máy cùng lúc thì vẫn có thể đổi thứ tự cho nhau.
 
 Chạy nhanh tới đâu thì cũng không câu trả lời nào bị muộn vì thế: đồng hồ chờ bên nào còn việc phải làm.
 
@@ -88,13 +101,14 @@ Chạy nhanh tới đâu thì cũng không câu trả lời nào bị muộn vì
 Bố cục **Theo dõi sản xuất** trong menu **Xem** dành cho việc này.
 
 - Trên mặt bằng, mỗi lô là một hộp nhỏ. Nó chờ cạnh một máy, đi sang máy kế và nằm lên máy. Dưới tên máy ghi có bao nhiêu lô
-  đang chờ và bao nhiêu lô đã xong.
+  đang chờ và bao nhiêu lô đã xong. Khi các máy đứng sát nhau thì chỉ còn tên và thanh tiến độ: bấm vào một máy, hoặc đưa
+  chuột tới, để đọc đủ.
 - Panel **Lô hàng** có một dòng cho mỗi lô: đang ở đâu, bao lâu rồi, còn bao nhiêu cái tốt. Chọn một lô thì bên dưới hiện nó
   đã đi qua đâu, dùng vật tư nào, và từng sản phẩm với mã của nó. Cái nào hỏng thì ghi rõ hỏng ở đâu và vì sao.
 - Bản vẽ hiện các bước của một lô, số lô nằm ở phía trên. Bấm vào số đó để theo dõi riêng lô này, bấm lần nữa để hiện lô mới
   nhất.
-- Trace ghi lô của từng dòng. Bấm chuột phải để chỉ xem các dòng của lô đó, nút **Xem trong trace** ở panel **Lô hàng** cũng
-  làm vậy.
+- Trace ghi lô của từng dòng. Nó không kể Select và Linktest, trừ khi bạn bật **Điều khiển HSMS**. Bấm chuột phải để chỉ xem
+  các dòng của lô đó, nút **Xem trong trace** ở panel **Lô hàng** cũng làm vậy.
 
 Chọn một lô ở một trong những chỗ này thì nó được chọn ở mọi chỗ.
 
@@ -105,6 +119,9 @@ bấm **Cho đi tiếp**, lô sẽ đi lại đúng công đoạn đó. **Cho đ
 
 Máy nào không chuẩn bị được thì không nhận lô, và trên mặt bằng ghi **không chạy được**. Khi bạn cho một lô đi tiếp mà máy đó
 làm được công đoạn của nó, máy được chuẩn bị lại ngay.
+
+Máy nào mất kết nối thì quên các report, dù link tự nối lại ngay sau đó. Vì vậy nó được chuẩn bị lại trước khi nhận lô tiếp
+theo. Chỉ lô đang nằm trên máy lúc đó bị giữ.
 
 Máy còn nhớ các report chừng nào còn kết nối. Vì vậy kịch bản chuẩn bị chỉ chạy lại được nếu nó xóa các report cũ trước:
 bước **Định nghĩa report** với danh sách trống làm việc đó.

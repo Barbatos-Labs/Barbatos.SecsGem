@@ -22,14 +22,23 @@ internal sealed class Floor
 
     /// <summary>Makes one.</summary>
     /// <param name="isOnRealTime">Whether its clock goes by itself, for a run that is too long to be moved on by hand.</param>
-    public Floor(bool isOnRealTime = false)
+    /// <param name="pace">What the links tell that a fast clock has to wait, or nothing for the clock of the run.</param>
+    public Floor(bool isOnRealTime = false, IRunPace? pace = null)
     {
-        _services = new ServiceCollection()
+        var services = new ServiceCollection()
+            .AddStudioSecsGem()
             .AddSimulation()
             .AddStudioCodes()
-            .AddStudioSecsGem()
-            .AddSingleton(isOnRealTime ? TimeProvider.System : Time)
-            .BuildServiceProvider();
+            .AddSingleton(isOnRealTime ? TimeProvider.System : Time);
+
+        if (pace is not null)
+        {
+            var links = services.First(service => service.ServiceType == typeof(INodeKit) && service.ImplementationType?.Assembly == typeof(SecsGemServiceCollectionExtensions).Assembly);
+            services.Remove(links);
+            services.AddSingleton<INodeKit>(provider => new Paced((INodeKit)ActivatorUtilities.CreateInstance(provider, links.ImplementationType!), pace));
+        }
+
+        _services = services.BuildServiceProvider();
     }
 
     public FakeTimeProvider Time { get; } = new();
@@ -80,6 +89,11 @@ internal sealed class Floor
     };
 
     private SimulationProject Project(Scenario first, Scenario[] others) => Project([first, .. others]);
+
+    private sealed class Paced(INodeKit kit, IRunPace pace) : INodeKit
+    {
+        public INodeSet Open(RunSetup setup) => kit.Open(setup with { Pace = pace });
+    }
 }
 
 internal static class FloorTraces

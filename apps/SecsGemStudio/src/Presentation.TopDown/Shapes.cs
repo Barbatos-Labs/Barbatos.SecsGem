@@ -32,6 +32,36 @@ internal static class Shapes
 
         // A rack in three bays.
         [EndpointArchetype.Stocker] = new MeshBuilder().Box(-0.7, 0, 0, 0.55, FloorPlan.Height, Size).Box(0, 0, 0, 0.55, FloorPlan.Height, Size).Box(0.7, 0, 0, 0.55, FloorPlan.Height, Size).Build(),
+
+        // A spindle under a hood, over a table.
+        [EndpointArchetype.Saw] = new MeshBuilder().Box(0, 0, 0, Size, 0.6, Size).Box(-0.3, 0.6, -0.3, 1.2, 0.6, 1.1).Build(),
+
+        // A bridge over its table.
+        [EndpointArchetype.Bonder] = new MeshBuilder().Box(0, 0, 0, Size, 0.55, Size).Box(-0.8, 0.55, -0.2, 0.3, 0.65, 1).Box(0.5, 0.55, -0.2, 0.3, 0.65, 1).Box(-0.15, 1.05, -0.2, 1.6, 0.25, 0.5).Build(),
+
+        // Two plates with four columns between them.
+        [EndpointArchetype.Press] = new MeshBuilder().Box(0, 0, 0, Size, 0.35, Size).Box(-0.7, 0.35, -0.7, 0.25, 0.8, 0.25).Box(0.7, 0.35, -0.7, 0.25, 0.8, 0.25).Box(-0.7, 0.35, 0.5, 0.25, 0.8, 0.25).Box(0, 1.1, -0.1, 1.8, 0.3, 1.6).Build(),
+
+        // A low cabin with the laser on its roof.
+        [EndpointArchetype.Marker] = new MeshBuilder().Box(0, 0, 0, Size, 0.8, 1.6).Box(0, 0.8, -0.1, 0.5, 0.6, 0.5).Build(),
+
+        // A cabinet beside the head that the units are put under.
+        [EndpointArchetype.Tester] = new MeshBuilder().Box(-0.5, 0, 0, 0.9, 1.3, Size).Box(0.55, 0, 0.1, 0.9, 0.7, 1.7).Box(0.35, 0.95, -0.2, 0.8, 0.3, 0.8).Build(),
+
+        // A flat box with its stencil in a slit.
+        [EndpointArchetype.Printer] = new MeshBuilder().Box(0, 0, 0, Size, 0.75, 1.5).Box(0, 0.75, -0.2, 1.5, 0.15, 0.9).Build(),
+
+        // Reels in front of and behind its gantry.
+        [EndpointArchetype.Placer] = new MeshBuilder().Box(0, 0, 0, Size, 0.9, 1.1).Box(0, 0.9, 0, 1.7, 0.3, 0.45).Box(0, 0, 0.8, 1.6, 0.5, 0.35).Box(0, 0, -0.8, 1.6, 0.5, 0.35).Build(),
+
+        // A long tunnel with its two chimneys.
+        [EndpointArchetype.Oven] = new MeshBuilder().Box(0, 0, 0, Size, 0.85, 1.2).Box(-0.6, 0.85, -0.2, 0.3, 0.55, 0.3).Box(0.6, 0.85, -0.2, 0.3, 0.55, 0.3).Build(),
+
+        // Three tanks in a row.
+        [EndpointArchetype.WetBench] = new MeshBuilder().Box(0, 0, -0.7, Size, 1.1, 0.5).Box(-0.68, 0, 0.3, 0.6, 0.6, 1.2).Box(0, 0, 0.3, 0.6, 0.6, 1.2).Box(0.68, 0, 0.3, 0.6, 0.6, 1.2).Build(),
+
+        // The source, the beam line and the chamber.
+        [EndpointArchetype.Implanter] = new MeshBuilder().Box(-0.65, 0, -0.5, 0.7, 1.2, 0.9).Box(0, 0.3, -0.5, 1, 0.35, 0.4).Box(0.5, 0, 0.2, 1, 1, 1.5).Build(),
     };
 
     /// <summary>Gets a host: a low desk.</summary>

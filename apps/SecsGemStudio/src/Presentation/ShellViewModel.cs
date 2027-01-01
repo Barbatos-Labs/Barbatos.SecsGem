@@ -67,6 +67,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     /// <summary>Gets the samples, in the order in which somebody learns from them.</summary>
     public IReadOnlyList<StudioSample> Samples => StudioSamples.All;
 
+    /// <summary>Gets those of them that are short lessons.</summary>
+    public IReadOnlyList<StudioSample> Lessons => StudioSamples.Lessons;
+
+    /// <summary>Gets those of them that are factories.</summary>
+    public IReadOnlyList<StudioSample> Factories => StudioSamples.Factories;
+
     /// <summary>Gets the projects that were open last.</summary>
     public ObservableCollection<string> Recent { get; } = [];
 

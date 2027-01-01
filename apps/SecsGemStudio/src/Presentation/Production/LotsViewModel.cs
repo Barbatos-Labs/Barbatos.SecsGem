@@ -386,7 +386,13 @@ public sealed partial class LotsViewModel : ObservableObject, IDisposable
         LotFilter.Held => row.State == LotState.Held,
         LotFilter.Done => row.State == LotState.Done,
         _ => true,
-    } && (Search.Length == 0 || Folding.Matches(Search, row.Id, row.Product, row.Step, row.Machine, row.StateText));
+    } && (Search.Length == 0 || Folding.Matches(Search, row.Id, row.Product, row.Step, row.Machine, row.StateText) || HasWorkedOn(row, Search));
+
+    /// <summary>Asks whether a lot had a material, or has a unit, whose number somebody has before them.</summary>
+    private bool HasWorkedOn(LotRow row, string number)
+        => row.Info.Visits.Any(visit => visit.Materials.Any(material => material.Contains(number, StringComparison.OrdinalIgnoreCase)))
+            || (number.Length > row.Id.Length && number.Contains(row.Id, StringComparison.OrdinalIgnoreCase)
+                && _feed.Run?.Line?.UnitsOf(row.Id).Any(unit => unit.Code.Equals(number, StringComparison.OrdinalIgnoreCase)) == true);
 
     /// <summary>Says all that is known of the lot that is selected, if it is not what was said before.</summary>
     private void Tell()

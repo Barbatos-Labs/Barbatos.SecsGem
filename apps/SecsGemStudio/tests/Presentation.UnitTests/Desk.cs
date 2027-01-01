@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Diagnostics;
 using Barbatos.SecsGemStudio.Codes;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
@@ -33,6 +34,8 @@ namespace Barbatos.SecsGemStudio.Presentation.UnitTests;
 /// <summary>All of Studio but its window. A test runs on the thread that the window would have.</summary>
 internal sealed class Desk : IAsyncDisposable
 {
+    private static readonly TimeSpan MostPatience = TimeSpan.FromSeconds(60);
+
     private readonly ServiceProvider _services;
 
     private Desk(IUiThread thread, string culture, ScriptedRuns? runs = null)
@@ -174,10 +177,20 @@ internal sealed class Desk : IAsyncDisposable
     /// <summary>Lets the window and what runs behind it go on, until something is so. No time passes.</summary>
     public static async Task UntilAsync(Func<bool> isSo)
     {
+        var since = Stopwatch.GetTimestamp();
+
         for (var wait = default(SpinWait); !isSo();)
         {
             wait.SpinOnce(sleep1Threshold: -1);
             TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+            if (Stopwatch.GetElapsedTime(since) > MostPatience)
+            {
+                ThreadPool.GetMaxThreads(out var most, out _);
+                ThreadPool.GetAvailableThreads(out var free, out _);
+                throw new TimeoutException($"Nothing came of it while the clock stood still. {most - free} threads are at work, and {ThreadPool.PendingWorkItemCount} things wait.");
+            }
+
             await Task.Yield();
         }
     }
@@ -200,13 +213,25 @@ internal sealed class Desk : IAsyncDisposable
     /// </remarks>
     public async Task PassAsync(Func<bool> isSo)
     {
+        var since = Stopwatch.GetTimestamp();
+
         do
         {
             await SettleAsync();
             Time.Advance(TimeSpan.FromMilliseconds(10));
+
+            // A test that is ended from outside says nothing about what it waited for.
+            if (Stopwatch.GetElapsedTime(since) > MostPatience)
+            {
+                throw new TimeoutException($"Nothing came of it. {Run.Status} at {Run.Elapsed}, {Notice.Text} {Seen()}");
+            }
         }
         while (!isSo());
     }
+
+    /// <summary>Says what a line is at, lot by lot and machine by machine.</summary>
+    private string Seen() => Get<RunFeed>().Run?.Line is not { } line ? string.Empty
+        : $"{line.Count}; {string.Join("; ", line.Machines.Select(machine => $"{machine}"))}; {string.Join("; ", line.Lots.Where(lot => lot.State != LotState.Done).Take(20).Select(lot => $"{lot.Id} {lot.State} {lot.Visits.Count} {lot.Visits.LastOrDefault()?.Trouble}"))}";
 
     /// <summary>Lets time pass until the run is over and its last line is shown.</summary>
     public Task FinishAsync() => PassAsync(() => !Run.IsRunning);
