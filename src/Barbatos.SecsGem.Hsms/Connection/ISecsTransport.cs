@@ -48,6 +48,12 @@ public interface ISecsTransport : IAsyncDisposable
 /// <summary>
 /// One established link, as a duplex pipe.
 /// </summary>
+/// <remarks>
+/// The library disposes a connection while an application may be in the middle of sending. So a transport does
+/// not complete the writing end of its own pipe in <see cref="IAsyncDisposable.DisposeAsync"/>: once both ends
+/// are completed the memory goes back to a pool, and the rest of that frame would be written into memory that
+/// belongs to somebody else by then.
+/// </remarks>
 public interface ISecsTransportConnection : IAsyncDisposable
 {
     /// <summary>Gets the pipe: <see cref="IDuplexPipe.Input"/> carries bytes in, <see cref="IDuplexPipe.Output"/> carries them out.</summary>
@@ -147,13 +153,25 @@ public sealed class InMemorySecsTransport : ISecsTransport
         => ValueTask.FromResult<ISecsTransportConnection>(new InMemoryConnection(LocalPipe));
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Both entities read to the end and hear that the link is gone, whoever of them is reading or writing at
+    /// this moment.
+    /// </remarks>
     public ValueTask DisposeAsync()
     {
-        _hostToEquipment.Writer.Complete();
-        _hostToEquipment.Reader.Complete();
-        _equipmentToHost.Writer.Complete();
-        _equipmentToHost.Reader.Complete();
+        Close(_hostToEquipment.Writer);
+        Close(_equipmentToHost.Writer);
         return ValueTask.CompletedTask;
+    }
+
+    // The readers are never completed. A pipe with both ends completed gives its memory back to the pool, which
+    // is the one of the whole process, and somebody may be writing a frame into it right now. That frame would
+    // then be in whatever had been given the same memory since: another link, say, that loses a message over it.
+    private static void Close(PipeWriter writer)
+    {
+        // Whoever waits for room, or is about to, is told that nothing is sent any more.
+        writer.CancelPendingFlush();
+        writer.Complete();
     }
 
     private sealed class InMemoryConnection(IDuplexPipe pipe) : ISecsTransportConnection

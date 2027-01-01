@@ -378,6 +378,10 @@ re-established.
 | `Pipe` | `IDuplexPipe { get; }` | `Input` carries bytes in, `Output` carries them out. |
 | `RemoteDescription` | `string { get; }` | For logs. |
 
+A connection is disposed while an application may be in the middle of sending. A transport of your own does
+not complete the writing end of its own pipe in `DisposeAsync`: with both ends completed the memory goes back
+to a pool, and the rest of that frame would be written into somebody else's.
+
 ### `TcpSecsTransport`
 
 `public sealed class TcpSecsTransport : ISecsTransport`
@@ -407,7 +411,8 @@ A peer that takes nothing more is given `SecsGemOptions.T8` for it, and then the
 | `PeerPipe` | `IDuplexPipe { get; }` | The other end. For the single-transport case only. |
 
 Not a mock: both halves are real `Pipe` instances, so a decoder sees the same segmented,
-partially-filled reads it sees on a socket.
+partially-filled reads it sees on a socket. Disposing it lets both entities read to the end and tells who is
+still sending that the link is gone.
 
 ### `DuplexPipe`
 

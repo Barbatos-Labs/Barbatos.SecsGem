@@ -49,7 +49,7 @@ public class HsmsHandlerFailureTests
         closed.SetResult();
         await Frames.WaitUntilAsync(() => link.Log.Entries.Any(line => line.Message.Contains("S1F1 W", StringComparison.Ordinal)), "the log to speak of S1F1");
 
-        var (level, text) = Assert.Single(link.Log.Entries, line => line.Message.Contains("S1F1 W", StringComparison.Ordinal));
+        var (level, text, _) = Assert.Single(link.Log.Entries, line => line.Message.Contains("S1F1 W", StringComparison.Ordinal));
         Assert.Equal(LogLevel.Warning, level);
         Assert.StartsWith("The link closed while S1F1 W", text, StringComparison.Ordinal);
         Assert.DoesNotContain(link.Log.Entries, line => line.Level >= LogLevel.Error);

@@ -262,6 +262,7 @@ internal static class Frames
     /// </summary>
     /// <param name="condition">The condition.</param>
     /// <param name="what">What is being waited for, for the failure message.</param>
+    /// <param name="seen">What there is to know about it once it was waited for in vain.</param>
     /// <returns>A task that completes once the condition holds.</returns>
     /// <remarks>
     /// This synchronises on task scheduling, not on protocol time. Every HSMS timer in these
@@ -270,7 +271,7 @@ internal static class Frames
     /// reaches in microseconds. The ceiling exists so a decoder that never gets there fails the
     /// test instead of hanging the run.
     /// </remarks>
-    public static async Task WaitUntilAsync(Func<bool> condition, string what)
+    public static async Task WaitUntilAsync(Func<bool> condition, string what, Func<string>? seen = null)
     {
         for (var attempt = 0; attempt < 5_000; attempt++)
         {
@@ -282,7 +283,7 @@ internal static class Frames
             await Task.Delay(1, Token).ConfigureAwait(false);
         }
 
-        Assert.Fail($"Timed out waiting for {what}.");
+        Assert.Fail($"Timed out waiting for {what}.{seen?.Invoke()}");
     }
 
     /// <summary>Writes a header out as the ten bytes an S9 message reports it as.</summary>

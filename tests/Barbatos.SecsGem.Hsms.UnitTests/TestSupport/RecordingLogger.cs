@@ -16,10 +16,10 @@ namespace Barbatos.SecsGem.Hsms.UnitTests;
 /// </remarks>
 internal sealed class RecordingLogger<T> : ILogger<T>
 {
-    private readonly ConcurrentQueue<(LogLevel Level, string Message)> _entries = new();
+    private readonly ConcurrentQueue<(LogLevel Level, string Message, Exception? Error)> _entries = new();
 
     /// <summary>Gets everything logged, in order.</summary>
-    public IReadOnlyCollection<(LogLevel Level, string Message)> Entries => _entries;
+    public IReadOnlyCollection<(LogLevel Level, string Message, Exception? Error)> Entries => _entries;
 
     /// <summary>Gets the messages logged at a level or above.</summary>
     /// <param name="level">The lowest level wanted.</param>
@@ -45,6 +45,6 @@ internal sealed class RecordingLogger<T> : ILogger<T>
     {
         ArgumentNullException.ThrowIfNull(formatter);
 
-        _entries.Enqueue((logLevel, formatter(state, exception)));
+        _entries.Enqueue((logLevel, formatter(state, exception), exception));
     }
 }

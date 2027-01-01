@@ -1024,7 +1024,8 @@ public sealed class HsmsConnection : IAsyncDisposable
                 .WriteAsync(session.Connection.Pipe.Output, header, data, cancellationToken)
                 .ConfigureAwait(false);
 
-            if (result.IsCompleted)
+            // Cancelled is what a transport says that is closed while this waits for room.
+            if (result.IsCompleted || result.IsCanceled)
             {
                 session.HasNobodyReading = true;
                 throw new SecsException($"The link closed before {header} could be sent.");

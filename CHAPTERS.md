@@ -252,6 +252,7 @@ was reworded.
 - 227. SecsGemStudio runs a line that makes lot after lot
 - 228. The window of SecsGemStudio shows a line at work
 - 229. A step of SecsGemStudio is for the machine of the route, and phase 12 is done
+- 230. Closing a link in memory leaves its memory alone
 
 ## 0. The repository and its build
 
@@ -7793,7 +7794,7 @@ The manual, the design and the skill follow in the next chapter, with which this
 
 ## 229. A step of SecsGemStudio is for the machine of the route, and phase 12 is done
 
-feat - its hash is added by the next chapter
+feat - `d9f51f6`
 
 The manual was written last, and found what nine test projects had not. A scenario that a route plays
 with every lot has steps without a machine: they are about the one that has the lot, and so one scenario
@@ -7823,3 +7824,39 @@ it, and the same steps went through the second time.
 Ten controls break a rule each. One was not caught: a warning for every step that names a machine, also
 one that no route brings. The case in the test had one machine in its route and so could not tell. It has
 two now.
+
+## 230. Closing a link in memory leaves its memory alone
+
+fix - its hash is added by the next chapter
+
+CI of `main` was red on chapter 229, on Linux alone, in a test that chapter had not touched: T6 is over when the
+answer is there, and the connection was never Selected. It had passed hundreds of times.
+
+Looking for the reason found a defect in the library. A `Pipe` of which both ends are completed gives its
+memory back to the pool, and that pool is the one of the whole process. `InMemorySecsTransport` completed
+both ends when it was disposed, while somebody could still be writing a frame: what is sent while a connection
+closes is a race that the library has a test for. The rest of that frame then went into memory that had been
+given to somebody else since. In a process with several links that is another link, which loses a message or
+reads one that nobody sent, far from where the fault is.
+
+Measured with a pool that looks: it fills what comes back, and looks later whether somebody wrote there. One
+of a hundred and seventy-five runs of the suite had a frame in it, `0000000A 0007 0101`. Now the readers are
+never completed. Who reads gets what was sent and then the end, and who waits for room is told that nothing
+goes out any more. A connection takes such an answer for what it is, and says that the link closed instead
+of treating the message as sent. Whoever writes a transport finds the rule on `ISecsTransportConnection`.
+
+**Whether this was what CI saw is likely and not proven.** Both tests ran in one process there, and a lost
+Select looks like exactly that. But eight hundred and forty runs of the old suite, and both tests side by
+side for more than an hour, did not show the failure again. So the test says more now: when it waits in vain
+it writes down what the connection had logged, and the next time there is something to read.
+
+The same runs found another one, in two of eight hundred and forty: the writer of a TCP link that is closed
+by its own side could be told of a fault of the socket, "Operation canceled", as if the far end had
+failed. The loops took only an `OperationCanceledException` for closing. Any fault that comes while they are
+closed is that now.
+
+Three controls: both ends completed, nobody told who waits, and a cancelled flush taken for sent. Each was
+caught. The TCP case was checked against the old code with a fault that is forced, which fails there and
+passes here.
+
+All twenty-five test projects ran on all three frameworks: 75 of 75 runs passed, 15,189 tests.

@@ -213,11 +213,15 @@ internal sealed class TestLink : IAsyncDisposable
     /// <returns>A task that completes once the connection can see it.</returns>
     public ValueTask HangUpAsync() => _transport.PeerPipe.Output.CompleteAsync();
 
+    /// <summary>Closes what the link runs over, under whoever is using it.</summary>
+    /// <returns>A task that completes once it is closed.</returns>
+    public ValueTask CloseAsync() => _transport.DisposeAsync();
+
     /// <summary>Waits for the connection to reach a state.</summary>
     /// <param name="state">The state.</param>
     /// <returns>A task that completes once it is reached.</returns>
     public Task WaitForStateAsync(HsmsConnectionState state)
-        => Frames.WaitUntilAsync(() => Connection.State == state, $"the connection to reach {state}");
+        => Frames.WaitUntilAsync(() => Connection.State == state, $"the connection to reach {state}", Seen);
 
     /// <summary>Waits until the state-change event has reported at least this many transitions.</summary>
     /// <param name="count">How many to wait for.</param>
@@ -239,7 +243,12 @@ internal sealed class TestLink : IAsyncDisposable
     public Task WaitForTransitionsAsync(int count)
         => Frames.WaitUntilAsync(
             () => Transitions.Count >= count,
-            $"{count} transition(s) to be reported");
+            $"{count} transition(s) to be reported",
+            Seen);
+
+    /// <summary>Says what the connection has written down, for a failure that happens once in a thousand runs on somebody else's machine.</summary>
+    private string Seen()
+        => $" It is {Connection.State}, and wrote:{Environment.NewLine}{string.Join(Environment.NewLine, Log.Entries.Select(entry => $"{entry.Level}: {entry.Message} {entry.Error}"))}";
 
     /// <summary>Walks the fake clock forward in small steps until something happens.</summary>
     /// <param name="step">How far to move per step. Keep it well under the timer being tested.</param>

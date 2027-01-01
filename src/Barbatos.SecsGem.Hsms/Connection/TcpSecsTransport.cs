@@ -236,9 +236,10 @@ public sealed class TcpSecsTransport : ISecsTransport
                     }
                 }
             }
-            catch (OperationCanceledException)
+            catch (Exception) when (cancellationToken.IsCancellationRequested)
             {
-                // Shutting down.
+                // Shutting down. A socket that is closed under a call may say so as an error of its own, and
+                // who works with the pipe would take that for a fault of the far end.
             }
             catch (Exception ex)
             {
@@ -277,9 +278,10 @@ public sealed class TcpSecsTransport : ISecsTransport
                     }
                 }
             }
-            catch (OperationCanceledException)
+            catch (Exception) when (cancellationToken.IsCancellationRequested)
             {
-                // Shutting down.
+                // Shutting down. A socket that is closed under a call may say so as an error of its own, and
+                // who works with the pipe would take that for a fault of the far end.
             }
             catch (Exception ex)
             {
