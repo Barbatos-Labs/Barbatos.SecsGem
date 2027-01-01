@@ -8,6 +8,7 @@ using System.Collections.Immutable;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
+using Barbatos.SecsGemStudio.Simulation.Production;
 using Microsoft.Extensions.Logging;
 
 namespace Barbatos.SecsGemStudio.Simulation;
@@ -19,6 +20,9 @@ internal sealed partial class SimulationRun : ISimulationRun
     private readonly ILogger _logger;
     private readonly CancellationTokenSource _ending = new();
     private readonly ConcurrentDictionary<Id<Scenario>, ScenarioMap?> _maps = [];
+    private readonly ConcurrentDictionary<NodeRef, int> _rolls = [];
+    private readonly Line? _line;
+    private readonly IDisposable _opening;
     private readonly Lock _gate = new();
     private readonly TaskCompletionSource<ScenarioRun> _main = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly List<Task> _deeds = [];
@@ -33,7 +37,9 @@ internal sealed partial class SimulationRun : ISimulationRun
         Request = request;
         _isReal = request.LeavesStudio;
         Clock = new SimulationClock(time, request.Speed, request.IsPaused && !_isReal);
-        Trace = new TraceLog(Clock);
+        _opening = Clock.Working();
+        Trace = new TraceLog(Clock, machine => Visits.GetValueOrDefault(machine));
+        _line = request.Scenario is null ? new Line(this) : null;
         Gate = new RunGate(Clock, request, holdsClock: !_isReal, () => StateChanged?.Invoke(this, EventArgs.Empty));
         Completion = Task.Run(() => RunAsync(kits));
     }
@@ -100,8 +106,14 @@ internal sealed partial class SimulationRun : ISimulationRun
     /// <summary>Gets what does the work of each type of node.</summary>
     public IReadOnlyDictionary<string, INodeExecutor> Executors { get; private set; } = new Dictionary<string, INodeExecutor>();
 
+    /// <summary>Gets which lot each machine has now.</summary>
+    public ConcurrentDictionary<Id<Endpoint>, Visit> Visits { get; } = [];
+
     /// <inheritdoc/>
     ITraceLog ISimulationRun.Trace => Trace;
+
+    /// <inheritdoc/>
+    public ILine? Line => _line;
 
     /// <inheritdoc/>
     public void Pause() => Change(Gate.Pause);
@@ -147,6 +159,9 @@ internal sealed partial class SimulationRun : ISimulationRun
         await Completion.ConfigureAwait(false);
     }
 
+    /// <summary>Says that the first step has begun. Until then a fast clock does not run away.</summary>
+    public void Opened() => _opening.Dispose();
+
     /// <summary>Says that the scenario that was asked for is on its way.</summary>
     public void Began(ScenarioRun scenario) => _main.TrySetResult(scenario);
 
@@ -171,17 +186,22 @@ internal sealed partial class SimulationRun : ISimulationRun
     }
 
     /// <summary>Ends it because something went wrong.</summary>
-    public void Fail(Exception exception, IssueLocation where)
+    public void Fail(Exception exception, IssueLocation where) => End(new RunResult(RunOutcome.Failed, IssueOf(exception, where)));
+
+    /// <summary>Says what went wrong.</summary>
+    public Issue IssueOf(Exception exception, IssueLocation where)
     {
         if (exception is NodeFailedException failed)
         {
-            End(new RunResult(RunOutcome.Failed, failed.Issue));
-            return;
+            return failed.Issue;
         }
 
         LogUnexpected(_logger, exception, where.Scenario?.Value, where.Node?.Value);
-        End(new RunResult(RunOutcome.Failed, IssueKinds.Unexpected.At(where, ("error", exception.Message))));
+        return IssueKinds.Unexpected.At(where, ("error", exception.Message));
     }
+
+    /// <summary>Gives the next number that a node asks for where no lot is, from nought to one.</summary>
+    public double Roll(NodeRef node) => Dice.Roll(Request.Project.Plan.Seed, Dice.Of(node.ToString()), _rolls.AddOrUpdate(node, 1, (_, count) => count + 1));
 
     [LoggerMessage(LogLevel.Error, "Scenario {Scenario} broke at node {Node}.")]
     private static partial void LogUnexpected(ILogger logger, Exception exception, string? scenario, string? node);
@@ -193,7 +213,7 @@ internal sealed partial class SimulationRun : ISimulationRun
 
         try
         {
-            var setup = new RunSetup(Request.Project, Clock, Trace, Request.MayLeaveStudio);
+            var setup = new RunSetup(Request.Project, Clock, Trace, Request.MayLeaveStudio, Clock);
 
             foreach (var kit in kits)
             {
@@ -201,8 +221,7 @@ internal sealed partial class SimulationRun : ISimulationRun
             }
 
             Executors = sets.SelectMany(set => set.Executors).ToDictionary();
-            await ScenarioRun.RunAsync(this, FindMap(Request.Scenario)!, new Dictionary<string, Cell>(), 0, new Way(), _ending.Token).ConfigureAwait(false);
-            End(new RunResult(RunOutcome.Completed));
+            End(_line is null ? await RunScenarioAsync(Request.Scenario!.Value).ConfigureAwait(false) : await RunLineAsync(_line).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (_ending.IsCancellationRequested)
         {
@@ -212,6 +231,8 @@ internal sealed partial class SimulationRun : ISimulationRun
         {
             Fail(exception, where);
         }
+
+        Opened();
 
         // What is put away may wait for a moment, and a clock that stands still has none.
         Clock.IsPaused = false;
@@ -227,7 +248,7 @@ internal sealed partial class SimulationRun : ISimulationRun
             }
             catch (Exception exception)
             {
-                LogUnexpected(_logger, exception, Request.Scenario.Value, null);
+                LogUnexpected(_logger, exception, Request.Scenario?.Value, null);
             }
         }
 
@@ -244,6 +265,45 @@ internal sealed partial class SimulationRun : ISimulationRun
         Clock.Dispose();
         StateChanged?.Invoke(this, EventArgs.Empty);
         return result;
+    }
+
+    /// <summary>Goes through one scenario: by itself, or as the step of a route that it is.</summary>
+    private async Task<RunResult> RunScenarioAsync(Id<Scenario> id)
+    {
+        var trial = Production.Line.Trial(this, id, _ending.Token);
+
+        foreach (var (scenario, visit) in trial?.Before ?? [])
+        {
+            using (visit)
+            {
+                if (FindMap(scenario) is { } first)
+                {
+                    await GoAsync(first, visit, depth: 1).ConfigureAwait(false);
+                }
+            }
+        }
+
+        using var main = trial?.Visit;
+        await GoAsync(FindMap(id)!, main, depth: 0).ConfigureAwait(false);
+        return new RunResult(RunOutcome.Completed);
+    }
+
+    private async Task GoAsync(ScenarioMap map, Visit? visit, int depth)
+    {
+        if (visit is not null)
+        {
+            Visits[visit.Machine.Id] = visit;
+        }
+
+        await ScenarioRun.RunAsync(this, map, new Dictionary<string, Cell>(), depth, new Way { Since = Trace.Next }, _ending.Token, visit).ConfigureAwait(false);
+    }
+
+    private async Task<RunResult> RunLineAsync(Line line)
+    {
+        // What somebody does by hand belongs to no scenario here.
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(_ending.Token);
+        Began(ScenarioRun.Idle(this, new ScenarioMap(new Scenario { Id = new Id<Scenario>("by-hand"), Name = string.Empty }, _catalog, isDrawn: false), ending));
+        return await line.RunAsync(_ending.Token).ConfigureAwait(false);
     }
 
     private static DeedResult TooLate => new(null, IssueKinds.NothingRuns.At(IssueLocation.Project));
@@ -268,7 +328,7 @@ internal sealed partial class SimulationRun : ISimulationRun
         }
         catch (Exception exception)
         {
-            LogUnexpected(_logger, exception, Request.Scenario.Value, deed.Type);
+            LogUnexpected(_logger, exception, Request.Scenario?.Value, deed.Type);
             return new DeedResult(null, IssueKinds.Unexpected.At(new IssueLocation { Endpoint = deed.Endpoint }, ("error", exception.Message)));
         }
     }

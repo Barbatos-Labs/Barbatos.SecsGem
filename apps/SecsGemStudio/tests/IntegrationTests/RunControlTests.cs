@@ -6,6 +6,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using Barbatos.SecsGemStudio.Codes;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
@@ -29,6 +30,7 @@ public sealed class RunControlTests : IAsyncLifetime
     private readonly ServiceProvider _services = new ServiceCollection()
         .AddStudioPersistence()
         .AddSimulation()
+        .AddStudioCodes()
         .AddStudioSecsGem()
         .AddStudioRunning()
         .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
@@ -302,8 +304,8 @@ public sealed class RunControlTests : IAsyncLifetime
     [Fact]
     public async Task EveryKindOfNodeHasSomebodyWhoDoesItsWork()
     {
-        // These four say where a run goes next, or that it is over, and the engine does that itself.
-        List<string> kinds = ["check.pass", "flow.fork", "flow.loop", "flow.scenario"];
+        // These five say where a run goes next, or that it is over, and the engine does that itself.
+        List<string> kinds = ["check.pass", "flow.fork", "flow.loop", "flow.scenario", "lot.units"];
 
         foreach (var kit in _services.GetServices<INodeKit>())
         {
@@ -351,7 +353,7 @@ public sealed class RunControlTests : IAsyncLifetime
     {
         public long Next => 1;
 
-        public T Add<T>(Func<TraceStamp, T> make)
+        public T Add<T>(Func<TraceStamp, T> make, Id<Endpoint>? machine = null)
             where T : TraceEvent
             => make(new TraceStamp(1, TimeSpan.Zero, null));
     }

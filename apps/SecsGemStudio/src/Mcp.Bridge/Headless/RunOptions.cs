@@ -7,6 +7,7 @@ using System.Globalization;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Production;
 using Barbatos.SecsGemStudio.Simulation;
 
 namespace Barbatos.SecsGemStudio.Headless;
@@ -15,16 +16,20 @@ namespace Barbatos.SecsGemStudio.Headless;
 internal sealed record RunOptions
 {
     public const string Usage = """
-        Runs the scenarios of a project without a window, for a build server.
+        Runs the scenarios of a project and its line without a window, for a build server.
 
           SecsGemStudio.Bridge run <project> [options]
 
           <project>            The folder of a project, or a package (.sgspkg).
-          --scenario <id>      Which one. It can be there more than once. Without it, all that no other one calls.
+          --scenario <id>      Which one. It can be there more than once. Without it and without --line, all that no
+                               other one calls and no lot needs, and then the line if the project makes something.
+          --line               The line: lots of all products, each through the machines of its route.
+          --lots <number>      How many lots the line makes. Without it what the plan says, or 20 if that never stops.
           --customer <id>      As this customer has it. It can be there more than once.
           --all-customers      As all have it, and then as each customer has it.
-          --speed <number>     How many simulated seconds one second is, from 0.1 to 20. Without it, 10.
-          --timeout <seconds>  How long one scenario may take, in seconds of this computer. Without it, 300.
+          --speed <number>     How many simulated seconds one second is, from 0.1 to 1000. Without it, 10, or 200
+                               for the line.
+          --timeout <seconds>  How long each of them may take, in seconds of this computer. Without it, 300.
           --report <file>      Where to write how it went, as JUnit XML.
 
         It ends with 0 if none failed, with 1 if one did, and with 2 if there was nothing that could be run.
@@ -34,13 +39,19 @@ internal sealed record RunOptions
 
     public IReadOnlyList<Id<Scenario>> Scenarios { get; init; } = [];
 
+    /// <summary>Gets a value indicating whether somebody asked for the line by itself.</summary>
+    public bool IsLineWanted { get; init; }
+
+    /// <summary>Gets how many lots the line makes, or nothing for what the plan says.</summary>
+    public int? Lots { get; init; }
+
     /// <summary>Gets for whom to run them. Nothing stands for what all have.</summary>
     public IReadOnlyList<Id<CustomerProfile>?> Customers { get; init; } = [null];
 
     public bool IsForAllCustomers { get; init; }
 
-    /// <summary>Gets the speed. It is half of what the clock can do, because a build server may be busy with something else.</summary>
-    public double Speed { get; init; } = 10;
+    /// <summary>Gets the speed, or nothing for the usual one.</summary>
+    public double? Speed { get; init; }
 
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(5);
 
@@ -60,6 +71,12 @@ internal sealed record RunOptions
             {
                 case "--scenario":
                     scenarios.Add(Id<Scenario>(Next(ref i)));
+                    break;
+                case "--line":
+                    options = options with { IsLineWanted = true };
+                    break;
+                case "--lots":
+                    options = options with { Lots = (int)Number(ref i, number => double.IsInteger(number) && number >= (double)ProductionRange.All["lots"].Least && number <= (double)ProductionRange.All["lots"].Most) };
                     break;
                 case "--customer":
                     customers.Add(Id<CustomerProfile>(Next(ref i)));

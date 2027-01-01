@@ -62,7 +62,16 @@
     "SGS4002": "{where} names {what} {id}, which the machine does not have.",
     "SGS4003": "{what} {id} is {format}, and {value} does not go into that.",
     "SGS4004": "Alarm 0 stands for all alarms in S5F3, so none may have that number.",
-    "SGS5001": "Something is different for {customer} about {what} {id}, which the project does not have."
+    "SGS5001": "Something is different for {customer} about {what} {id}, which the project does not have.",
+    "SGS3017": "The project makes nothing yet: no product has a route.",
+    "SGS3018": "{machine} could not be made ready and takes no lots.",
+    "SGS3019": "Lots that did not come through: {count}. The first of them is {lot}, because of {code}.",
+    "SGS6001": "No machine does the step “{step}”, so no lot comes past it.",
+    "SGS6002": "{product} has no steps, so no lot of it is made.",
+    "SGS6003": "“{code}” cannot be a code: {rule}",
+    "SGS6004": "{parameter} is {value}, and it goes from {least} to {most}.",
+    "SGS6005": "There is no lot here, so {name} stands for nothing.",
+    "SGS6006": "A lot has nothing with the name {name}."
   },
   "word": {
     "node": "node",
@@ -106,7 +115,11 @@
     "1-to-64-small-letters-digits-and-hyphens-with-no-hyphen-at-either-end": "1 to 64 small letters, digits and hyphens, with no hyphen at either end.",
     "nothing-because-there-is-no-such-field": "nothing, because there is no such field",
     "true-or-false-or-a-number": "true or false, or a number",
-    "places-with-dots-between-them-such-as-1-0": "places with dots between them, such as 1.0"
+    "places-with-dots-between-them-such-as-1-0": "places with dots between them, such as 1.0",
+    "up-to-60-letters-with-number-0000-in-them-and-with-date-yymmdd-and-product-if-somebody-wants-them": "up to 60 letters with {number:0000} in them, and with {date:yyMMdd} and {product} if somebody wants them.",
+    "up-to-60-letters-with-number-0000-in-them-and-with-date-yymmdd-product-and-lot-id-if-somebody-wants-them": "up to 60 letters with {number:0000} in them, and with {date:yyMMdd}, {product} and {lot.id} if somebody wants them.",
+    "product": "product",
+    "step": "step"
   },
   "kind": {
     "Flow": "Flow",
@@ -157,7 +170,14 @@
       "Cut": "the cable is cut"
     },
     "alarm-set": "alarm {alarm}",
-    "alarm-cleared": "alarm {alarm} is over"
+    "alarm-cleared": "alarm {alarm} is over",
+    "lot": {
+      "Waiting": "The lot waits for “{step}”.",
+      "Moving": "The lot is on its way to “{step}”.",
+      "Running": "The lot begins with “{step}”.",
+      "Held": "The lot is on hold at “{step}”.",
+      "Done": "The lot has left the line."
+    }
   },
   "column": {
     "time": "Time",
@@ -176,13 +196,16 @@
     "follow": "Follow",
     "search": "Search",
     "empty": "Nothing has run yet. Press Run (F5), and every message has a line here.",
-    "detail": "Select a line to see the message in SML."
+    "detail": "Select a line to see the message in SML.",
+    "lot": "Lot",
+    "all-lots": "Show all lots again"
   },
   "issues": {
     "clean": "Nothing is wrong.",
     "what": "What",
     "where": "Where",
     "code": "Code",
-    "explain": "What this means, and what to do"
+    "explain": "What this means, and what to do",
+    "plan": "The plan"
   }
 }

@@ -12,15 +12,23 @@ namespace Barbatos.SecsGemStudio.Simulation;
 
 /// <summary>What to run, and how.</summary>
 /// <param name="Project">The project as it is now. Changing it afterwards has no effect on the run.</param>
-/// <param name="Scenario">The scenario.</param>
-public sealed record RunRequest(SimulationProject Project, Id<Scenario> Scenario)
+/// <param name="Scenario">The scenario, or nothing for the line: all its machines, and the lots that go through them.</param>
+/// <remarks>
+/// A scenario that a step of a route has runs with the first lot, on the first machine of that step, after what that
+/// machine is made ready with. So somebody who draws one can try it by itself.
+/// </remarks>
+public sealed record RunRequest(SimulationProject Project, Id<Scenario>? Scenario)
 {
     /// <summary>The fastest that a clock goes.</summary>
+    /// <remarks>Above <see cref="CarefulSpeed"/> it goes like this only while everybody waits for the time to pass.</remarks>
+    public const double FastestSpeed = 1000;
+
+    /// <summary>The fastest that a clock goes while messages are on their way.</summary>
     /// <remarks>
     /// The timers of HSMS go by the simulated clock and the work of the machine Studio is on does not. At
     /// twenty times T6 is a quarter of a second, which is still a hundred times what an answer takes.
     /// </remarks>
-    public const double FastestSpeed = 20;
+    public const double CarefulSpeed = 20;
 
     /// <summary>The slowest that a clock goes.</summary>
     public const double SlowestSpeed = 0.1;
@@ -131,6 +139,9 @@ public interface ISimulationRun : IAsyncDisposable
 
     /// <summary>Gets what happened so far.</summary>
     ITraceLog Trace { get; }
+
+    /// <summary>Gets the line, if it is that which runs.</summary>
+    ILine? Line { get; }
 
     /// <summary>Gets what completes when it is over and has put everything away. It never fails.</summary>
     Task<RunResult> Completion { get; }

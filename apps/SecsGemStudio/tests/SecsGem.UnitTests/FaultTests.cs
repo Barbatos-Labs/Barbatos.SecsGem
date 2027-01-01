@@ -280,7 +280,11 @@ public sealed class FaultTests
             "back.selected > ok.in",
             "ask.done > done.in"));
 
+        // Both branches are where they wait before the clock moves, and the answer is there before it moves on.
         await run.SeeWaitingAsync("ask", TestContext.Current.CancellationToken);
+        await run.SeeWaitingAsync("rest", TestContext.Current.CancellationToken);
+        _floor.Time.Advance(TimeSpan.FromSeconds(20));
+        await run.SeeAsync<FrameSent>(frame => frame.Name == "S1F2", TestContext.Current.CancellationToken);
         await PassAsync(run, TimeSpan.FromSeconds(5));
 
         // As TCP has it: what could not get through is sent again when it can.

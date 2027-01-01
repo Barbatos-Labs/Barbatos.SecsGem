@@ -35,8 +35,11 @@ internal static class ProjectFiles
     /// <summary>The folder with what is different for each customer.</summary>
     public const string CustomerFolder = "customers";
 
+    /// <summary>The folder with what the factory makes.</summary>
+    public const string ProductFolder = "products";
+
     private static readonly (string Folder, string Extension)[] Folders =
-        [(EquipmentFolder, ".json"), (ScenarioFolder, ".json"), (CustomerFolder, ".json"), (MessageFolder, ".sml")];
+        [(EquipmentFolder, ".json"), (ScenarioFolder, ".json"), (ProductFolder, ".json"), (CustomerFolder, ".json"), (MessageFolder, ".sml")];
 
     /// <summary>Gets how JSON is written, and how strictly it is read.</summary>
     /// <remarks>
@@ -64,6 +67,9 @@ internal static class ProjectFiles
 
     /// <summary>Names the file of a scenario.</summary>
     public static string Scenario(string id) => $"{ScenarioFolder}/{id}.json";
+
+    /// <summary>Names the file of a product.</summary>
+    public static string Product(string id) => $"{ProductFolder}/{id}.json";
 
     /// <summary>Names the file of a customer.</summary>
     public static string Customer(string id) => $"{CustomerFolder}/{id}.json";

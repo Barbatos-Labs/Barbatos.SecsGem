@@ -20,9 +20,16 @@ internal sealed class SimulationEngine(NodeCatalog catalog, IEnumerable<INodeKit
     {
         var found = new List<Issue>();
 
-        if (request.Project.FindScenario(request.Scenario) is null)
+        if (request.Scenario is { } scenario)
         {
-            found.Add(IssueKinds.NotInProject.At(IssueLocation.Project, ("what", "scenario"), ("id", request.Scenario.Value)));
+            if (request.Project.FindScenario(scenario) is null)
+            {
+                found.Add(IssueKinds.NotInProject.At(IssueLocation.Project, ("what", "scenario"), ("id", scenario.Value)));
+            }
+        }
+        else if (!request.Project.Products.Any(product => product is { Share: > 0, Route.Count: > 0 }))
+        {
+            found.Add(IssueKinds.NothingToMake.At(IssueLocation.Project));
         }
 
         found.AddRange(_kits.SelectMany(kit => kit.WhyNot(request)));

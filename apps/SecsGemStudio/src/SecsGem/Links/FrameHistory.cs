@@ -8,8 +8,12 @@ using Barbatos.SecsGemStudio.Simulation;
 namespace Barbatos.SecsGemStudio.SecsGem.Links;
 
 /// <summary>Messages that were, and those that somebody still waits for.</summary>
+/// <remarks>A line that runs all night has no end of them, so only the last are kept. Nobody looks further back than to his own last step.</remarks>
 internal sealed class FrameHistory(TimeProvider clock)
 {
+    /// <summary>How many are kept at the least.</summary>
+    public const int MostKept = 4000;
+
     private readonly Lock _gate = new();
     private readonly List<FrameSent> _frames = [];
     private readonly List<(Func<FrameSent, bool> Match, TaskCompletionSource<FrameSent> Found)> _waiting = [];
@@ -21,6 +25,12 @@ internal sealed class FrameHistory(TimeProvider clock)
         lock (_gate)
         {
             _frames.Add(frame);
+
+            if (_frames.Count >= 2 * MostKept)
+            {
+                _frames.RemoveRange(0, _frames.Count - MostKept);
+            }
+
             found = [.. _waiting.Where(waiting => waiting.Match(frame)).Select(waiting => waiting.Found)];
             _waiting.RemoveAll(waiting => found.Contains(waiting.Found));
         }

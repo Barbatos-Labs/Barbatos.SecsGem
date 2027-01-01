@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGemStudio.Codes;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Editing;
@@ -39,6 +40,7 @@ internal sealed class Desk : IAsyncDisposable
         var services = new ServiceCollection()
             .AddStudioPersistence()
             .AddSimulation()
+            .AddStudioCodes()
             .AddStudioSecsGem()
             .AddStudioRunning()
             .AddStudioPresentation(culture)

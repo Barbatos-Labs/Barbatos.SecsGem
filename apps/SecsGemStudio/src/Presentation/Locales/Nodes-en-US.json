@@ -9,7 +9,8 @@
     "equipment": "Machine",
     "message": "Any message",
     "fault": "Faults",
-    "unknown": "Unknown"
+    "unknown": "Unknown",
+    "lot": "Lot"
   },
   "node": {
     "flow": {
@@ -48,6 +49,10 @@
       "set-variable": {
         "name": "Set variable",
         "summary": "Keeps a value under a name of the scenario. The port goes before the field."
+      },
+      "chance": {
+        "name": "Chance",
+        "summary": "Goes one way as many times out of a hundred as it says, and the other way else. With the same plan it is the same again."
       }
     },
     "check": {
@@ -227,6 +232,20 @@
         "name": "Cut the cable",
         "summary": "Cuts the cable, and what is on its way is lost. When nobody notices, it is found out only by Linktest or T3. Connect puts it back."
       }
+    },
+    "lot": {
+      "units": {
+        "name": "Each unit",
+        "summary": "Goes through the body once for each unit of the lot that the machine has, and then on."
+      },
+      "scan": {
+        "name": "Scan the code",
+        "summary": "Draws the 2D code of the unit and reads it, as the camera of a machine does. Some of them cannot be read."
+      },
+      "reject": {
+        "name": "Take out the unit",
+        "summary": "Takes the unit out of the lot because it is bad. The machines after this one do not get it."
+      }
     }
   },
   "port": {
@@ -255,7 +274,12 @@
     "answered": "Answered",
     "hcack": "HCACK",
     "values": "Values",
-    "branch": "Branch {number}"
+    "branch": "Branch {number}",
+    "yes": "Yes",
+    "no": "No",
+    "read": "Read",
+    "unreadable": "Unreadable",
+    "code": "Code"
   },
   "parameter": {
     "seconds": "Seconds",
@@ -292,7 +316,20 @@
     "template": "Kept message",
     "sml": "SML",
     "condition": "Condition",
-    "template-or-sml": "Kept message or SML"
+    "template-or-sml": "Kept message or SML",
+    "percent": "Percent",
+    "which": "Which units",
+    "symbol": "Kind of code",
+    "lotSize": "Units in a lot",
+    "share": "Share of the lots",
+    "spread": "Seconds more or less",
+    "failRate": "Bad units in %",
+    "lasts": "Lasts for units",
+    "releaseSeconds": "Seconds between two lots",
+    "mostLots": "Lots in the line at most",
+    "lots": "Lots in all",
+    "hotRate": "Hot lots in %",
+    "moveSeconds": "Seconds on the way"
   },
   "expected": {
     "Text": "a text, or $ and the name of a variable",
@@ -320,7 +357,11 @@
   },
   "choice": {
     "host": "Host",
-    "equipment": "Machine"
+    "equipment": "Machine",
+    "good": "Good ones",
+    "all": "All",
+    "data-matrix": "Data Matrix",
+    "qr": "QR"
   },
   "value": {
     "yes": "yes",

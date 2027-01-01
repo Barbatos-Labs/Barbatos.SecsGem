@@ -150,7 +150,7 @@ public sealed class Deeds(IRunControl runs, NodeCatalog catalog, IStudioTexts te
     private MenuEntry Line(Place place, string kind, MachinePart part, ParameterValue id, string detail, string title) => new(title, () =>
     {
         if (place.Run.Request is var request
-            && request.Project.FindScenario(request.Scenario) is { } scenario
+            && ((request.Scenario is { } ran ? request.Project.FindScenario(ran) : null) ?? new Scenario { Id = new("by-hand"), Name = string.Empty }) is var scenario
             && StepOffers.DeedOf(kind, new DraggedPart(title, place.Machine.Id, part, id), request.Project, scenario) is { } deed)
         {
             Do(place.Run, deed);

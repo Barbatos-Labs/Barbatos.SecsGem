@@ -6,6 +6,7 @@
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Production;
 
 namespace Barbatos.SecsGemStudio.Editing;
 
@@ -30,7 +31,7 @@ public sealed record AddEndpoint(Endpoint Endpoint) : ProjectEdit;
 /// <summary>Makes another host or machine that has the same as one that is there, for every customer too.</summary>
 /// <remarks>
 /// The links of a machine come with it, each at a port of its own if it is TCP: two that wait at one port would be one too
-/// many. Those of a host do not, because its machines have a host already.
+/// many. Those of a host do not, because its machines have a host already. Lots that go to a machine go to its copy as well.
 /// </remarks>
 /// <param name="Endpoint">Who is copied.</param>
 /// <param name="To">What names the copy.</param>
@@ -135,6 +136,15 @@ public sealed record RenameMessage(Id<MessageTemplate> Message, Id<MessageTempla
 
 /// <summary>Takes a message away.</summary>
 public sealed record RemoveMessage(Id<MessageTemplate> Message) : ProjectEdit;
+
+/// <summary>Puts something that the factory makes into the project, or another in its place, with its whole route.</summary>
+public sealed record PutProduct(Product Product) : ProjectEdit;
+
+/// <summary>Takes a product away. Its machines and scenarios stay.</summary>
+public sealed record RemoveProduct(Id<Product> Product) : ProjectEdit;
+
+/// <summary>Says how the factory is kept busy.</summary>
+public sealed record SetPlan(ProductionPlan Plan) : ProjectEdit;
 
 /// <summary>Adds a customer, for whom nothing is different unless it says so.</summary>
 public sealed record AddCustomer(CustomerProfile Customer) : ProjectEdit;

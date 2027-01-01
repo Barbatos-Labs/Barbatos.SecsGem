@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Threading;
 using Barbatos.i18n.Wpf;
 using Barbatos.SecsGemStudio.App.Services;
+using Barbatos.SecsGemStudio.Codes;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Mcp;
 using Barbatos.SecsGemStudio.Persistence;
@@ -45,6 +46,7 @@ public partial class App : WpfApplication
         builder.Services
             .AddStudioPersistence()
             .AddSimulation()
+            .AddStudioCodes()
             .AddStudioSecsGem()
             .AddStudioRunning()
             .AddStudioMcp()

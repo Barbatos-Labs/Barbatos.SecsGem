@@ -27,7 +27,7 @@ internal sealed class ScriptedRuns : IRunControl
     /// <summary>Gets or sets what the clock on the wall says when one begins.</summary>
     public Func<DateTimeOffset> Clock { get; set; } = () => new(2026, 12, 31, 7, 32, 7, TimeSpan.Zero);
 
-    public RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false, Id<CustomerProfile>? customer = null, NodeRef? until = null)
+    public RunStart Start(Id<Scenario>? scenario, double speed = 1, bool isPaused = false, Id<CustomerProfile>? customer = null, NodeRef? until = null)
     {
         Last = new ScriptedRun(new RunRequest(Project(), scenario) { Speed = speed, IsPaused = isPaused, Until = until }, Clock());
         Changed?.Invoke(this, EventArgs.Empty);
@@ -47,7 +47,7 @@ internal sealed class ScriptedRun(RunRequest request, DateTimeOffset startedAt) 
 
     public RunRequest Request => request;
 
-    public RunState State => StandsAt.Count > 0 ? RunState.Paused : RunState.Running;
+    public RunState State => StandsAt.Count > 0 ? RunState.Paused : _events is [.., RunEnded] ? RunState.Ended : RunState.Running;
 
     public IReadOnlyList<NodeRef> StandsAt { get; private set; } = [];
 
@@ -63,7 +63,28 @@ internal sealed class ScriptedRun(RunRequest request, DateTimeOffset startedAt) 
 
     public Task<RunResult> Completion { get; } = new TaskCompletionSource<RunResult>().Task;
 
-    public int Count => _events.Count;
+    public ILine? Line => Made;
+
+    /// <summary>Gets the line, which has in it what a test says.</summary>
+    public TestLine? Made { get; } = request.Scenario is null ? new TestLine() : null;
+
+    public long First => 1;
+
+    public long Count => _events.Count;
+
+    /// <summary>Lets much happen at once.</summary>
+    public void AddMany(int count, Func<TraceStamp, int, TraceEvent> make)
+    {
+        lock (_events)
+        {
+            for (var number = 0; number < count; number++)
+            {
+                _events.Add(make(new TraceStamp(_events.Count + 1, TimeSpan.FromMilliseconds(_events.Count), null), number));
+            }
+
+            _more.TrySetResult();
+        }
+    }
 
     /// <summary>Lets something happen.</summary>
     public void Add(Func<TraceStamp, TraceEvent> make)
@@ -133,4 +154,51 @@ internal sealed class ScriptedRun(RunRequest request, DateTimeOffset startedAt) 
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
+/// <summary>A line in which the lots are where a test puts them.</summary>
+internal sealed class TestLine : ILine
+{
+    public List<LotInfo> Has { get; } = [];
+
+    public List<MachineInfo> At { get; } = [];
+
+    /// <summary>Gets the lots that somebody has let go on.</summary>
+    public List<string> Released { get; } = [];
+
+    public IReadOnlyList<LotInfo> Lots => [.. Has];
+
+    public IReadOnlyList<MachineInfo> Machines => [.. At];
+
+    public LineCount Count => new(
+        Has.Count,
+        Of(LotState.Waiting),
+        Of(LotState.Running) + Of(LotState.Moving),
+        Of(LotState.Held),
+        Of(LotState.Done),
+        Has.Where(lot => lot.State == LotState.Done).Sum(lot => lot.Good),
+        Has.Where(lot => lot.State == LotState.Done).Sum(lot => lot.Size - lot.Good),
+        TimeSpan.FromSeconds(200));
+
+    public LotInfo? Find(string lot) => Has.Find(one => one.Id == lot);
+
+    public IReadOnlyList<UnitInfo> UnitsOf(string lot) => Find(lot) is not { } found ? [] :
+        [.. Enumerable.Range(1, found.Size).Select(number => found.Visits.SelectMany(visit => visit.Bad.Where(bad => bad.Unit == number).Select(bad => (visit.Step, bad.Reason))).ToList() is [var bad, ..]
+            ? new UnitInfo(number, $"{lot}-{number:000}", bad.Step, bad.Reason)
+            : new UnitInfo(number, $"{lot}-{number:000}"))];
+
+    public bool Release(string lot)
+    {
+        Released.Add(lot);
+        var at = Has.FindIndex(one => one.Id == lot && one.State == LotState.Held);
+
+        if (at >= 0)
+        {
+            Has[at] = Has[at] with { State = LotState.Waiting, Trouble = null };
+        }
+
+        return at >= 0;
+    }
+
+    private int Of(LotState state) => Has.Count(lot => lot.State == state);
 }

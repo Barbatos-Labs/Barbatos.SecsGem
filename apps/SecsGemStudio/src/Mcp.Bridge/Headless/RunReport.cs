@@ -14,7 +14,7 @@ namespace Barbatos.SecsGemStudio.Headless;
 /// <remarks>There is no standard for it. This is the part that Jenkins, GitLab and Azure DevOps all have.</remarks>
 internal static class RunReport
 {
-    public static string NameOf(CaseResult result) => result.Customer is { } customer ? $"{result.Scenario.Name} ({customer.Name})" : result.Scenario.Name;
+    public static string NameOf(CaseResult result) => result.Customer is { } customer ? $"{result.Name} ({customer.Name})" : result.Name;
 
     public static async Task WriteAsync(string file, SimulationProject project, IReadOnlyList<CaseResult> results)
     {
@@ -58,7 +58,7 @@ internal static class RunReport
     {
         xml.WriteStartElement("testcase");
         xml.WriteAttributeString("classname", Clean(result.Customer is { } customer ? $"{project.Name}.{customer.Id}" : project.Name));
-        xml.WriteAttributeString("name", Clean(result.Scenario.Name));
+        xml.WriteAttributeString("name", Clean(result.Name));
         xml.WriteAttributeString("time", Seconds(result.Took));
 
         if (result.Outcome != CaseOutcome.Passed)

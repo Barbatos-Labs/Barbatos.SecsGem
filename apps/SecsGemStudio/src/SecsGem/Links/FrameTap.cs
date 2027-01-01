@@ -12,18 +12,20 @@ namespace Barbatos.SecsGemStudio.SecsGem.Links;
 
 /// <summary>Writes each frame of a link into the trace, and finds what it answers.</summary>
 /// <param name="link">The link.</param>
-/// <param name="trace">The trace.</param>
-/// <param name="clock">The clock of the run.</param>
+/// <param name="setup">The trace and the clock of the run.</param>
 /// <param name="sent">Told of each frame before it can arrive.</param>
-internal sealed class FrameTap(Id<Link> link, ITraceSink trace, TimeProvider clock, Action<FrameSent> sent)
+internal sealed class FrameTap(Link link, RunSetup setup, Action<FrameSent> sent)
 {
     /// <summary>How many bytes there are before the header: the length of what follows.</summary>
     public const int LengthBytes = 4;
 
-    private readonly Dictionary<(EndpointRole By, int SystemBytes, bool IsControl), (FrameSent Frame, Exchange? Exchange)> _open = [];
+    // Longer than anybody waits, so that a fast clock is careful until the one who asked has given up.
+    private static readonly TimeSpan Longer = TimeSpan.FromSeconds(1);
+
+    private readonly Dictionary<(EndpointRole By, int SystemBytes, bool IsControl), Asked> _open = [];
 
     /// <summary>Gets the messages of both ends, in the order in which they were sent.</summary>
-    public FrameHistory Messages { get; } = new(clock);
+    public FrameHistory Messages { get; } = new(setup.Clock);
 
     /// <summary>Gets how many connections there have been.</summary>
     public int Connection { get; private set; }
@@ -37,6 +39,11 @@ internal sealed class FrameTap(Id<Link> link, ITraceSink trace, TimeProvider clo
 
         lock (_open)
         {
+            foreach (var asked in _open.Values)
+            {
+                asked.Care?.Dispose();
+            }
+
             _open.Clear();
         }
     }
@@ -48,15 +55,16 @@ internal sealed class FrameTap(Id<Link> link, ITraceSink trace, TimeProvider clo
         var to = from == EndpointRole.Host ? EndpointRole.Equipment : EndpointRole.Host;
         var asking = Exchange.Current;
 
-        return trace.Add(stamp =>
+        return setup.Trace.Add(stamp =>
         {
             lock (_open)
             {
                 var answered = Answered(from, kind, header, bytes);
+                answered?.Care?.Dispose();
 
                 var frame = new FrameSent(
                     stamp,
-                    link,
+                    link.Id,
                     connection,
                     from,
                     kind,
@@ -70,7 +78,7 @@ internal sealed class FrameTap(Id<Link> link, ITraceSink trace, TimeProvider clo
                 {
                     if (header.ReplyExpected)
                     {
-                        _open[(to, header.SystemBytes, false)] = (frame, asking);
+                        Ask((to, header.SystemBytes, false), frame, asking, link.Timers.T3);
                     }
 
                     if (header.IsPrimary)
@@ -83,13 +91,13 @@ internal sealed class FrameTap(Id<Link> link, ITraceSink trace, TimeProvider clo
                 }
                 else if (kind is FrameKind.SelectRequest or FrameKind.DeselectRequest or FrameKind.LinktestRequest)
                 {
-                    _open[(to, header.SystemBytes, true)] = (frame, asking);
+                    Ask((to, header.SystemBytes, true), frame, asking, link.Timers.T6);
                 }
 
                 sent(frame);
                 return frame;
             }
-        });
+        }, link.Equipment.Endpoint);
     }
 
     /// <summary>Writes down that something was made to go wrong.</summary>
@@ -99,7 +107,18 @@ internal sealed class FrameTap(Id<Link> link, ITraceSink trace, TimeProvider clo
     public void Note(EndpointRole? from, FaultKind fault, byte[]? bytes)
     {
         var header = bytes is null ? default : MessageHeader.Parse(bytes.AsSpan(LengthBytes));
-        trace.Add(stamp => new FaultHappened(stamp, link, from, fault, header.Stream, header.Function));
+        setup.Trace.Add(stamp => new FaultHappened(stamp, link.Id, from, fault, header.Stream, header.Function), link.Equipment.Endpoint);
+    }
+
+    /// <summary>Keeps a question until its answer comes, or until nobody waits for one any more.</summary>
+    private void Ask((EndpointRole By, int SystemBytes, bool IsControl) key, FrameSent frame, Exchange? exchange, TimeSpan limit)
+    {
+        if (_open.Remove(key, out var before))
+        {
+            before.Care?.Dispose();
+        }
+
+        _open[key] = new Asked(frame, exchange, setup.Pace?.Careful(limit + Longer));
     }
 
     private static FrameKind KindOf(MessageHeader header) => header.MessageType switch
@@ -117,7 +136,7 @@ internal sealed class FrameTap(Id<Link> link, ITraceSink trace, TimeProvider clo
     };
 
     /// <summary>Finds what a frame answers. A report of stream 9 names it in its body.</summary>
-    private (FrameSent Frame, Exchange? Exchange)? Answered(EndpointRole from, FrameKind kind, MessageHeader header, byte[] bytes)
+    private Asked? Answered(EndpointRole from, FrameKind kind, MessageHeader header, byte[] bytes)
     {
         (EndpointRole, int, bool)? key = kind switch
         {
@@ -130,4 +149,10 @@ internal sealed class FrameTap(Id<Link> link, ITraceSink trace, TimeProvider clo
 
         return key is { } asked && _open.Remove(asked, out var open) ? open : null;
     }
+
+    /// <summary>A question that has no answer yet.</summary>
+    /// <param name="Frame">It.</param>
+    /// <param name="Exchange">What the node that asks it wants to know afterwards.</param>
+    /// <param name="Care">Keeps a fast clock from running away meanwhile.</param>
+    private sealed record Asked(FrameSent Frame, Exchange? Exchange, IDisposable? Care);
 }

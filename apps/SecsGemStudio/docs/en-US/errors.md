@@ -275,6 +275,21 @@ firewall, and whether the other program is running. See [Real machines](real-mac
 An event, an alarm or a command by hand happens in a run, and none goes on. Press **Run** first. A run that ends in
 the same moment says this too.
 
+### SGS3017
+
+The line runs without a scenario of its own: it takes its lots from the products. Add a product on the page
+**Production**, and steps to it.
+
+### SGS3018
+
+*Warning.* A machine goes through a scenario of its own before its first lot, and that one did not hold. The reason
+stands right above it in the trace. The lots go to the other machines of the step, if there are some.
+
+### SGS3019
+
+The plan has an end, and some lots never got there. The panel **Lots** says for each of them where it stands and
+why. Put it right, and press **Release** there while the line runs, or run it again.
+
 ## What a machine has
 
 ### SGS4001
@@ -300,3 +315,38 @@ In S5F3, alarm 0 means all alarms. Give this one another number.
 
 *Warning.* Something is different for a customer, and what it was different from is gone. **As all have it**,
 on the page **Customers**, takes the difference away.
+
+## What the factory makes
+
+### SGS6001
+
+A step needs at least one machine that can do it. Choose one on the page **Production**.
+
+### SGS6002
+
+*Warning.* The product is there, and no step is. The line passes it over, and makes the others.
+
+### SGS6003
+
+A code is what is written on a lot or on a unit. Without `{number:0000}` in it all of them would be the same. Each
+0 is a digit, so this one goes from 0001 on.
+
+### SGS6004
+
+The number is too small or too large for what it says. The sentence says from where to where it goes.
+
+### SGS6005
+
+Words in braces such as `{lot.id}`, and the steps about a unit, take what they say from the lot that the machine
+has. In this scenario no machine has one, because no route leads here. Put the scenario into a step of a product on
+the page **Production**, or write a value instead.
+
+What a machine goes through before its first lot has no lot either. It knows `{step.name}`, `{step.number}`,
+`{step.recipe}` and the machine.
+
+### SGS6006
+
+Something in braces looks like a part of a lot, and there is none with this name. These are there:
+`{lot.id}`, `{lot.product}`, `{lot.size}`, `{lot.hot}`, `{step.name}`, `{step.number}`, `{step.recipe}`,
+`{step.seconds}`, `{step.good}`, `{step.bad}`, `{step.material}`, `{unit.code}`, `{unit.number}`,
+`{unit.good}`, `{machine.name}` and `{machine.id}`.

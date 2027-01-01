@@ -32,7 +32,9 @@
     "recent": "open again",
     "customer": "show as",
     "language": "language",
-    "frame-of": "Frame"
+    "frame-of": "Frame",
+    "product": "Product",
+    "lot": "Lot"
   },
   "keys": {
     "title": "Keys, and what the mouse does",

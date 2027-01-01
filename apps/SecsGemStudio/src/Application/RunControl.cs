@@ -37,7 +37,7 @@ internal sealed class RunControl : IRunControl, IAsyncDisposable, IDisposable
     public ISimulationRun? Current => _current;
 
     /// <inheritdoc/>
-    public RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false, Id<CustomerProfile>? customer = null, NodeRef? until = null)
+    public RunStart Start(Id<Scenario>? scenario, double speed = 1, bool isPaused = false, Id<CustomerProfile>? customer = null, NodeRef? until = null)
     {
         if (_session.Current is not { } current)
         {
@@ -88,16 +88,26 @@ internal sealed class RunControl : IRunControl, IAsyncDisposable, IDisposable
     {
         ArgumentNullException.ThrowIfNull(deed);
 
-        if (_current is not { } run || run.Request.Project.FindScenario(run.Request.Scenario) is not { } scenario)
+        if (_current is not { } run)
         {
             return Task.FromResult(new DeedResult(null, IssueKinds.NothingRuns.At(IssueLocation.Project)));
         }
 
-        // It is looked at as a step of the scenario would be, so that the same things are wrong with it.
-        deed = deed with { Id = Enumerable.Range(1, int.MaxValue).Select(number => new Id<Node>($"by-hand-{number}")).First(id => scenario.FindNode(id) is null) };
-        var project = run.Request.Project.ReplaceScenario(scenario with { Nodes = scenario.Nodes.Add(deed) });
+        // In a line it belongs to none of the scenarios, so it is looked at in one of its own.
+        var project = run.Request.Project;
+        var scenario = (run.Request.Scenario is { } id ? project.FindScenario(id) : null) ?? new Scenario { Id = new("by-hand"), Name = "By hand" };
 
-        return _validator.Validate(project).Find(issue => issue.Severity == IssueSeverity.Error && issue.Where.Scenario == scenario.Id && issue.Where.Node == deed.Id) is { } wrong
+        // It is looked at as a step of the scenario would be, so that the same things are wrong with it. Only whether its
+        // machine has a lot is for the run to say.
+        deed = deed with { Id = Enumerable.Range(1, int.MaxValue).Select(number => new Id<Node>($"by-hand-{number}")).First(id => scenario.FindNode(id) is null) };
+        scenario = scenario with { Nodes = scenario.Nodes.Add(deed) };
+
+        var looked = run.Request.Scenario is null ? project with { Scenarios = project.Scenarios.Add(scenario) } : project.ReplaceScenario(scenario);
+
+        return _validator.Validate(looked).Find(issue => issue.Severity == IssueSeverity.Error
+                && issue.Where.Scenario == scenario.Id
+                && issue.Where.Node == deed.Id
+                && issue.Kind != IssueKinds.NoLot) is { } wrong
             ? Task.FromResult(new DeedResult(null, wrong with { Where = new IssueLocation { Endpoint = deed.Endpoint } }))
             : run.DoAsync(deed);
     }
@@ -147,9 +157,13 @@ internal sealed class RunControl : IRunControl, IAsyncDisposable, IDisposable
     /// Finds the errors that this run would meet. What is wrong with a scenario that it does not go through is
     /// for whoever is working on that one.
     /// </summary>
-    private static IEnumerable<Issue> ErrorsFor(ProjectState state, Id<Scenario> scenario)
+    private static IEnumerable<Issue> ErrorsFor(ProjectState state, Id<Scenario>? scenario)
     {
-        var ran = state.Project.ScenariosFrom(scenario).Select(found => found.Id).ToHashSet();
-        return state.Issues.Where(issue => issue.Severity == IssueSeverity.Error && (issue.Where.Scenario is not { } where || ran.Contains(where)));
+        var project = state.Project;
+        var ran = (scenario is { } id ? project.ScenariosFrom(id) : project.ScenariosOfLine()).Select(found => found.Id).ToHashSet();
+
+        return state.Issues.Where(issue => issue.Severity == IssueSeverity.Error
+            && (issue.Where.Scenario is not { } where || ran.Contains(where))
+            && (!issue.Where.IsOfLine || scenario is null));
     }
 }

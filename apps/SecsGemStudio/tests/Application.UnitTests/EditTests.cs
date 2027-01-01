@@ -6,6 +6,7 @@
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Production;
 using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Tests;
 using static Barbatos.SecsGemStudio.Tests.LotStart;
@@ -17,6 +18,7 @@ public sealed class EditTests
 {
     private static readonly Endpoint Second = new() { Id = new("etch-02"), Name = "Etcher 2", Role = EndpointRole.Equipment };
     private static readonly Node Alone = Step("alone", "check.log");
+    private static readonly Product Chip = new() { Id = new("chip"), Name = "Chip" };
 
     /// <summary>A change, and why it is refused.</summary>
     private static readonly (string Name, ProjectEdit Edit, string Code)[] Refusals =
@@ -75,6 +77,14 @@ public sealed class EditTests
         ("a message that nothing names", new PutMessage(new() { Id = default, Sml = "S1F1 W ." }), "SGS0014"),
         ("no message to rename", new RenameMessage(new("gone"), new("new")), "SGS0003"),
         ("no message to remove", new RemoveMessage(new("gone")), "SGS0003"),
+        ("a product that nothing names", new PutProduct(Chip with { Id = default }), "SGS0014"),
+        ("a product with no name", new PutProduct(Chip with { Name = string.Empty }), "SGS0004"),
+        ("a product with a step without a name", new PutProduct(Chip with { Route = [new() { Name = " " }] }), "SGS0004"),
+        ("a product with something in it without a name", new PutProduct(Chip with { Route = [new() { Name = "Bond", Materials = [new(string.Empty, "W{number}", 1)] }] }), "SGS0004"),
+        ("a product for a machine that is gone", new PutProduct(Chip with { Route = [new() { Name = "Bond", Machines = [new("gone")] }] }), "SGS0003"),
+        ("a product for a host", new PutProduct(Chip with { Route = [new() { Name = "Bond", Machines = [LotStart.Mes] }] }), "SGS0003"),
+        ("a product with a scenario that is gone", new PutProduct(Chip with { Route = [new() { Name = "Bond", Preparation = new("gone") }] }), "SGS0003"),
+        ("no product to remove", new RemoveProduct(new("gone")), "SGS0003"),
         ("a customer that is there", new AddCustomer(Acme with { Name = "Again" }), "SGS0002"),
         ("a customer that nothing names", new AddCustomer(Acme with { Id = default }), "SGS0014"),
         ("a customer with no name", new AddCustomer(Acme with { Id = new("new"), Name = string.Empty }), "SGS0004"),
@@ -110,7 +120,8 @@ public sealed class EditTests
     [Fact]
     public void EachKindOfChangeIsRefusedInOneOfTheseCases()
     {
-        var kinds = typeof(ProjectEdit).Assembly.GetTypes().Where(type => type.IsSubclassOf(typeof(ProjectEdit)));
+        // All but the plan: there is one in every project, and what is wrong with its numbers is an issue.
+        var kinds = typeof(ProjectEdit).Assembly.GetTypes().Where(type => type.IsSubclassOf(typeof(ProjectEdit)) && type != typeof(SetPlan));
         Assert.Equal(kinds.Select(type => type.Name).Order(), Refusals.Select(refusal => refusal.Edit.GetType().Name).Distinct().Order());
     }
 
@@ -166,6 +177,35 @@ public sealed class EditTests
         Assert.Equal("SGS0014", studio.Apply(new RenameMessage(new("s1f3"), default)).Refusal?.Code);
         Applied(studio.Apply(new RemoveMessage(new("s1f3"))));
         Assert.Equal(LotStart.Project, studio.State.Project);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task ProductsAndThePlan()
+    {
+        using var studio = await Studio.OpenAsync(TestContext.Current.CancellationToken);
+        var route = Chip with { Route = [new() { Name = "Etch", Machines = [Etcher, Etcher], Scenario = LotStart.Scenario }, new() { Name = "Rest" }] };
+
+        // A machine is there once, however often somebody writes it.
+        Applied(studio.Apply(new PutProduct(Chip), new PutProduct(route), new SetPlan(new() { Lots = 5, Seed = 3 })));
+        var product = Assert.Single(studio.State.Project.Products);
+        Assert.Equal(route with { Route = [route.Route[0] with { Machines = [Etcher] }, route.Route[1]] }, product);
+        Assert.Equal(new ProductionPlan { Lots = 5, Seed = 3 }, studio.State.Project.Plan);
+
+        // Lots go to the copy of a machine as well, and not any more to one that is gone.
+        Applied(studio.Apply(new CopyEndpoint(Etcher, new("etch-02"), "Etcher 02", default)));
+        Assert.Equal([Etcher, new("etch-02")], studio.State.Project.Products[0].Route[0].Machines);
+        Applied(studio.Apply(new RemoveEndpoint(Etcher)));
+        Assert.Equal([new("etch-02")], studio.State.Project.Products[0].Route[0].Machines);
+
+        // For a customer they are what they are for everybody.
+        Applied(studio.Apply(new AddCustomer(Acme)));
+        var result = studio.Bus.Apply(new EditRequest([new PutProduct(product with { Name = "Theirs", Route = [] }), new SetPlan(new())]) { Customer = Acme.Id });
+        Assert.Equal(EditOutcome.Applied, result.Outcome);
+        Assert.Equal("Theirs", studio.State.Project.Products[0].Name);
+        Assert.Equal(Acme, studio.State.Project.FindCustomer(Acme.Id));
+
+        Applied(studio.Apply(new RemoveProduct(Chip.Id)));
+        Assert.Empty(studio.State.Project.Products);
     }
 
     [Fact(Timeout = 15_000)]

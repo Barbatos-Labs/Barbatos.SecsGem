@@ -91,6 +91,7 @@
     <Project Path="apps/SecsGemStudio/src/App/Barbatos.SecsGemStudio.App.csproj" />
     <Project Path="apps/SecsGemStudio/src/Application.Abstractions/Barbatos.SecsGemStudio.Application.Abstractions.csproj" />
     <Project Path="apps/SecsGemStudio/src/Application/Barbatos.SecsGemStudio.Application.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Codes/Barbatos.SecsGemStudio.Codes.csproj" />
     <Project Path="apps/SecsGemStudio/src/Domain/Barbatos.SecsGemStudio.Domain.csproj" />
     <Project Path="apps/SecsGemStudio/src/Manual/Barbatos.SecsGemStudio.Manual.csproj" />
     <Project Path="apps/SecsGemStudio/src/Mcp.Abstractions/Barbatos.SecsGemStudio.Mcp.Abstractions.csproj" />

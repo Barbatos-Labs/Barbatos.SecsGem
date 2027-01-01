@@ -62,7 +62,16 @@
     "SGS4002": "{where} nhắc tới {what} {id}, nhưng máy không có.",
     "SGS4003": "{what} {id} có kiểu {format}, không chứa được {value}.",
     "SGS4004": "Trong S5F3, alarm 0 nghĩa là tất cả alarm, nên không đặt số này cho một alarm được.",
-    "SGS5001": "Hồ sơ {customer} ghi khác cho {what} {id}, nhưng project không có mục này."
+    "SGS5001": "Hồ sơ {customer} ghi khác cho {what} {id}, nhưng project không có mục này.",
+    "SGS3017": "Project chưa làm ra gì: chưa sản phẩm nào có lộ trình.",
+    "SGS3018": "Không chuẩn bị được {machine}, nên máy này không nhận lô nào.",
+    "SGS3019": "Còn {count} lô chưa đi hết dây chuyền. Lô đầu tiên là {lot}, vì lỗi {code}.",
+    "SGS6001": "Không máy nào làm công đoạn “{step}”, nên lô tới đó là dừng.",
+    "SGS6002": "{product} chưa có công đoạn nào, nên không có lô nào được làm.",
+    "SGS6003": "“{code}” không dùng làm mã được: {rule}",
+    "SGS6004": "{parameter} đang là {value}, trong khi chỉ được từ {least} tới {most}.",
+    "SGS6005": "Ở đây không có lô nào, nên {name} không có giá trị.",
+    "SGS6006": "Lô không có thông tin nào tên là {name}."
   },
   "word": {
     "node": "node",
@@ -106,7 +115,11 @@
     "1-to-64-small-letters-digits-and-hyphens-with-no-hyphen-at-either-end": "1 đến 64 chữ thường, chữ số và dấu gạch nối, không gạch nối ở hai đầu.",
     "nothing-because-there-is-no-such-field": "không gì cả, vì không có ô này",
     "true-or-false-or-a-number": "true, false hoặc một số",
-    "places-with-dots-between-them-such-as-1-0": "các vị trí cách nhau bằng dấu chấm, ví dụ 1.0"
+    "places-with-dots-between-them-such-as-1-0": "các vị trí cách nhau bằng dấu chấm, ví dụ 1.0",
+    "up-to-60-letters-with-number-0000-in-them-and-with-date-yymmdd-and-product-if-somebody-wants-them": "tối đa 60 ký tự, phải có {number:0000}, và có thể có {date:yyMMdd} và {product}.",
+    "up-to-60-letters-with-number-0000-in-them-and-with-date-yymmdd-product-and-lot-id-if-somebody-wants-them": "tối đa 60 ký tự, phải có {number:0000}, và có thể có {date:yyMMdd}, {product} và {lot.id}.",
+    "product": "sản phẩm",
+    "step": "công đoạn"
   },
   "kind": {
     "Flow": "luồng chạy",
@@ -157,7 +170,14 @@
       "Cut": "cáp bị cắt"
     },
     "alarm-set": "báo alarm {alarm}",
-    "alarm-cleared": "hết alarm {alarm}"
+    "alarm-cleared": "hết alarm {alarm}",
+    "lot": {
+      "Waiting": "Lô chờ tới công đoạn “{step}”.",
+      "Moving": "Lô đang được chuyển tới công đoạn “{step}”.",
+      "Running": "Lô bắt đầu công đoạn “{step}”.",
+      "Held": "Lô bị giữ ở công đoạn “{step}”.",
+      "Done": "Lô đã ra khỏi dây chuyền."
+    }
   },
   "column": {
     "time": "Thời gian",
@@ -176,13 +196,16 @@
     "follow": "Cuộn theo",
     "search": "Tìm",
     "empty": "Chưa chạy gì. Bấm Chạy (F5), mỗi bản tin sẽ hiện một dòng ở đây.",
-    "detail": "Chọn một dòng để xem nội dung bản tin bằng SML."
+    "detail": "Chọn một dòng để xem nội dung bản tin bằng SML.",
+    "lot": "Lô",
+    "all-lots": "Hiện lại mọi lô"
   },
   "issues": {
     "clean": "Không có vấn đề nào.",
     "what": "Vấn đề",
     "where": "Ở đâu",
     "code": "Mã",
-    "explain": "Ý nghĩa và cách xử lý"
+    "explain": "Ý nghĩa và cách xử lý",
+    "plan": "Kế hoạch"
   }
 }

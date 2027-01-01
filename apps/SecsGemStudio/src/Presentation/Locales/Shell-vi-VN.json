@@ -44,7 +44,13 @@
     "open-package-help": "Một tệp .sgspkg do người khác xuất ra.",
     "real-time": "Thời gian thật",
     "real-time-tip": "Kịch bản này có bên ngoài Studio tham gia, nên một giây là một giây thật. Tạm dừng chỉ dừng các bước, không dừng được bên ngoài.",
-    "no-project": "Chưa mở project nào"
+    "no-project": "Chưa mở project nào",
+    "tab-production": "Sản xuất",
+    "tab-lots": "Lô hàng",
+    "run-line": "Dây chuyền",
+    "run-scenario": "Kịch bản",
+    "run-line-tip": "Nút Chạy chạy cả dây chuyền: lô của mọi sản phẩm, mỗi lô đi qua các máy trên lộ trình của nó.",
+    "run-scenario-tip": "Nút Chạy chạy kịch bản đang mở, một lần, với một lô dùng thử."
   },
   "view": {
     "button": "Xem",
@@ -232,7 +238,10 @@
     "untie": "gỡ ghi chú khỏi bước",
     "take-out": "đưa bước ra khỏi khung",
     "insert": "chèn một bước vào dây nối",
-    "copy": "sao chép"
+    "copy": "sao chép",
+    "product": "sửa sản phẩm",
+    "remove-product": "xóa sản phẩm",
+    "plan": "sửa kế hoạch"
   },
   "menu": {
     "by-hand": "Làm bằng tay",
@@ -322,7 +331,18 @@
     "show-where": "Tới chỗ có lỗi",
     "no-clipboard": "Một chương trình khác đang giữ clipboard. Hãy thử lại.",
     "cut": "Cắt",
-    "paste": "Dán"
+    "paste": "Dán",
+    "only-lot": "Chỉ hiện lô {lot}",
+    "all-lots": "Hiện lại mọi lô",
+    "release": "Cho đi tiếp",
+    "release-all": "Cho đi tiếp mọi lô đang giữ",
+    "lot-trace": "Xem trong trace",
+    "copy-number": "Sao chép số lô",
+    "move-up": "Đưa lên trên",
+    "move-down": "Đưa xuống dưới",
+    "open-scenario": "Mở kịch bản “{what}”",
+    "follow-lot": "Theo dõi lô này",
+    "follow-latest": "Theo dõi lô mới nhất"
   },
   "messages": {
     "search": "Tìm: S6F11, event, recipe…",
@@ -434,6 +454,18 @@
       "Corrupt": "hỏng nội dung",
       "Stalled": "dừng giữa chừng",
       "Cut": "cáp bị cắt"
+    },
+    "work": {
+      "Preparing": "đang chuẩn bị",
+      "Idle": "đang rảnh",
+      "Down": "không chạy được"
+    },
+    "line": "{waiting} đang chờ · {done} đã xong",
+    "lot": {
+      "Usual": "lô",
+      "Hot": "lô gấp",
+      "Held": "đang giữ",
+      "Followed": "đang theo dõi"
     }
   },
   "agents": {

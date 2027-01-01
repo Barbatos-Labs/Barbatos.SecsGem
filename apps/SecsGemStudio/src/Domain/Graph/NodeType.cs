@@ -196,6 +196,9 @@ public sealed class NodeType
     /// <summary>Gets which end does it, for a node that is <see cref="NodeSide.Either"/>'s.</summary>
     public NodeActor Actor { get; init; }
 
+    /// <summary>Gets a value indicating whether it is about the lot that a machine has, and so only for a step of a route.</summary>
+    public bool NeedsLot { get; init; }
+
     /// <summary>Gets a value indicating whether it has to know which machine is meant.</summary>
     public bool NeedsEndpoint { get; init; }
 

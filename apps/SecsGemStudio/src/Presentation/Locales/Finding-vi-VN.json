@@ -32,7 +32,9 @@
     "recent": "mở lại",
     "customer": "xem theo khách",
     "language": "ngôn ngữ",
-    "frame-of": "Khung"
+    "frame-of": "Khung",
+    "product": "Sản phẩm",
+    "lot": "Lô"
   },
   "keys": {
     "title": "Phím tắt và thao tác chuột",

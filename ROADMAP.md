@@ -159,4 +159,5 @@ they delivered. What a version brings to somebody who uses it is in [`CHANGELOG.
 | 224 | **SecsGemStudio finds a newer version of itself, shows what is new and installs it.** A release of its own under `app-v*`, asked for once a day at the most, compared before it is started, and tried by CI from the button to the Studio that opens again. | Done |
 | 225 | **The update of SecsGemStudio is tried on Windows from the button to the Studio that opens again.** It worked at once; the script and two dates in the tests did not. | Done |
 | 226 | SecsGemStudio, phase 11: the pictures of its manual show the versions | Done |
+| 227 | **SecsGemStudio runs a line that makes lot after lot.** Products with a route over the machines, a plan, lots and units with numbers of their own, a clock up to a thousand times as fast that waits for whoever has something to do, and a lot that fails is held while the others go on. The engine, its files, an agent and CI; the window is next. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |

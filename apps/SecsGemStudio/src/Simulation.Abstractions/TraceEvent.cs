@@ -22,7 +22,14 @@ public readonly record struct NodeRef(Id<Scenario> Scenario, Id<Node> Node)
 /// <param name="Sequence">Its place in the trace, from one.</param>
 /// <param name="At">When, on the simulated clock, since the run began.</param>
 /// <param name="Node">The node that was running where it came from, or nothing for what the link does by itself.</param>
-public readonly record struct TraceStamp(long Sequence, TimeSpan At, NodeRef? Node);
+public readonly record struct TraceStamp(long Sequence, TimeSpan At, NodeRef? Node)
+{
+    /// <summary>Gets the lot that it has to do with, or nothing.</summary>
+    public string? Lot { get; init; }
+
+    /// <summary>Gets the machine that had the lot, or that was made ready for its first one.</summary>
+    public Id<Endpoint>? Machine { get; init; }
+}
 
 /// <summary>Something that happened in a run.</summary>
 /// <remarks>It has codes and numbers and no sentence, so a trace can be read in another language later.</remarks>
@@ -37,6 +44,9 @@ public abstract record TraceEvent(TraceStamp Stamp)
 
     /// <summary>Gets the node that it came from.</summary>
     public NodeRef? Node => Stamp.Node;
+
+    /// <summary>Gets the lot that it has to do with, or nothing.</summary>
+    public string? Lot => Stamp.Lot;
 }
 
 /// <summary>A node began.</summary>
@@ -221,22 +231,29 @@ public interface ITraceSink
 
     /// <summary>Adds one.</summary>
     /// <param name="make">Makes the event. It is called once, at once, and nothing else is added meanwhile.</param>
+    /// <param name="machine">The machine that it is about. What no node did has the lot that this machine has.</param>
     /// <returns>The event.</returns>
-    T Add<T>(Func<TraceStamp, T> make)
+    T Add<T>(Func<TraceStamp, T> make, Id<Endpoint>? machine = null)
         where T : TraceEvent;
 }
 
 /// <summary>What happened in a run, in one order, from its beginning.</summary>
 /// <remarks>
 /// It is read and not listened to: a window asks for what is new as often as it draws, and a run never waits
-/// for a window.
+/// for a window. A line that runs all night has more than fits, so the oldest go when there are too many.
 /// </remarks>
 public interface ITraceLog
 {
-    /// <summary>Gets how many events there are.</summary>
-    int Count { get; }
+    /// <summary>How many events are kept at the least. Before that none is gone.</summary>
+    public const int MostKept = 100_000;
 
-    /// <summary>Reads some of them.</summary>
+    /// <summary>Gets how many events there were. The last one has this place.</summary>
+    long Count { get; }
+
+    /// <summary>Gets the place of the first one that is still here.</summary>
+    long First { get; }
+
+    /// <summary>Reads some of them. Those that are gone are left out.</summary>
     /// <param name="after">The place of the last one that is known already, or nought.</param>
     /// <param name="most">How many at the most.</param>
     IReadOnlyList<TraceEvent> Read(long after = 0, int most = int.MaxValue);

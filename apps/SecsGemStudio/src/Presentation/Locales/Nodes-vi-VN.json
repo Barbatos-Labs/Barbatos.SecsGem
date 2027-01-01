@@ -9,7 +9,8 @@
     "equipment": "Phía máy",
     "message": "Bản tin bất kỳ",
     "fault": "Gây lỗi",
-    "unknown": "Không rõ"
+    "unknown": "Không rõ",
+    "lot": "Lô hàng"
   },
   "node": {
     "flow": {
@@ -48,6 +49,10 @@
       "set-variable": {
         "name": "Đặt biến",
         "summary": "Lưu một giá trị vào biến của kịch bản. Cổng được ưu tiên hơn ô nhập."
+      },
+      "chance": {
+        "name": "Theo xác suất",
+        "summary": "Cứ 100 lần thì đi ngả “có” đúng số phần trăm đã đặt, còn lại đi ngả kia. Cùng một kế hoạch thì lần chạy nào cũng ra như nhau."
       }
     },
     "check": {
@@ -227,6 +232,20 @@
         "name": "Cắt cáp",
         "summary": "Cắt cáp; những gì đang trên đường bị mất. Nếu không ai nhận ra ngay thì chỉ Linktest hoặc T3 mới phát hiện được. Bước “Kết nối” sẽ cắm lại cáp."
       }
+    },
+    "lot": {
+      "units": {
+        "name": "Từng sản phẩm",
+        "summary": "Đi qua phần thân một lần cho mỗi sản phẩm của lô đang nằm trên máy, rồi đi tiếp."
+      },
+      "scan": {
+        "name": "Quét mã",
+        "summary": "Vẽ mã 2D của sản phẩm rồi đọc lại, như camera của máy vẫn làm. Một số mã không đọc được."
+      },
+      "reject": {
+        "name": "Loại sản phẩm",
+        "summary": "Loại sản phẩm này khỏi lô vì nó hỏng. Các máy phía sau không nhận nó nữa."
+      }
     }
   },
   "port": {
@@ -255,7 +274,12 @@
     "answered": "Có trả lời",
     "hcack": "HCACK",
     "values": "Các giá trị",
-    "branch": "Nhánh {number}"
+    "branch": "Nhánh {number}",
+    "yes": "Có",
+    "no": "Không",
+    "read": "Đọc được",
+    "unreadable": "Không đọc được",
+    "code": "Mã"
   },
   "parameter": {
     "seconds": "Số giây",
@@ -292,7 +316,20 @@
     "template": "Bản tin đã lưu",
     "sml": "SML",
     "condition": "Điều kiện",
-    "template-or-sml": "Bản tin đã lưu hoặc SML"
+    "template-or-sml": "Bản tin đã lưu hoặc SML",
+    "percent": "Phần trăm",
+    "which": "Sản phẩm nào",
+    "symbol": "Loại mã",
+    "lotSize": "Số sản phẩm trong lô",
+    "share": "Tỉ phần",
+    "spread": "Dao động (giây)",
+    "failRate": "Tỉ lệ hỏng (%)",
+    "lasts": "Dùng cho bao nhiêu sản phẩm",
+    "releaseSeconds": "Cách nhau (giây)",
+    "mostLots": "Nhiều nhất trên dây chuyền",
+    "lots": "Tổng số lô",
+    "hotRate": "Lô gấp (%)",
+    "moveSeconds": "Thời gian chuyển (giây)"
   },
   "expected": {
     "Text": "chữ, hoặc $ và tên biến",
@@ -320,7 +357,11 @@
   },
   "choice": {
     "host": "HOST",
-    "equipment": "Máy"
+    "equipment": "Máy",
+    "good": "Chỉ hàng tốt",
+    "all": "Tất cả",
+    "data-matrix": "Data Matrix",
+    "qr": "QR"
   },
   "value": {
     "yes": "có",

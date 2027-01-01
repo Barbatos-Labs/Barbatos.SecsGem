@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGemStudio.Codes;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
@@ -19,12 +20,15 @@ internal sealed class Floor
 {
     private readonly ServiceProvider _services;
 
-    public Floor()
+    /// <summary>Makes one.</summary>
+    /// <param name="isOnRealTime">Whether its clock goes by itself, for a run that is too long to be moved on by hand.</param>
+    public Floor(bool isOnRealTime = false)
     {
         _services = new ServiceCollection()
             .AddSimulation()
+            .AddStudioCodes()
             .AddStudioSecsGem()
-            .AddSingleton<TimeProvider>(Time)
+            .AddSingleton(isOnRealTime ? TimeProvider.System : Time)
             .BuildServiceProvider();
     }
 

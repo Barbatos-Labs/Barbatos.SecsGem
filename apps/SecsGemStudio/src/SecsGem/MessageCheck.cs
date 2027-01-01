@@ -8,6 +8,7 @@ using Barbatos.SecsGem;
 using Barbatos.SecsGem.Catalog;
 using Barbatos.SecsGem.Serialization.Sml;
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Production;
 using Barbatos.SecsGemStudio.Domain.Validation;
 
 namespace Barbatos.SecsGemStudio.SecsGem;
@@ -52,7 +53,8 @@ internal sealed class MessageCheck : IProjectCheck
     {
         try
         {
-            using var message = SmlConvert.ParseSml(sml);
+            // As it could be for a lot, for what is in braces.
+            using var message = SmlConvert.ParseSml(Blanks.Sample(sml));
 
             return SecsCatalog.TryGetMessage(message.S, message.F, out var known) && known?.FindMismatch(message) is { } difference
                 ? new Finding(IssueKinds.DiffersFromCatalogue, ("message", $"S{message.S}F{message.F}"), ("difference", difference))

@@ -33,6 +33,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Application\Barbatos.SecsGemStudio.Application.csproj" />
+    <ProjectReference Include="..\Codes\Barbatos.SecsGemStudio.Codes.csproj" />
     <!-- A tool of the build and no part of the program, so it is for the computer that builds. -->
     <ProjectReference Include="..\Manual\Barbatos.SecsGemStudio.Manual.csproj" ReferenceOutputAssembly="false" OutputItemType="ManualTool" Private="false"
                       GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;TargetFramework" SkipGetTargetFrameworkProperties="true" UndefineProperties="RuntimeIdentifier;SelfContained;TargetFramework" />

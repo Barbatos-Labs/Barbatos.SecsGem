@@ -8,6 +8,7 @@ using System.Net;
 using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Production;
 
 namespace Barbatos.SecsGemStudio.Domain.Validation;
 
@@ -30,6 +31,7 @@ public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCh
         CheckLinks(project, found);
         CheckRecursion(project, found);
         CheckCustomers(project, found);
+        new ProductionCheck(project, found).Run();
 
         foreach (var scenario in project.Scenarios)
         {
@@ -314,6 +316,10 @@ public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCh
         private readonly Dictionary<Id<Node>, Node> _nodes = scenario.Nodes.ToDictionary(node => node.Id);
         private readonly ILookup<Id<Node>, Edge> _into = scenario.Edges.ToLookup(edge => edge.To.Node);
         private readonly ILookup<Id<Node>, Edge> _outOf = scenario.Edges.ToLookup(edge => edge.From.Node);
+        private readonly bool _isForLots = project.IsForLots(scenario.Id);
+
+        // Those that go through it because of a route. A node that names no machine is about each of them.
+        private readonly Endpoint[] _machines = [.. project.MachinesOf(scenario.Id).Select(project.FindEndpoint).OfType<Endpoint>().Where(machine => machine.Role == EndpointRole.Equipment)];
 
         public void Run()
         {
@@ -332,10 +338,19 @@ public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCh
                 // It is skipped when it runs, so what is wrong with it does not matter.
                 if (!node.IsDisabled)
                 {
-                    var machine = CheckMachine(node, type, where);
+                    var machines = CheckMachine(node, type, where);
                     CheckPorts(node, type, where);
-                    CheckFields(node, type, where, machine);
-                    CheckActor(node, type, where, machine);
+                    CheckFields(node, type, where, machines);
+
+                    foreach (var machine in machines)
+                    {
+                        CheckActor(node, type, where, machine);
+                    }
+
+                    if (type.NeedsLot && !_isForLots)
+                    {
+                        found.Add(IssueKinds.NoLot.At(where, ("name", type.Key)));
+                    }
                 }
             }
         }
@@ -382,12 +397,12 @@ public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCh
             }
         }
 
-        /// <summary>Finds the machine a node is about: through its port first, then on the node itself.</summary>
-        private Endpoint? CheckMachine(Node node, NodeType type, IssueLocation where)
+        /// <summary>Finds the machines a node is about: the one at its port first, then the one on the node itself, and then those of the route.</summary>
+        private Endpoint[] CheckMachine(Node node, NodeType type, IssueLocation where)
         {
             if (!type.NeedsEndpoint)
             {
-                return null;
+                return [];
             }
 
             var id = node.Endpoint;
@@ -397,19 +412,24 @@ public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCh
                 id = _nodes.GetValueOrDefault(edge.From.Node)?.Endpoint;
             }
 
+            if (id is null && _machines.Length > 0)
+            {
+                return _machines;
+            }
+
             if (id is null || project.FindEndpoint(id.Value) is not { Role: EndpointRole.Equipment } machine)
             {
                 found.Add(IssueKinds.NoEndpoint.At(where));
-                return null;
+                return [];
             }
 
-            return machine;
+            return [machine];
         }
 
         /// <summary>Looks whether whoever has to do it is in Studio, where somebody can be told to.</summary>
-        private void CheckActor(Node node, NodeType type, IssueLocation where, Endpoint? machine)
+        private void CheckActor(Node node, NodeType type, IssueLocation where, Endpoint machine)
         {
-            var host = machine is not null && project.Links.Find(link => link.Equipment.Endpoint == machine.Id) is { } link ? project.FindEndpoint(link.Host.Endpoint) : null;
+            var host = project.Links.Find(link => link.Equipment.Endpoint == machine.Id) is { } link ? project.FindEndpoint(link.Host.Endpoint) : null;
             var (actor, other) = type.ActorOf(node) switch
             {
                 EndpointRole.Equipment => (machine, host),
@@ -424,7 +444,7 @@ public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCh
             }
         }
 
-        private void CheckFields(Node node, NodeType type, IssueLocation where, Endpoint? machine)
+        private void CheckFields(Node node, NodeType type, IssueLocation where, Endpoint[] machines)
         {
             foreach (var parameter in type.Parameters)
             {
@@ -443,7 +463,7 @@ public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCh
                 }
                 else
                 {
-                    CheckNames(parameter, value, here, machine);
+                    CheckNames(parameter, value, here, machines);
                 }
             }
 
@@ -458,8 +478,10 @@ public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCh
             }
         }
 
-        private void CheckNames(ParameterDefinition parameter, ParameterValue value, IssueLocation where, Endpoint? machine)
+        private void CheckNames(ParameterDefinition parameter, ParameterValue value, IssueLocation where, Endpoint[] machines)
         {
+            var described = machines.Where(IsDescribed).ToArray();
+
             switch (parameter.Kind)
             {
                 case ParameterKind.Event:
@@ -483,10 +505,10 @@ public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCh
                 case ParameterKind.Constants:
                     Defined("constant", ParameterRules.Numbers(value).Select(id => (decimal)id), definition => definition.Constants.Select(constant => (decimal)constant.Id));
                     break;
-                case ParameterKind.Command when IsDescribed(machine):
+                case ParameterKind.Command:
                     var name = ((TextValue)value).Text;
 
-                    if (machine.Definition.Commands.Find(command => command.Name == name) is null)
+                    foreach (var machine in described.Where(machine => machine.Definition.Commands.Find(command => command.Name == name) is null))
                     {
                         found.Add(IssueKinds.NotDefined.At(where, ("endpoint", machine.Name), ("what", "command"), ("id", name)));
                     }
@@ -505,7 +527,7 @@ public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCh
                     break;
             }
 
-            foreach (var name in VariablesIn(value))
+            foreach (var name in VariablesIn(value).Concat(Blanks.In(value)).Distinct())
             {
                 Known(name);
             }
@@ -514,29 +536,41 @@ public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCh
 
             void Defined(string what, IEnumerable<decimal> ids, Func<EquipmentDefinition, IEnumerable<decimal>> known)
             {
-                if (!IsDescribed(machine))
+                foreach (var machine in described)
                 {
-                    return;
-                }
-
-                foreach (var id in ids.Except(known(machine.Definition)))
-                {
-                    found.Add(IssueKinds.NotDefined.At(where, ("endpoint", machine.Name), ("what", what), ("id", Text(id))));
+                    foreach (var id in ids.Except(known(machine.Definition)))
+                    {
+                        found.Add(IssueKinds.NotDefined.At(where, ("endpoint", machine.Name), ("what", what), ("id", Text(id))));
+                    }
                 }
             }
 
             void Known(string name)
             {
-                if (scenario.Variables.Find(variable => variable.Name == name) is null)
+                // What the scenario itself has under a name goes before what a lot has.
+                if (scenario.Variables.Find(variable => variable.Name == name) is not null)
+                {
+                    return;
+                }
+
+                if (!Blanks.IsMeant(name))
                 {
                     found.Add(IssueKinds.NoSuchVariable.At(where, ("name", name)));
+                }
+                else if (!Blanks.IsKnown(name))
+                {
+                    found.Add(IssueKinds.NoSuchBlank.At(where, ("name", name)));
+                }
+                else if (Blanks.NeedsLot(name) ? !_isForLots : Blanks.NeedsStep(name) && _machines.Length == 0)
+                {
+                    found.Add(IssueKinds.NoLot.At(where, ("name", $"{{{name}}}")));
                 }
             }
         }
 
         /// <summary>A real machine that nobody described has everything, as far as Studio knows.</summary>
-        private static bool IsDescribed([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Endpoint? machine)
-            => machine is not null && !(machine.Drive == EndpointDrive.External && machine.Definition == EquipmentDefinition.Empty);
+        private static bool IsDescribed(Endpoint machine)
+            => !(machine.Drive == EndpointDrive.External && machine.Definition == EquipmentDefinition.Empty);
 
         private static IEnumerable<string> VariablesIn(ParameterValue value) => value switch
         {

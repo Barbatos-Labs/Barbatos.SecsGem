@@ -9,6 +9,7 @@ using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Shapes;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Production;
 
 namespace Barbatos.SecsGemStudio.Persistence;
 
@@ -32,6 +33,11 @@ internal static class ProjectWriter
         foreach (var scenario in project.Scenarios)
         {
             files.Add((ProjectFiles.Scenario(scenario.Id.Value), Json(ToShape.Of(scenario))));
+        }
+
+        foreach (var product in project.Products)
+        {
+            files.Add((ProjectFiles.Product(product.Id.Value), Json(ToShape.Of(product))));
         }
 
         foreach (var customer in project.Customers)
@@ -65,6 +71,7 @@ internal static class ProjectWriter
             Archetype = endpoint.Archetype,
         })],
         Links = [.. project.Links.Select(ToShape.Of)],
+        Plan = project.Products.Count == 0 && project.Plan == new ProductionPlan() ? null : ToShape.Of(project.Plan),
     };
 
     private static LayoutFile Layout(SimulationProject project) => new()

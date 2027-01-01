@@ -20,8 +20,10 @@ internal sealed class StandardKit : INodeKit
         ["flow.join"] = new Step(_ => "next"),
         ["flow.delay"] = new Delay(),
         ["flow.branch"] = new Step(context => Condition(context) ? "true" : "false"),
+        ["flow.chance"] = new Step(context => (decimal)context.Roll() * 100 < context.Number("percent") ? "yes" : "no"),
         ["flow.switch"] = new Step(Case),
         ["flow.set-variable"] = new Step(SetVariable),
+        ["lot.reject"] = new Step(Reject),
         ["check.assert"] = new Step(Assert),
         ["check.log"] = new Step(Log),
         ["check.fail"] = new Step(Fail),
@@ -35,6 +37,12 @@ internal sealed class StandardKit : INodeKit
     private static bool Condition(IStepContext context)
         => ValueComparer.IsTrue(context.Need<ParameterValue>("condition"))
             ?? throw context.Fail(IssueKinds.BadValue, "condition", ("parameter", "condition"), ("value", $"'{context.Input("condition")}'"), ("expected", "true or false, or a number"));
+
+    private static string Reject(IStepContext context)
+    {
+        context.Reject(context.Text("reason"));
+        return "next";
+    }
 
     private static string Case(IStepContext context)
     {

@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using System.Collections.Concurrent;
+using Barbatos.SecsGemStudio.Simulation.Production;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
@@ -33,15 +34,17 @@ internal sealed class ScenarioRun
 
     private readonly SimulationRun _run;
     private readonly int _depth;
+    private readonly Visit? _visit;
     private readonly CancellationTokenSource _ending;
     private readonly Dictionary<string, Cell> _variables;
     private readonly Lock _gate = new();
     private readonly List<Task> _triggered = [];
 
-    private ScenarioRun(SimulationRun run, ScenarioMap map, IReadOnlyDictionary<string, Cell> shared, int depth, CancellationTokenSource ending)
+    private ScenarioRun(SimulationRun run, ScenarioMap map, IReadOnlyDictionary<string, Cell> shared, int depth, CancellationTokenSource ending, Visit? visit)
     {
         _run = run;
         _depth = depth;
+        _visit = visit;
         _ending = ending;
         Map = map;
         Token = ending.Token;
@@ -57,6 +60,9 @@ internal sealed class ScenarioRun
 
     public CancellationToken Token { get; }
 
+    /// <summary>Gets the machine and the lot that it is for, if a step of a route leads here.</summary>
+    public Visit? Visit => _visit;
+
     /// <summary>Goes through a scenario.</summary>
     /// <param name="run">The run.</param>
     /// <param name="map">The scenario.</param>
@@ -64,6 +70,7 @@ internal sealed class ScenarioRun
     /// <param name="depth">How many are around it.</param>
     /// <param name="from">What the way that asks for it knows.</param>
     /// <param name="cancellationToken">Ends it.</param>
+    /// <param name="visit">The machine and the lot that it is for, or nothing.</param>
     /// <returns>What the way knows afterwards, and whether the scenario said that it passed.</returns>
     public static async Task<(Way Way, bool HasPassed)> RunAsync(
         SimulationRun run,
@@ -71,10 +78,11 @@ internal sealed class ScenarioRun
         IReadOnlyDictionary<string, Cell> shared,
         int depth,
         Way from,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Visit? visit = null)
     {
         using var ending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var scenario = new ScenarioRun(run, map, shared, depth, ending);
+        var scenario = new ScenarioRun(run, map, shared, depth, ending, visit);
         var listening = new List<IDisposable>();
         var result = from;
 
@@ -115,13 +123,17 @@ internal sealed class ScenarioRun
         }
     }
 
+    /// <summary>Makes one that goes nowhere, for what somebody does by hand while the line runs.</summary>
+    public static ScenarioRun Idle(SimulationRun run, ScenarioMap map, CancellationTokenSource ending) => new(run, map, new Dictionary<string, Cell>(), 0, ending, null);
+
     /// <summary>Does something that is not drawn, on a way of its own and with the variables of this scenario.</summary>
     public async Task<DeedResult> DoAsync(ScenarioMap deed)
     {
         var node = deed.Scenario.Nodes[0];
+        var visit = node.Endpoint is { } machine ? _run.Visits.GetValueOrDefault(machine) : _visit;
         var step = _run.Executors.GetValueOrDefault(node.Type) as IStep ?? throw new NodeFailedException(IssueKinds.UnknownType.At(deed.Where(node), ("type", node.Type), ("version", node.TypeVersion.Invariant())));
-        var done = _run.Trace.Add(stamp => new DoneByHand(stamp, node));
-        var context = new NodeContext(_run, new ScenarioRun(_run, deed, _variables, _depth, _ending), node, deed.TypeOf(node), new Way { At = node.Id, Since = done.Sequence });
+        var done = _run.Trace.Add(stamp => new DoneByHand(stamp, node), node.Endpoint);
+        var context = new NodeContext(_run, new ScenarioRun(_run, deed, _variables, _depth, _ending, visit), node, deed.TypeOf(node), new Way { At = node.Id, Since = done.Sequence });
         return new DeedResult(await step.RunAsync(context, Token).ConfigureAwait(false));
     }
 
@@ -171,7 +183,10 @@ internal sealed class ScenarioRun
 
             var here = new NodeRef(Map.Scenario.Id, node.Id);
             var step = await _run.Gate.EnterAsync(here, Token).ConfigureAwait(false);
-            RunningNode.Current = here;
+            RunningNode.Go(here, _visit);
+            using var working = new Busy(_run.Clock);
+            way.Working = working;
+            _run.Opened();
             var started = _run.Trace.Add(stamp => new NodeStarted(stamp));
 
             if (type is { NeedsEndpoint: true, IsWait: false })
@@ -199,8 +214,21 @@ internal sealed class ScenarioRun
         }
         catch (Exception exception)
         {
-            _run.Fail(exception, where ?? new IssueLocation { Scenario = Map.Scenario.Id });
+            Fail(exception, where ?? new IssueLocation { Scenario = Map.Scenario.Id });
             return [];
+        }
+    }
+
+    /// <summary>Ends what this is a part of: the way of a lot through one machine, or the run.</summary>
+    private void Fail(Exception exception, IssueLocation where)
+    {
+        if (_visit is { EndsRun: false } visit)
+        {
+            visit.Stop(_run.IssueOf(exception, where));
+        }
+        else
+        {
+            _run.Fail(exception, where);
         }
     }
 
@@ -219,6 +247,9 @@ internal sealed class ScenarioRun
             case "check.pass":
                 await PassAsync().ConfigureAwait(false);
                 return null;
+            case "lot.units":
+                await UnitsAsync(way, node, type).ConfigureAwait(false);
+                return "done";
             default:
                 break;
         }
@@ -235,13 +266,18 @@ internal sealed class ScenarioRun
             way.Steps = 0;
         }
 
-        return await working.ConfigureAwait(false);
+        var port = await working.ConfigureAwait(false);
+
+        // It has waited, perhaps, and what comes after that is work again.
+        way.Working?.Begin();
+        return port;
     }
 
     private async Task LoopAsync(Way way, Node node, NodeType type)
     {
         var context = new NodeContext(_run, this, node, type, way);
         var count = context.Count("count");
+        way.Working?.End();
 
         for (uint index = 1; index <= count && index != 0; index++)
         {
@@ -253,6 +289,33 @@ internal sealed class ScenarioRun
             }
 
             way.Absorb(await new WaySet(this, node.Id).GoAsync(way.Branch(body)).ConfigureAwait(false), sameScenario: true);
+            Token.ThrowIfCancellationRequested();
+        }
+    }
+
+    /// <summary>Goes through the body once for each unit of the lot.</summary>
+    private async Task UnitsAsync(Way way, Node node, NodeType type)
+    {
+        var context = new NodeContext(_run, this, node, type, way);
+
+        if (_visit?.Lot is not { } lot)
+        {
+            throw context.Fail(IssueKinds.NoLot, null, ("name", node.Type));
+        }
+
+        if (Map.After(node, "body") is not { } body || body == node.Id)
+        {
+            return;
+        }
+
+        way.Working?.End();
+
+        foreach (var unit in lot.UnitsHere(context.Text("which") == "all"))
+        {
+            // One that a unit before it has taken out is not picked up any more.
+            var branch = way.Branch(body);
+            branch.Unit = unit;
+            way.Absorb(await new WaySet(this, node.Id).GoAsync(branch).ConfigureAwait(false), sameScenario: true);
             Token.ThrowIfCancellationRequested();
         }
     }
@@ -272,7 +335,9 @@ internal sealed class ScenarioRun
             throw context.Fail(IssueKinds.RunsItself, "scenario", ("way", $"... > {name}"));
         }
 
-        way.Absorb((await RunAsync(_run, inner, _variables, _depth + 1, way, Token).ConfigureAwait(false)).Way, sameScenario: false);
+        // Its own nodes say when they have to do.
+        way.Working?.End();
+        way.Absorb((await RunAsync(_run, inner, _variables, _depth + 1, way, Token, _visit).ConfigureAwait(false)).Way, sameScenario: false);
     }
 
     /// <summary>Ends this scenario, and with it the run if there is none around it.</summary>
@@ -299,7 +364,7 @@ internal sealed class ScenarioRun
             }
             catch (Exception exception)
             {
-                _run.Fail(exception, Map.Where(node));
+                Fail(exception, Map.Where(node));
             }
         }
     }
@@ -329,10 +394,10 @@ internal sealed class ScenarioRun
             return;
         }
 
-        RunningNode.Current = here;
+        RunningNode.Go(here, _visit);
         _run.Trace.Add(stamp => new NodeStarted(stamp));
         _run.Trace.Add(stamp => new NodeFinished(stamp, "next"));
-        RunningNode.Current = null;
+        RunningNode.Go(null, _visit);
         _run.Gate.Finish(step);
 
         if (Map.After(trigger, "next") is { } next)

@@ -41,10 +41,10 @@ public sealed record GuideFacts(ProjectState State, ISimulationRun? Run, bool? H
     public bool IsOfNow => Run is not null && Run.Request.Project.Equals(State.Project);
 
     /// <summary>Asks whether a scenario was the last to run, and passed.</summary>
-    public bool Passed(string scenario) => HasPassed == true && Run?.Request.Scenario.Value == scenario;
+    public bool Passed(string scenario) => HasPassed == true && Run?.Request.Scenario?.Value == scenario;
 
     /// <summary>Asks whether a scenario was the last to run, and failed.</summary>
-    public bool Failed(string scenario) => HasPassed == false && Run?.Request.Scenario.Value == scenario;
+    public bool Failed(string scenario) => HasPassed == false && Run?.Request.Scenario?.Value == scenario;
 
     /// <summary>Finds a step, as it is shown now.</summary>
     public Node? Node(string scenario, string node) => State.Project.FindScenario(new(scenario))?.FindNode(new(node));

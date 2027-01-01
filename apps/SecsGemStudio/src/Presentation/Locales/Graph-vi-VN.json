@@ -25,7 +25,10 @@
     "fold": "Thu gọn: chỉ còn tiêu đề",
     "unfold": "Mở ra để xem các bước",
     "frame-tip": "Kéo để di chuyển cả khung cùng các bước. Bấm đúp để đổi tiêu đề.",
-    "no-port": "Bước “{step}” không có cổng nào nối được với dây này."
+    "no-port": "Bước “{step}” không có cổng nào nối được với dây này.",
+    "lot-before": "Đang chuẩn bị {machine}",
+    "lot-not-here": "{lot} chưa tới đây",
+    "lot-tip": "Bản vẽ đang hiện bước của lô này. Bấm để theo dõi riêng nó, bấm lần nữa để hiện lô mới nhất."
   },
   "drop": {
     "nothing": "Không thả được vào đây",
@@ -55,7 +58,12 @@
     "insert": "Chèn vào giữa “{before}” và “{after}”",
     "new-note": "Ghi chú mới",
     "copy-tip": "Giữ phím Ctrl để tạo một bản sao",
-    "copy": "Giữ nguyên bản gốc, đặt bản sao ở đây"
+    "copy": "Giữ nguyên bản gốc, đặt bản sao ở đây",
+    "step-machine": "{what} cũng làm được “{to}”",
+    "new-operation": "Công đoạn mới với {what}",
+    "step-scenario": "Dùng {what} trong “{to}”",
+    "each-lot": "Chạy với mỗi lô",
+    "before-lots": "Chạy một lần, trước lô đầu tiên"
   },
   "palette": {
     "search": "Tìm: kết nối, S2F41…",

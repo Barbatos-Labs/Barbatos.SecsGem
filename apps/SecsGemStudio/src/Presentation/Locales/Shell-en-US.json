@@ -44,7 +44,13 @@
     "open-package-help": "One file (.sgspkg) that somebody else has exported.",
     "real-time": "Real time",
     "real-time-tip": "Somebody outside Studio takes part in this scenario, so a second is a second. Pause stops only the steps, and never whoever is outside.",
-    "no-project": "No project is open"
+    "no-project": "No project is open",
+    "tab-production": "Production",
+    "tab-lots": "Lots",
+    "run-line": "Line",
+    "run-scenario": "Scenario",
+    "run-line-tip": "Run runs the whole line: lots of every product, each through the machines of its route.",
+    "run-scenario-tip": "Run runs the scenario on the canvas, once, with one lot to try it."
   },
   "view": {
     "button": "View",
@@ -232,7 +238,10 @@
     "untie": "take a note off a step",
     "take-out": "take a step out of a frame",
     "insert": "put a step into a line",
-    "copy": "copy"
+    "copy": "copy",
+    "product": "change what is made",
+    "remove-product": "remove a product",
+    "plan": "change the plan"
   },
   "menu": {
     "by-hand": "Do something by hand",
@@ -322,7 +331,18 @@
     "show-where": "Show where it is",
     "no-clipboard": "Another program holds the clipboard. Please try again.",
     "cut": "Cut",
-    "paste": "Paste"
+    "paste": "Paste",
+    "only-lot": "Show only the lot {lot}",
+    "all-lots": "Show all lots again",
+    "release": "Release",
+    "release-all": "Release all lots on hold",
+    "lot-trace": "Show it in the trace",
+    "copy-number": "Copy the number",
+    "move-up": "Move it up",
+    "move-down": "Move it down",
+    "open-scenario": "Open the scenario “{what}”",
+    "follow-lot": "Follow it",
+    "follow-latest": "Follow whichever comes last"
   },
   "messages": {
     "search": "Search: S6F11, event, recipe…",
@@ -434,6 +454,18 @@
       "Corrupt": "content spoiled",
       "Stalled": "stops halfway",
       "Cut": "cable cut"
+    },
+    "work": {
+      "Preparing": "being made ready",
+      "Idle": "nothing to do",
+      "Down": "down"
+    },
+    "line": "{waiting} waiting · {done} done",
+    "lot": {
+      "Usual": "lot",
+      "Hot": "in a hurry",
+      "Held": "on hold",
+      "Followed": "followed"
     }
   },
   "agents": {

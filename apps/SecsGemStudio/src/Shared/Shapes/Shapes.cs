@@ -11,7 +11,7 @@ namespace Barbatos.SecsGemStudio.Shapes;
 
 // What is in the files of schema 2. These are not the records of the domain, so that a change there does not
 // change the files without anybody noticing. What has no default has to be in the file. Schema 1 is the same without
-// notes and without the colour of a frame, so it is read as it is.
+// notes, without the colour of a frame and without what the factory makes, so it is read as it is.
 
 /// <summary><c>project.json</c>.</summary>
 internal sealed record ProjectFile
@@ -25,6 +25,26 @@ internal sealed record ProjectFile
     public EndpointFile[] Endpoints { get; init; } = [];
 
     public LinkFile[] Links { get; init; } = [];
+
+    /// <summary>Gets how the factory is kept busy, if it makes something.</summary>
+    public PlanFile? Plan { get; init; }
+}
+
+/// <summary>What is not in the file is what the domain has.</summary>
+internal sealed record PlanFile
+{
+    public decimal? ReleaseSeconds { get; init; }
+
+    public int? MostLots { get; init; }
+
+    /// <summary>Gets how many lots there are in all, or nothing for a factory that never stops.</summary>
+    public int? Lots { get; init; }
+
+    public decimal? HotRate { get; init; }
+
+    public decimal? MoveSeconds { get; init; }
+
+    public int? Seed { get; init; }
 }
 
 internal sealed record EndpointFile
@@ -260,6 +280,52 @@ internal sealed record NoteFile
 
     /// <summary>The node that it is about, and goes with.</summary>
     public string? Node { get; init; }
+}
+
+/// <summary><c>products/&lt;id&gt;.json</c>.</summary>
+internal sealed record ProductFile
+{
+    public required string Name { get; init; }
+
+    public string? LotCode { get; init; }
+
+    public int? LotSize { get; init; }
+
+    public string? UnitCode { get; init; }
+
+    public int? Share { get; init; }
+
+    public OperationFile[] Route { get; init; } = [];
+}
+
+internal sealed record OperationFile
+{
+    public required string Name { get; init; }
+
+    public string[] Machines { get; init; } = [];
+
+    public string? Preparation { get; init; }
+
+    public string? Scenario { get; init; }
+
+    public string? Recipe { get; init; }
+
+    public decimal? Seconds { get; init; }
+
+    public decimal? Spread { get; init; }
+
+    public decimal? FailRate { get; init; }
+
+    public MaterialFile[]? Materials { get; init; }
+}
+
+internal sealed record MaterialFile
+{
+    public required string Name { get; init; }
+
+    public required string Code { get; init; }
+
+    public required int Lasts { get; init; }
 }
 
 /// <summary><c>customers/&lt;id&gt;.json</c>: only what is different, by the identifiers that the project has.</summary>

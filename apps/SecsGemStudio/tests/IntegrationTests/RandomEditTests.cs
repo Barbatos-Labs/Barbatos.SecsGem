@@ -7,6 +7,7 @@ using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Production;
 using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Persistence;
@@ -176,7 +177,7 @@ public sealed class RandomEditTests
             // Those whose ports come from their fields are few, and it is about them that a change is hard.
             var special = nodes.Where(existing => Catalog.Find(existing.Type)?.PortsFromFields is not null).ToArray();
 
-            return Next(0, 37) switch
+            return Next(0, 42) switch
             {
                 0 => new RenameProject(Name()),
                 1 or 2 => new AddEndpoint(Endpoint()),
@@ -210,7 +211,11 @@ public sealed class RandomEditTests
                 }),
                 34 => new RemoveNote(scenario, Id<Note>()),
                 35 => new RenameMessage(Id<MessageTemplate>(), Id<MessageTemplate>()),
-                36 => new CopyScenario(scenario, Id<Scenario>(), Name()),
+                36 => new ChangeLink(project.Links.Count == 0 ? Link() : Pick([.. project.Links]) with { Delay = new(_random.NextInt64()) }),
+                < 39 => new PutProduct(Product(project)),
+                39 => new RemoveProduct(Id<Product>()),
+                40 => new SetPlan(new() { Lots = Next(0, 1) == 0 ? null : Next(-1, 9), Seed = Next(int.MinValue, 0), MoveSeconds = (decimal)_random.NextDouble() }),
+                41 => new CopyScenario(scenario, Id<Scenario>(), Name()),
                 _ => new CopyEndpoint(Id<Endpoint>(), Id<Endpoint>(), Name(), new(Next(-9, 9), Next(-9, 9))),
             };
         }
@@ -291,6 +296,27 @@ public sealed class RandomEditTests
                 Events = [new() { Id = (uint)Next(101, 103), Name = Name(), Variables = [(uint)Next(0, 9)] }],
                 Alarms = [new() { Id = (ulong)Next(0, 2), Text = Name(), SetEvent = (uint)Next(100, 101) }],
             },
+        };
+
+        private Product Product(SimulationProject project) => new()
+        {
+            Id = Id<Product>(),
+            Name = Name(),
+            LotCode = Pick("L{number}", "{date:yyMMdd}", "{lot.id}", ""),
+            LotSize = Next(-1, 30),
+            UnitCode = Name(),
+            Share = Next(0, 3),
+            Route = [.. Enumerable.Range(0, Next(0, 3)).Select(_ => new Operation
+            {
+                Name = Name(),
+                Machines = [.. project.Endpoints.Where(endpoint => endpoint.Role == EndpointRole.Equipment && Next(0, 1) == 0).Select(endpoint => endpoint.Id)],
+                Preparation = Next(0, 2) == 0 ? Id<Scenario>() : null,
+                Scenario = project.Scenarios.Count == 0 ? null : Pick([.. project.Scenarios]).Id,
+                Recipe = Name(),
+                Seconds = (decimal)_random.NextDouble(),
+                FailRate = Pick(0m, 1.50m, -1m),
+                Materials = Next(0, 1) == 0 ? [] : [new Material(Name(), Name(), Next(0, 9))],
+            })],
         };
 
         private Link Link() => new()

@@ -18,11 +18,13 @@ internal sealed class Bench : INodeKit, INodeSet
     private readonly ISimulationEngine _engine;
     private readonly ConcurrentDictionary<uint, TaskCompletionSource> _events = [];
 
-    public Bench()
+    /// <summary>Makes one.</summary>
+    /// <param name="isOnRealTime">Whether its clock goes by itself. A line is too long to be moved on by hand, and goes a thousand times as fast.</param>
+    public Bench(bool isOnRealTime = false)
     {
         _engine = new ServiceCollection()
             .AddSimulation()
-            .AddSingleton<TimeProvider>(Time)
+            .AddSingleton(isOnRealTime ? TimeProvider.System : Time)
             .AddSingleton<INodeKit>(this)
             .BuildServiceProvider()
             .GetRequiredService<ISimulationEngine>();
@@ -66,6 +68,8 @@ internal sealed class Bench : INodeKit, INodeSet
         var request = new RunRequest(Project([scenario, .. others]), scenario.Id);
         return _engine.Start(change is null ? request : change(request));
     }
+
+    public ISimulationRun Start(RunRequest request) => _engine.Start(request);
 
     public ValueList<Domain.Validation.Issue> WhyNot(RunRequest request) => _engine.WhyNot(request);
 

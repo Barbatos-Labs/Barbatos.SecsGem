@@ -109,6 +109,63 @@ public sealed class HeadlessTests : IDisposable
         Assert.Contains("There is none at all", (await RunAsync(TestContext.Current.CancellationToken, package, "--customer", "borealis")).Error, StringComparison.Ordinal);
     }
 
+    /// <summary>A project that makes something is not only its scenarios, and those of a route mean nothing without a lot.</summary>
+    [Fact(Timeout = 120_000)]
+    public async Task ItRunsTheLineOfAProjectThatMakesSomething()
+    {
+        await SaveAsync(SmallFab.Project with { Scenarios = [.. SmallFab.Project.Scenarios, LotStart.Draw("alone", [LotStart.Step("start", "flow.start"), LotStart.Step("pass", "check.pass")], "start.next > pass.in")] });
+
+        var (code, output, error) = await RunAsync(TestContext.Current.CancellationToken, _folder.Path, "--lots", "4", "--report", Report);
+        Assert.Equal((0, string.Empty), (code, error));
+        Assert.Contains("2 passed, 0 failed, 0 skipped.", output, StringComparison.Ordinal);
+        Assert.Contains("4 lots done, 0 on hold, ", output, StringComparison.Ordinal);
+        Assert.Equal(["alone", "Line"], (await ReportAsync()).Descendants("testcase").Select(one => (string)one.Attribute("name")!));
+
+        // One of them by its name is that one, and the line by itself is the line.
+        Assert.Contains("1 passed", (await RunAsync(TestContext.Current.CancellationToken, _folder.Path, "--scenario", "alone")).Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("alone", (await RunAsync(TestContext.Current.CancellationToken, _folder.Path, "--line", "--lots", "1")).Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>A factory never stops, and a build server waits for an end.</summary>
+    [Fact(Timeout = 120_000)]
+    public async Task ALineThatNeverStopsIsRunForAWhile()
+    {
+        await SaveAsync(SmallFab.Project with { Plan = SmallFab.Project.Plan with { ReleaseSeconds = 30 } });
+
+        var (code, output, _) = await RunAsync(TestContext.Current.CancellationToken, _folder.Path, "--line", "--speed", "1000");
+        Assert.Equal(0, code);
+        Assert.Contains("20 lots done, 0 on hold, ", output, StringComparison.Ordinal);
+    }
+
+    [Fact(Timeout = 120_000)]
+    public async Task ItSaysWhichLotsDidNotComeThrough()
+    {
+        await SaveAsync(SmallFab.Project.ReplaceScenario(LotStart.Draw(
+            SmallFab.Inspect.Value,
+            [LotStart.Step("start", "flow.start"), LotStart.Step("no", "check.fail", new Field("reason", "the lid of {machine.name} is open"))],
+            "start.next > no.in")));
+
+        var (code, output, _) = await RunAsync(TestContext.Current.CancellationToken, _folder.Path, "--line", "--lots", "3", "--report", Report);
+        Assert.Equal(1, code);
+        Assert.Contains("0 lots done, 3 on hold", output, StringComparison.Ordinal);
+        Assert.Contains("SGS3019", output, StringComparison.Ordinal);
+        Assert.Equal(3, output.Split("the lid of Tester 01 is open").Length - 1);
+
+        var one = (await ReportAsync()).Descendants("testcase").Single();
+        Assert.Equal("SGS3019", (string)one.Element("failure")!.Attribute("type")!);
+        Assert.Contains("Held at step", one.Element("system-out")!.Value, StringComparison.Ordinal);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task AProjectThatMakesNothingHasNoLine()
+    {
+        await SaveAsync(LotStart.Project);
+
+        var (code, _, error) = await RunAsync(TestContext.Current.CancellationToken, _folder.Path, "--line");
+        Assert.Equal(2, code);
+        Assert.Contains("makes nothing", error, StringComparison.Ordinal);
+    }
+
     [Fact(Timeout = 60_000)]
     public async Task WhatDoesNotEndIsStopped()
     {
@@ -145,7 +202,9 @@ public sealed class HeadlessTests : IDisposable
     [InlineData("It does not say which project")]
     [InlineData("Something is missing after --scenario", ".", "--scenario")]
     [InlineData("Something is missing after --report", ".", "--report", "--speed", "2")]
-    [InlineData("--speed cannot be 21", ".", "--speed", "21")]
+    [InlineData("--speed cannot be 1001", ".", "--speed", "1001")]
+    [InlineData("--lots cannot be 1.5", ".", "--line", "--lots", "1.5")]
+    [InlineData("--lots cannot be 0", ".", "--lots", "0")]
     [InlineData("--speed cannot be 1,5", ".", "--speed", "1,5")]
     [InlineData("--timeout cannot be 0", ".", "--timeout", "0")]
     [InlineData("There is no option --quick", ".", "--quick")]
@@ -174,7 +233,7 @@ public sealed class HeadlessTests : IDisposable
 
         Assert.Equal(0, code);
         var takes = Options(output, @"^  (--.*)$");
-        Assert.Equal(6, takes.Length);
+        Assert.Equal(8, takes.Length);
         Assert.Equal(takes, Options(page, @"^\| `(--.*)$"));
 
         // An option, what it takes, and the numbers that are said about it.

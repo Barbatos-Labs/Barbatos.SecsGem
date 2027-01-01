@@ -3,6 +3,7 @@
     <Project Path="src/App/Barbatos.SecsGemStudio.App.csproj" />
     <Project Path="src/Application.Abstractions/Barbatos.SecsGemStudio.Application.Abstractions.csproj" />
     <Project Path="src/Application/Barbatos.SecsGemStudio.Application.csproj" />
+    <Project Path="src/Codes/Barbatos.SecsGemStudio.Codes.csproj" />
     <Project Path="src/Domain/Barbatos.SecsGemStudio.Domain.csproj" />
     <Project Path="src/Manual/Barbatos.SecsGemStudio.Manual.csproj" />
     <Project Path="src/Mcp.Abstractions/Barbatos.SecsGemStudio.Mcp.Abstractions.csproj" />

@@ -166,7 +166,8 @@ internal sealed partial class SecsGemNodes
 
         try
         {
-            return SmlConvert.ParseSml(sml);
+            // What is in the field has been filled in for the lot, and what a template has has not.
+            return SmlConvert.ParseSml(context.Filled(sml));
         }
         catch (SecsException exception)
         {

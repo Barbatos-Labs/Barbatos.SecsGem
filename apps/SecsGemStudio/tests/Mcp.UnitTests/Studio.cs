@@ -5,6 +5,7 @@
 
 using System.IO.Pipes;
 using System.Text.Json;
+using Barbatos.SecsGemStudio.Codes;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Persistence;
@@ -29,6 +30,7 @@ internal sealed class Studio : IAsyncDisposable
             .AddSingleton(time ?? TimeProvider.System)
             .AddStudioPersistence()
             .AddSimulation()
+            .AddStudioCodes()
             .AddStudioSecsGem()
             .AddStudioRunning()
             .AddStudioMcp(Pipe);

@@ -67,9 +67,13 @@ public interface INodeContext
     /// <summary>Gets what is at an input, or nothing.</summary>
     object? Input(string port);
 
-    /// <summary>Gets what a variable of the scenario holds.</summary>
+    /// <summary>Gets what a variable of the scenario holds, or what the lot has under one of the <see cref="Domain.Production.Blanks"/>.</summary>
     /// <exception cref="NodeFailedException">There is no such variable.</exception>
     ParameterValue Variable(string name);
+
+    /// <summary>Fills in what a text has in braces for the lot. What is in a field has been filled in already.</summary>
+    /// <exception cref="NodeFailedException">There is no lot, and the text is about one.</exception>
+    string Filled(string text);
 }
 
 /// <summary>What a node can see and do when its turn has come.</summary>
@@ -90,6 +94,13 @@ public interface IStepContext : INodeContext
     /// <summary>Changes a variable of the scenario.</summary>
     /// <exception cref="NodeFailedException">There is no such variable.</exception>
     void SetVariable(string name, ParameterValue value);
+
+    /// <summary>Gives a number from nought to one, less than one. It is chance, and the same again for the same seed.</summary>
+    double Roll();
+
+    /// <summary>Says that a unit of the lot came out bad here.</summary>
+    /// <exception cref="NodeFailedException">There is no lot, or none of its units is meant.</exception>
+    void Reject(string reason);
 
     /// <summary>Asks whether an earlier wait of this way has had something already.</summary>
     bool HasTaken(object what);
@@ -131,7 +142,8 @@ public sealed class NodeFailedException(Issue issue, Exception? inner = null) : 
 /// <param name="Clock">The simulated clock.</param>
 /// <param name="Trace">The trace.</param>
 /// <param name="MayLeaveStudio">Whether they may reach real systems.</param>
-public sealed record RunSetup(SimulationProject Project, TimeProvider Clock, ITraceSink Trace, bool MayLeaveStudio = false);
+/// <param name="Pace">What they tell when something is on its way. Nothing, if the clock is one that waits for nobody.</param>
+public sealed record RunSetup(SimulationProject Project, TimeProvider Clock, ITraceSink Trace, bool MayLeaveStudio = false, IRunPace? Pace = null);
 
 /// <summary>Makes what does the work of some kinds of node.</summary>
 public interface INodeKit

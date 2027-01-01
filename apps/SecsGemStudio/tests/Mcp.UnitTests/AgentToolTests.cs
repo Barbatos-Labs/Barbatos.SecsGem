@@ -28,11 +28,11 @@ public sealed class AgentToolTests
         var tools = await agent.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            ["customer_export", "customer_get", "equipment_get", "message_search", "node_catalog", "project_apply_edits", "project_get", "project_validate", "run_breakpoints", "run_continue", "run_do", "run_pause", "run_start", "run_stop", "run_wait", "scenario_get", "trace_query"],
+            ["customer_export", "customer_get", "equipment_get", "line_get", "lot_release", "message_search", "node_catalog", "product_get", "project_apply_edits", "project_get", "project_validate", "run_breakpoints", "run_continue", "run_do", "run_pause", "run_start", "run_stop", "run_wait", "scenario_get", "trace_query"],
             tools.Select(tool => tool.Name).Order(StringComparer.Ordinal));
         Assert.All(tools, tool => Assert.Equal("object", tool.JsonSchema.GetProperty("type").GetString()));
         Assert.Equal(
-            ["customer_export", "project_apply_edits", "run_breakpoints", "run_continue", "run_do", "run_pause", "run_start", "run_stop"],
+            ["customer_export", "lot_release", "project_apply_edits", "run_breakpoints", "run_continue", "run_do", "run_pause", "run_start", "run_stop"],
             tools.Where(tool => tool.ProtocolTool.Annotations?.ReadOnlyHint != true).Select(tool => tool.Name).Order(StringComparer.Ordinal));
 
         // Every kind of edit is in it by its name, and a value says what it can be.
@@ -422,6 +422,83 @@ public sealed class AgentToolTests
 
         run.Stop();
         await run.Completion.WaitAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>From a project that makes nothing to a line that runs, and a lot that an agent lets go on.</summary>
+    [Fact(Timeout = 60_000)]
+    public async Task AnAgentBuildsALineAndRunsIt()
+    {
+        await using var studio = new Studio(SmallFab.Project with { Products = [], Plan = new(), Scenarios = SmallFab.Project.Scenarios.RemoveAll(scenario => scenario.Id == SmallFab.Inspect) });
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+        Assert.Contains("SGS3017", (await agent.RefusedAsync("run_start")).ToString(), StringComparison.Ordinal);
+        Assert.Contains("No line has run", ErrorOf(await agent.RefusedAsync("line_get")), StringComparison.Ordinal);
+
+        await agent.AskAsync("project_apply_edits", """
+            { "label": "Chips", "edits": [
+              { "kind": "putScenario", "id": "look", "name": "Look" },
+              { "kind": "putNodes", "scenario": "look", "nodes": [
+                { "id": "start", "type": "flow.start" },
+                { "id": "units", "type": "lot.units" },
+                { "id": "odd", "type": "flow.chance", "parameters": { "percent": 50 } },
+                { "id": "take-out", "type": "lot.reject", "parameters": { "reason": "odd" } },
+                { "id": "first", "type": "flow.switch", "parameters": { "cases": [ "chip-1" ] } },
+                { "id": "lot", "type": "data.variable", "parameters": { "variable": "lot.id" } },
+                { "id": "closed", "type": "check.fail", "parameters": { "reason": "{lot.id} has no papers" } } ] },
+              { "kind": "connect", "scenario": "look", "edges": [
+                { "from": "start.next", "to": "units.in" }, { "from": "units.body", "to": "odd.in" }, { "from": "odd.yes", "to": "take-out.in" },
+                { "from": "units.done", "to": "first.in" }, { "from": "lot.value", "to": "first.value" }, { "from": "first.case:chip-1", "to": "closed.in" } ] },
+              { "kind": "putProduct", "id": "chip", "product": { "name": "Chip", "lotCode": "chip-{number}", "lotSize": 10, "route": [
+                { "name": "Saw", "machines": [ "saw-01" ], "preparation": "make-ready", "scenario": "process", "seconds": 20 },
+                { "name": "Look", "machines": [ "test-01" ], "scenario": "look" } ] } },
+              { "kind": "setPlan", "plan": { "releaseSeconds": 5, "mostLots": 4 } } ] }
+            """);
+
+        var project = await agent.AskAsync("project_get");
+        Assert.Equal(2, project.GetProperty("products")[0].GetProperty("steps").GetInt32());
+        Assert.Equal(4, project.GetProperty("plan").GetProperty("mostLots").GetInt32());
+        Assert.Equal(0, project.GetProperty("errors").GetInt32());
+        Assert.Equal("make-ready", (await agent.AskAsync("product_get", """{ "product": "chip" }""")).GetProperty("product").GetProperty("route")[0].GetProperty("preparation").GetString());
+
+        Assert.Contains("from 0.1 to 1000", ErrorOf(await agent.RefusedAsync("run_start", """{ "speed": 2000 }""")), StringComparison.Ordinal);
+        await agent.AskAsync("run_start", """{ "speed": 1000 }""");
+        var run = studio.Runs.Current!;
+        await run.SeeAsync<LotChanged>(changed => changed is { Lot: "chip-1", State: LotState.Held }, TestContext.Current.CancellationToken);
+        await run.SeeAsync<LotChanged>(changed => changed is { Lot: "chip-3", State: LotState.Done }, TestContext.Current.CancellationToken);
+
+        // It is held, with what it is held for, and the others have gone by.
+        var line = await agent.AskAsync("line_get", """{ "states": [ "held" ] }""");
+        var held = Assert.Single(line.GetProperty("lots").EnumerateArray());
+        Assert.Equal(("chip-1", "Look"), (held.GetProperty("id").GetString(), held.GetProperty("step").GetString()));
+        Assert.Contains("chip-1 has no papers", held.GetProperty("trouble").ToString(), StringComparison.Ordinal);
+        Assert.Equal(1, line.GetProperty("count").GetProperty("held").GetInt32());
+        Assert.Equal(["saw-01", "test-01"], line.GetProperty("machines").EnumerateArray().Select(machine => machine.GetProperty("machine").GetString()!));
+
+        var one = await agent.AskAsync("line_get", """{ "lot": "chip-1" }""");
+        Assert.Equal(["Saw", "Look"], one.GetProperty("lot").GetProperty("visits").EnumerateArray().Select(visit => visit.GetProperty("step").GetString()!));
+        Assert.Equal(10, one.GetProperty("units").GetArrayLength());
+        Assert.Contains(one.GetProperty("units").EnumerateArray(), unit => unit.TryGetProperty("reason", out var reason) && reason.GetString() == "odd");
+
+        // What happened with a lot, and with a machine.
+        var told = await agent.AskAsync("trace_query", """{ "lot": "chip-1", "most": 300 }""");
+        Assert.All(told.GetProperty("events").EnumerateArray(), happened => Assert.Equal("chip-1", happened.GetProperty("lot").GetString()));
+        Assert.Contains(told.GetProperty("events").EnumerateArray(), happened => happened.GetProperty("kind").GetString() == "lot" && happened.GetProperty("state").GetString() == "held");
+        Assert.Contains(told.GetProperty("events").EnumerateArray(), happened => happened.GetProperty("kind").GetString() == "message");
+        told = await agent.AskAsync("trace_query", """{ "machine": "test-01", "most": 300 }""");
+        Assert.NotEmpty(told.GetProperty("events").EnumerateArray());
+        Assert.DoesNotContain("saw-01", told.ToString(), StringComparison.Ordinal);
+
+        await agent.AskAsync("lot_release", """{ "lot": "chip-1" }""");
+        await run.SeeAsync<LotChanged>(changed => changed is { Lot: "chip-1", State: LotState.Running, Step: 1 } && changed.At.TotalSeconds > held.GetProperty("since").GetDouble(), TestContext.Current.CancellationToken);
+        Assert.Contains("is not on hold", ErrorOf(await agent.RefusedAsync("lot_release", """{ "lot": "chip-3" }""")), StringComparison.Ordinal);
+
+        var wait = await agent.AskAsync("run_wait", """{ "seconds": 0 }""");
+        Assert.True(wait.GetProperty("line").GetProperty("done").GetInt64() >= 2);
+        await agent.AskAsync("run_stop");
+        await run.Completion.WaitAsync(TestContext.Current.CancellationToken);
+
+        // All of it was one step for the user.
+        studio.Bus.Undo();
+        Assert.Empty(studio.Project.Products);
     }
 
     [Fact(Timeout = 60_000)]

@@ -8,6 +8,7 @@ using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Production;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Tests;
 using Microsoft.Extensions.DependencyInjection;
@@ -128,6 +129,47 @@ public sealed class FolderProjectStoreTests : IDisposable
             Assert.DoesNotContain('\r', written);
             Assert.EndsWith("\n", written, StringComparison.Ordinal);
         }
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task AProductIsAFileAndThePlanIsInTheProject()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var project = SmallFab.Project with { Plan = new() { ReleaseSeconds = 12.5m, MostLots = 3, Lots = 7, HotRate = 0.5m, MoveSeconds = 0, Seed = -4 } };
+
+        await _store.SaveAsync(project, _folder.Path, stamp: null, cancellationToken: token);
+        Assert.Equal(project, (await _store.LoadAsync(_folder.Path, token)).Project);
+        Assert.Equal(["products/driver.json", "products/sensor.json"], _folder.Files.Where(path => path.StartsWith("products/", StringComparison.Ordinal)));
+        Assert.Contains("\"materials\": [", File.ReadAllText(_folder["products/sensor.json"]), StringComparison.Ordinal);
+
+        // What is not in the file is what a new one has.
+        File.WriteAllText(_folder["products/driver.json"], """{ "name": "Driver", "route": [ { "name": "Saw", "machines": [ "saw-01" ] } ] }""");
+        var driver = (await _store.LoadAsync(_folder.Path, token)).Project.FindProduct(SmallFab.Driver);
+        Assert.Equal(new Product { Id = SmallFab.Driver, Name = "Driver", Route = [new() { Name = "Saw", Machines = [SmallFab.Saw] }] }, driver);
+
+        // And what is gone is no file any more.
+        var read = await _store.LoadAsync(_folder.Path, token);
+        await _store.SaveAsync(project with { Products = [], Plan = new() }, _folder.Path, read.Stamp, cancellationToken: token);
+        Assert.DoesNotContain(_folder.Files, path => path.StartsWith("products/", StringComparison.Ordinal));
+        Assert.DoesNotContain("plan", File.ReadAllText(_folder["project.json"]), StringComparison.Ordinal);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("""{ "name": "P", "route": [ { "name": "Saw", "machines": [ "saw-01", "saw-01" ] } ] }""", "There are two of the machine 'saw-01'.")]
+    [InlineData("""{ "name": "P", "route": [ { "machines": [] } ] }""", "name")]
+    [InlineData("""{ "name": "P", "route": [ { "name": "" } ] }""", "'' is not a name")]
+    [InlineData("""{ "name": "P", "route": [ { "name": "Saw", "scenario": "Not An Id" } ] }""", "'Not An Id' is not an identifier")]
+    [InlineData("""{ "name": "P", "route": [ { "name": "Saw", "minutes": 1 } ] }""", "minutes")]
+    [InlineData("""{ "name": "P", "lotSize": 1.5 }""", "$.lotSize")]
+    public async Task AFileOfAProductThatMeansNothingIsNamed(string text, string says)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await _store.SaveAsync(SmallFab.Project, _folder.Path, stamp: null, cancellationToken: token);
+        File.WriteAllText(_folder["products/driver.json"], text);
+
+        var problem = Assert.Single((await Assert.ThrowsAsync<ProjectFormatException>(() => _store.LoadAsync(_folder.Path, token))).Problems);
+        Assert.Equal("products/driver.json", problem.File);
+        Assert.Contains(says, problem.Message, StringComparison.Ordinal);
     }
 
     [Fact(Timeout = 15_000)]

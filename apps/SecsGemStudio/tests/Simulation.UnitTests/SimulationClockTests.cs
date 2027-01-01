@@ -3,6 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using Microsoft.Extensions.Time.Testing;
 using Barbatos.SecsGemStudio.Tests;
 
@@ -43,7 +45,7 @@ public sealed class SimulationClockTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(20.1)]
+    [InlineData(1000.1)]
     [InlineData(-1)]
     [InlineData(double.NaN)]
     public void DoesNotGoAtJustAnySpeed(double speed)
@@ -124,6 +126,107 @@ public sealed class SimulationClockTests
         await Task.Delay(TimeSpan.FromMilliseconds(50.3), clock, TestContext.Current.CancellationToken);
 
         Assert.True(clock.Elapsed - began >= TimeSpan.FromMilliseconds(50.3));
+    }
+
+    /// <summary>
+    /// A fast clock goes by steps, and sleeps in between. Once it was told to sleep for ever, which is what minus one
+    /// millisecond means, when the next timer was that near.
+    /// </summary>
+    [Fact(Timeout = 30_000)]
+    public async Task AFastClockNeverSleepsForEver()
+    {
+        using var clock = new SimulationClock(TimeProvider.System, RunRequest.FastestSpeed);
+
+        // Each as far away as it takes for the next to be found at another part of a millisecond.
+        for (var number = 0; number < 300; number++)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(200 + (number * 17.3)), clock, TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(clock.Elapsed >= TimeSpan.FromMilliseconds(Enumerable.Range(0, 300).Sum(number => 200 + (number * 17.3)) - 1), $"{clock.Elapsed}");
+    }
+
+    /// <summary>A run puts it away when it is over, and so does whoever has the run.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task AFastClockCanBePutAwayTwice()
+    {
+        var clock = new SimulationClock(TimeProvider.System, RunRequest.FastestSpeed);
+        await Task.Delay(TimeSpan.FromSeconds(5), clock, TestContext.Current.CancellationToken);
+        clock.Dispose();
+
+        // What its thread slept on is gone when that has ended.
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        clock.Dispose();
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task AFastClockStopsAtEveryTimer()
+    {
+        using var clock = new SimulationClock(TimeProvider.System, RunRequest.FastestSpeed, isPaused: true);
+        var rang = new ConcurrentQueue<(int Number, TimeSpan At)>();
+        var all = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var timers = Enumerable.Range(1, 50).Select(number => clock.CreateTimer(
+            _ =>
+            {
+                rang.Enqueue((number, clock.Elapsed));
+
+                if (rang.Count == 50)
+                {
+                    all.TrySetResult();
+                }
+            },
+            null,
+            TimeSpan.FromSeconds(number * 10),
+            Timeout.InfiniteTimeSpan)).ToArray();
+
+        clock.IsPaused = false;
+        await all.Task.WaitAsync(TestContext.Current.CancellationToken);
+
+        // In their order, and none of them long after its time: whoever it wakes has all of it to do with what is next.
+        Assert.Equal(Enumerable.Range(1, 50), rang.Select(one => one.Number));
+        Assert.All(rang, one => Assert.InRange(one.At.TotalSeconds, one.Number * 10, (one.Number * 10) + 5));
+        Assert.All(timers, timer => timer.Dispose());
+    }
+
+    /// <summary>What waits for an answer waits by this clock, and the answer comes by the one on the wall.</summary>
+    [Theory(Timeout = 30_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AFastClockIsCarefulWhileSomebodyHasToDo(bool isWork)
+    {
+        using var clock = new SimulationClock(TimeProvider.System, RunRequest.FastestSpeed);
+
+        using (isWork ? clock.Working() : clock.Careful(TimeSpan.FromHours(1)))
+        {
+            var (real, began) = (Stopwatch.StartNew(), clock.Elapsed);
+            await Task.Delay(60, TestContext.Current.CancellationToken);
+            var went = clock.Elapsed - began;
+            Assert.True(went <= (real.Elapsed * RunRequest.CarefulSpeed) + TimeSpan.FromMilliseconds(1), $"{went} in {real.Elapsed}");
+            Assert.True(went >= TimeSpan.FromMilliseconds(60 * RunRequest.CarefulSpeed * 0.9), $"{went} in {real.Elapsed}");
+        }
+
+        // And then it goes on as it did: an hour is over in seconds.
+        await Task.Delay(TimeSpan.FromHours(1), clock, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>An answer that never comes does not hold a shift up.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task NobodyIsCarefulForLongerThanItTakes()
+    {
+        using var clock = new SimulationClock(TimeProvider.System, RunRequest.FastestSpeed);
+        _ = clock.Careful(TimeSpan.FromSeconds(2));
+
+        await Task.Delay(TimeSpan.FromHours(2), clock, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public void AClockIsPutAwayTwiceAsWellAsOnce()
+    {
+        var clock = new SimulationClock(TimeProvider.System, RunRequest.FastestSpeed);
+
+        clock.Dispose();
+        clock.Dispose();
     }
 
     [Fact]

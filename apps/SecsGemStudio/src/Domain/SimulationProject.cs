@@ -5,6 +5,7 @@
 
 using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Production;
 
 namespace Barbatos.SecsGemStudio.Domain;
 
@@ -37,6 +38,12 @@ public sealed record SimulationProject
     /// <summary>Gets what is different for which customer, in the order of their identifiers.</summary>
     public ValueList<CustomerProfile> Customers { get; init => field = InOrder(value, customer => customer.Id); } = [];
 
+    /// <summary>Gets what the factory makes and how, in the order of their identifiers.</summary>
+    public ValueList<Product> Products { get; init => field = InOrder(value, product => product.Id); } = [];
+
+    /// <summary>Gets how the factory is kept busy.</summary>
+    public ProductionPlan Plan { get; init; } = new();
+
     /// <summary>Asks whether a text can be shown as the name of something.</summary>
     public static bool IsName(string? name)
         => name is { Length: > 0 and <= 120 } && !name.Any(char.IsControl) && !char.IsWhiteSpace(name[0]) && !char.IsWhiteSpace(name[^1]);
@@ -55,6 +62,9 @@ public sealed record SimulationProject
 
     /// <summary>Looks for a customer.</summary>
     public CustomerProfile? FindCustomer(Id<CustomerProfile> id) => Customers.Find(customer => customer.Id == id);
+
+    /// <summary>Looks for a product.</summary>
+    public Product? FindProduct(Id<Product> id) => Products.Find(product => product.Id == id);
 
     /// <summary>Gets a scenario and those that it runs, however deep, each of them once.</summary>
     /// <param name="first">The scenario.</param>
@@ -84,19 +94,44 @@ public sealed record SimulationProject
         }
     }
 
+    /// <summary>Gets all that the machines of the line go through, each scenario once.</summary>
+    public IEnumerable<Scenario> ScenariosOfLine() => Steps()
+        .SelectMany(step => new[] { step.Preparation, step.Scenario })
+        .OfType<Id<Scenario>>()
+        .Distinct()
+        .SelectMany(ScenariosFrom)
+        .DistinctBy(scenario => scenario.Id);
+
+    /// <summary>Gets the machines that go through a scenario because of a route, whether they begin with it or not.</summary>
+    /// <remarks>A node in it that names no machine is about each of these.</remarks>
+    public IEnumerable<Id<Endpoint>> MachinesOf(Id<Scenario> scenario)
+        => Steps().Where(step => Leads(step.Preparation, scenario) || Leads(step.Scenario, scenario)).SelectMany(step => step.Machines).Distinct();
+
+    /// <summary>Asks whether a scenario is gone through for a lot, and not only before the first.</summary>
+    public bool IsForLots(Id<Scenario> scenario) => Steps().Any(step => Leads(step.Scenario, scenario));
+
+    /// <summary>Asks whether a step of a route leads to a scenario.</summary>
+    /// <param name="first">What the step begins with, or nothing.</param>
+    /// <param name="scenario">The scenario.</param>
+    public bool Leads(Id<Scenario>? first, Id<Scenario> scenario) => first is { } id && (id == scenario || ScenariosFrom(id).Any(found => found.Id == scenario));
+
     /// <summary>Finds the links to the machines that a scenario and those inside it are about.</summary>
-    public IEnumerable<Link> LinksFrom(Id<Scenario> first)
+    /// <param name="first">The scenario, or nothing for the line.</param>
+    public IEnumerable<Link> LinksFrom(Id<Scenario>? first)
     {
-        var machines = ScenariosFrom(first).SelectMany(scenario => scenario.Nodes).Select(node => node.Endpoint).ToHashSet();
+        var scenarios = first is { } id ? ScenariosFrom(id) : ScenariosOfLine();
+        var machines = scenarios.SelectMany(scenario => scenario.Nodes).Select(node => node.Endpoint).ToHashSet();
+        machines.UnionWith((first is { } one ? MachinesOf(one) : Steps().SelectMany(step => step.Machines)).Select(machine => (Id<Endpoint>?)machine));
         return Links.Where(link => machines.Contains(link.Equipment.Endpoint));
     }
 
     /// <summary>Asks whether a scenario, or one inside it, has to do with somebody outside Studio.</summary>
-    public bool LeadsOutside(Id<Scenario> first) => LinksFrom(first).Any(link => link.IsOutside);
+    /// <param name="first">The scenario, or nothing for the line.</param>
+    public bool LeadsOutside(Id<Scenario>? first) => LinksFrom(first).Any(link => link.IsOutside);
 
     /// <summary>
     /// Takes a host or a machine out, with its links and with what is different about them for whom. The nodes
-    /// about it stay and are about none.
+    /// about it stay and are about none, and the steps of a route have one less.
     /// </summary>
     public SimulationProject RemoveEndpoint(Id<Endpoint> id) => this with
     {
@@ -111,6 +146,7 @@ public sealed record SimulationProject
             Endpoints = customer.Endpoints.RemoveAll(change => change.Endpoint == id),
             Links = customer.Links.RemoveAll(change => FindLink(change.Link)?.Joins(id) == true),
         }),
+        Products = Products.Map(product => product with { Route = product.Route.Map(step => step with { Machines = step.Machines.RemoveAll(machine => machine == id) }) }),
     };
 
     /// <summary>Puts a customer in the place of the one with the same identifier.</summary>
@@ -124,6 +160,8 @@ public sealed record SimulationProject
     {
         Scenarios = Scenarios.Map(existing => existing.Id == scenario.Id ? scenario : existing),
     };
+
+    private IEnumerable<Operation> Steps() => Products.SelectMany(product => product.Route);
 
     private static ValueList<T> InOrder<T, TOwner>(ValueList<T> items, Func<T, Id<TOwner>> id)
     {

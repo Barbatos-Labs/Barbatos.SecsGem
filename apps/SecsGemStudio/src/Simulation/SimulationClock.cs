@@ -7,12 +7,32 @@ namespace Barbatos.SecsGemStudio.Simulation;
 
 /// <summary>A clock that goes faster or slower than the real one, or stands still.</summary>
 /// <remarks>
+/// <para>
 /// Both ends of every link go by it, so T3 to T8, a Linktest and a delay in a scenario keep their proportions
 /// whatever the speed is. Changing the speed keeps what has gone by, and moves every timer that has begun.
+/// </para>
+/// <para>
+/// Faster than <see cref="RunRequest.CarefulSpeed"/> it goes by steps, and only while nobody has anything to do: from
+/// one timer to the next, and never past one. While a node works or a message waits for its answer it goes at the
+/// careful speed. So a shift is over in half a minute, and no answer is late because of that.
+/// </para>
 /// </remarks>
-public sealed class SimulationClock : TimeProvider, IDisposable
+public sealed class SimulationClock : TimeProvider, IRunPace, IDisposable
 {
     private static readonly TimeSpan LongestAlarm = TimeSpan.FromMilliseconds(int.MaxValue);
+
+    // For how long nothing may have happened before a fast clock goes on. What woke somebody may not have come to the one
+    // who has to do with it yet, and neither of them says so.
+    private static readonly TimeSpan Quiet = TimeSpan.FromMicroseconds(200);
+
+    // For how long it waits for a queue of the runtime that others fill as well.
+    private static readonly TimeSpan LongestQueue = TimeSpan.FromMilliseconds(20);
+
+    // What is not worth sleeping for.
+    private static readonly TimeSpan ShortestSleep = TimeSpan.FromMilliseconds(2);
+
+    // How long it sleeps at the most. It is only there to be looked at then.
+    private static readonly TimeSpan LongestSleep = TimeSpan.FromMilliseconds(15);
 
     private readonly Lock _gate = new();
     private readonly TimeProvider _real;
@@ -23,6 +43,10 @@ public sealed class SimulationClock : TimeProvider, IDisposable
     private long _elapsed;
     private long _order;
     private double _speed;
+    private int _busy;
+    private long _lastActivity;
+
+    private AutoResetEvent? _wake;
     private bool _isPaused;
     private bool _isDisposed;
 
@@ -39,6 +63,7 @@ public sealed class SimulationClock : TimeProvider, IDisposable
         _origin = real.GetUtcNow();
         _realBase = real.GetTimestamp();
         _alarm = real.CreateTimer(static state => ((SimulationClock)state!).Ring(), this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        SetPump();
     }
 
     /// <inheritdoc/>
@@ -82,6 +107,7 @@ public sealed class SimulationClock : TimeProvider, IDisposable
             {
                 Rebase();
                 _speed = value;
+                SetPump();
                 SetAlarm();
             }
         }
@@ -104,6 +130,7 @@ public sealed class SimulationClock : TimeProvider, IDisposable
             {
                 Rebase();
                 _isPaused = value;
+                SetPump();
                 SetAlarm();
             }
         }
@@ -125,13 +152,33 @@ public sealed class SimulationClock : TimeProvider, IDisposable
         return timer;
     }
 
+    /// <summary>Says that something is being done until what this gives is disposed.</summary>
+    public IDisposable Working() => new Work(this);
+
+    /// <inheritdoc/>
+    public IDisposable Careful(TimeSpan atMost)
+    {
+        var work = new Work(this);
+        work.EndAfter(atMost);
+        return work;
+    }
+
+    /// <summary>Says that something has just happened, and that somebody may have to do because of it.</summary>
+    public void Touch() => Volatile.Write(ref _lastActivity, _real.GetTimestamp());
+
     /// <summary>Stops it. No timer of it comes any more.</summary>
     public void Dispose()
     {
         lock (_gate)
         {
+            if (_isDisposed)
+            {
+                return;
+            }
+
             _isDisposed = true;
             _due.Clear();
+            _wake?.Set();
         }
 
         _alarm.Dispose();
@@ -142,14 +189,66 @@ public sealed class SimulationClock : TimeProvider, IDisposable
             ? speed
             : throw new ArgumentOutOfRangeException(nameof(speed), speed, $"A clock goes at {RunRequest.SlowestSpeed} to {RunRequest.FastestSpeed} times the real one.");
 
+    /// <summary>Gets a value indicating whether it goes by steps while nobody has to do.</summary>
+    private bool IsFast => _speed > RunRequest.CarefulSpeed;
+
+    /// <summary>Gets a value indicating whether it goes by steps now.</summary>
+    private bool IsStepping => IsFast && _busy == 0;
+
+    /// <summary>Gets how fast it goes while it does not go by steps.</summary>
+    private double Rate => Math.Min(_speed, RunRequest.CarefulSpeed);
+
     private long Now()
-        => _isPaused ? _elapsed : _elapsed + (long)(_real.GetElapsedTime(_realBase).Ticks * _speed);
+        => _isPaused || IsStepping ? _elapsed : _elapsed + (long)(_real.GetElapsedTime(_realBase).Ticks * Rate);
 
     /// <summary>Keeps what has gone by, before something about the going changes.</summary>
     private void Rebase()
     {
         _elapsed = Now();
         _realBase = _real.GetTimestamp();
+    }
+
+    /// <summary>Has a fast clock go on by itself.</summary>
+    private void SetPump()
+    {
+        if (IsFast && _wake is null && !_isDisposed)
+        {
+            // No timer of a computer is as fine as this has to be, and on Windows it is not even nearly so.
+            _wake = new AutoResetEvent(initialState: false);
+            new Thread(Pump) { IsBackground = true, Name = "Simulation clock" }.UnsafeStart(_wake);
+        }
+    }
+
+    private void Begin()
+    {
+        Touch();
+
+        if (IsStepping && !_isPaused)
+        {
+            Rebase();
+            _busy++;
+            SetAlarm();
+        }
+        else
+        {
+            _busy++;
+        }
+    }
+
+    private void End()
+    {
+        Touch();
+
+        if (_busy == 1 && IsFast && !_isPaused)
+        {
+            Rebase();
+            _busy--;
+            SetAlarm();
+        }
+        else
+        {
+            _busy--;
+        }
     }
 
     /// <summary>Has the real clock call when the first timer is due.</summary>
@@ -160,51 +259,206 @@ public sealed class SimulationClock : TimeProvider, IDisposable
             return;
         }
 
-        if (_isPaused || _due.Min is not { } first)
+        if (IsStepping)
+        {
+            _wake!.Set();
+        }
+
+        if (_isPaused || IsStepping || _due.Min is not { } first)
         {
             _alarm.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             return;
         }
 
         // Up to a whole millisecond: a real timer drops the rest, and would come too early again and again.
-        var left = TimeSpan.FromTicks(Math.Max(0, first.Due - Now())) / _speed;
+        var left = TimeSpan.FromTicks(Math.Max(0, first.Due - Now())) / Rate;
         var wait = left >= LongestAlarm ? LongestAlarm : TimeSpan.FromMilliseconds(Math.Ceiling(left.TotalMilliseconds));
         _alarm.Change(wait, Timeout.InfiniteTimeSpan);
     }
 
     private void Ring()
     {
-        List<Entry>? due = null;
+        List<Entry> due;
 
         lock (_gate)
         {
-            if (_isDisposed || _isPaused)
+            if (_isDisposed || _isPaused || IsStepping)
             {
                 return;
             }
 
-            var now = Now();
-
-            while (_due.Min is { } first && first.Due <= now)
-            {
-                _due.Remove(first);
-                (due ??= []).Add(first);
-
-                if (first.Period > 0)
-                {
-                    first.Due = Math.Max(first.Due + first.Period, now);
-                    first.Order = ++_order;
-                    _due.Add(first);
-                }
-            }
-
+            due = TakeDue(Now());
             SetAlarm();
         }
 
+        Call(due);
+    }
+
+    /// <summary>Goes by steps, on a thread of its own, for as long as it is a fast one.</summary>
+    private void Pump(object? state)
+    {
+        using var wake = (AutoResetEvent)state!;
+
+        while (true)
+        {
+            TimeSpan wait;
+            List<Entry> due;
+
+            lock (_gate)
+            {
+                if (_isDisposed)
+                {
+                    return;
+                }
+
+                wait = Step(out due);
+            }
+
+            Call(due);
+
+            if (wait == Timeout.InfiniteTimeSpan)
+            {
+                wake.WaitOne();
+            }
+            else if (wait > ShortestSleep)
+            {
+                // It may sleep longer than it is told, and is awake in time.
+                wake.WaitOne(wait - (ShortestSleep / 2));
+            }
+            else
+            {
+                Thread.SpinWait(20);
+            }
+        }
+    }
+
+    /// <summary>Goes as far as it can by now.</summary>
+    /// <returns>For how long nothing can come of another try.</returns>
+    /// <remarks>
+    /// It goes from what happened last, and does not make up for the time that the others needed: a timer that goes with
+    /// an answer has to be as far away as its seconds say, or it runs out while the answer is being read.
+    /// </remarks>
+    private TimeSpan Step(out List<Entry> due)
+    {
+        due = [];
+
+        if (_isPaused || !IsStepping)
+        {
+            return Timeout.InfiniteTimeSpan;
+        }
+
+        var quiet = _real.GetElapsedTime(Math.Max(_realBase, Volatile.Read(ref _lastActivity)));
+
+        if (quiet < Quiet || (quiet < LongestQueue && ThreadPool.PendingWorkItemCount > 0))
+        {
+            return TimeSpan.Zero;
+        }
+
+        var goal = _elapsed + (long)(quiet.Ticks * _speed);
+
+        if (_due.Min is not { } first)
+        {
+            (_elapsed, _realBase) = (goal, _real.GetTimestamp());
+            return LongestSleep;
+        }
+
+        if (first.Due <= goal)
+        {
+            _elapsed = Math.Max(_elapsed, first.Due);
+            due = TakeDue(_elapsed);
+            return TimeSpan.Zero;
+        }
+
+        // What is there to be looked at goes on in between, and what somebody waits for comes when it is time.
+        (_elapsed, _realBase) = (goal, _real.GetTimestamp());
+        var left = TimeSpan.FromTicks((long)((first.Due - goal) / _speed));
+        return left < LongestSleep ? left : LongestSleep;
+    }
+
+    /// <summary>Takes the timers that are due. From here to the end of what they call there is somebody who has to do.</summary>
+    private List<Entry> TakeDue(long now)
+    {
+        var due = new List<Entry>();
+
+        while (_due.Min is { } first && first.Due <= now)
+        {
+            _due.Remove(first);
+            due.Add(first);
+
+            if (first.Period > 0)
+            {
+                first.Due = Math.Max(first.Due + first.Period, now);
+                first.Order = ++_order;
+                _due.Add(first);
+            }
+        }
+
+        for (var count = due.Count; count > 0; count--)
+        {
+            Begin();
+        }
+
+        return due;
+    }
+
+    private static void Call(List<Entry> due)
+    {
         // Each on its own, as the timers of the runtime do it: what one of them wakes may take its time.
-        foreach (var timer in due ?? [])
+        foreach (var timer in due)
         {
             ThreadPool.UnsafeQueueUserWorkItem(static timer => timer.Call(), timer, preferLocal: false);
+        }
+    }
+
+    /// <summary>Something that is being done.</summary>
+    private sealed class Work : IDisposable
+    {
+        private readonly SimulationClock _clock;
+        private ITimer? _limit;
+        private bool _isOver;
+
+        public Work(SimulationClock clock)
+        {
+            _clock = clock;
+
+            lock (clock._gate)
+            {
+                clock.Begin();
+            }
+        }
+
+        public void EndAfter(TimeSpan time)
+        {
+            var limit = _clock.CreateTimer(static work => ((Work)work!).Dispose(), this, time, Timeout.InfiniteTimeSpan);
+
+            lock (_clock._gate)
+            {
+                if (!_isOver)
+                {
+                    _limit = limit;
+                    return;
+                }
+            }
+
+            limit.Dispose();
+        }
+
+        public void Dispose()
+        {
+            ITimer? limit;
+
+            lock (_clock._gate)
+            {
+                if (_isOver)
+                {
+                    return;
+                }
+
+                (_isOver, limit, _limit) = (true, _limit, null);
+                _clock.End();
+            }
+
+            limit?.Dispose();
         }
     }
 
@@ -248,13 +502,23 @@ public sealed class SimulationClock : TimeProvider, IDisposable
 
         public void Call()
         {
-            if (_context is null)
+            try
             {
-                callback(state);
+                if (_context is null)
+                {
+                    callback(state);
+                }
+                else
+                {
+                    ExecutionContext.Run(_context, static entry => ((Entry)entry!).CallHere(), this);
+                }
             }
-            else
+            finally
             {
-                ExecutionContext.Run(_context, static entry => ((Entry)entry!).CallHere(), this);
+                lock (clock._gate)
+                {
+                    clock.End();
+                }
             }
         }
 

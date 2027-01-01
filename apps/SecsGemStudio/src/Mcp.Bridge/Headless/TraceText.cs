@@ -28,7 +28,7 @@ internal static class TraceText
 
         foreach (var happened in all.Skip(all.Count - Most))
         {
-            text.Append($"{Time(happened.At)}  {happened.Node?.ToString() ?? "-",-24}  ").AppendLine(What(happened));
+            text.Append($"{Time(happened.At)}  {(happened.Lot is { } lot ? $"{lot} " : string.Empty)}{happened.Node?.ToString() ?? "-",-24}  ").AppendLine(What(happened));
 
             if (happened is FrameSent { Kind: FrameKind.Data } frame)
             {
@@ -44,6 +44,7 @@ internal static class TraceText
 
     private static string What(TraceEvent happened) => happened switch
     {
+        LotChanged lot => $"{lot.Lot}: {lot.State} at step {lot.Step + 1}{(lot.Machine is { } machine ? $", {machine}" : string.Empty)}{(lot.Reason is { } reason ? $": {reason}" : string.Empty)}",
         NodeStarted => "begins",
         NodeWaiting { Until: { } until } => $"waits until {Time(until)}",
         NodeWaiting => "waits",

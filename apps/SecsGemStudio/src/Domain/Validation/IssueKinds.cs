@@ -9,7 +9,8 @@ namespace Barbatos.SecsGemStudio.Domain.Validation;
 /// <remarks>
 /// A code is kept for good, because translations, documents and agents go by it. SGS0 is for a change that
 /// was refused, SGS1 for hosts, machines and links, SGS2 for scenarios, SGS4 for what a machine has.
-/// SGS3 is for a run: why it did not begin, or why it failed.
+/// SGS3 is for a run: why it did not begin, or why it failed. SGS5 is for customers, and SGS6 for what the factory
+/// makes and how it is kept busy.
 /// </remarks>
 public static class IssueKinds
 {
@@ -185,6 +186,15 @@ public static class IssueKinds
     /// <summary>Something is to be done in a run, and there is none.</summary>
     public static IssueKind NothingRuns { get; } = new("SGS3016", IssueSeverity.Error, "No scenario is running, so there is nothing that this could be done in.");
 
+    /// <summary>A line without anything to do.</summary>
+    public static IssueKind NothingToMake { get; } = new("SGS3017", IssueSeverity.Error, "The project makes nothing yet: no product has a route.");
+
+    /// <summary>A machine that is out of the line.</summary>
+    public static IssueKind MachineDown { get; } = new("SGS3018", IssueSeverity.Warning, "{machine} could not be made ready and takes no lots.");
+
+    /// <summary>Lots that did not come through.</summary>
+    public static IssueKind LotsLeft { get; } = new("SGS3019", IssueSeverity.Error, "Lots that did not come through: {count}. The first of them is {lot}, because of {code}.");
+
     /// <summary>Two of the same number or name.</summary>
     public static IssueKind DefinedTwice { get; } = new("SGS4001", IssueSeverity.Error, "The machine has {what} {id} more than once.");
 
@@ -201,6 +211,24 @@ public static class IssueKinds
     /// <remarks>No more than a warning: it does nothing, and the scenarios of that customer still run.</remarks>
     public static IssueKind LostOverride { get; } = new("SGS5001", IssueSeverity.Warning, "Something is different for {customer} about {what} {id}, which the project does not have.");
 
+    /// <summary>A step that nobody can do.</summary>
+    public static IssueKind NoMachine { get; } = new("SGS6001", IssueSeverity.Error, "No machine does the step '{step}', so no lot comes past it.");
+
+    /// <summary>A product that no lot is ever made of.</summary>
+    public static IssueKind NoRoute { get; } = new("SGS6002", IssueSeverity.Warning, "{product} has no steps, so no lot of it is made.");
+
+    /// <summary>A code that cannot be printed, or that all lots would have.</summary>
+    public static IssueKind BadCode { get; } = new("SGS6003", IssueSeverity.Error, "'{code}' cannot be a code: {rule}");
+
+    /// <summary>A number of a product, a step or the plan that is too small or too large.</summary>
+    public static IssueKind OutOfRange { get; } = new("SGS6004", IssueSeverity.Error, "'{parameter}' is {value}, and it goes from {least} to {most}.");
+
+    /// <summary>Something that a lot has, where there is none.</summary>
+    public static IssueKind NoLot { get; } = new("SGS6005", IssueSeverity.Error, "There is no lot here, so '{name}' stands for nothing.");
+
+    /// <summary>Something in braces that looks like a part of a lot, and is none.</summary>
+    public static IssueKind NoSuchBlank { get; } = new("SGS6006", IssueSeverity.Error, "A lot has nothing with the name '{name}'.");
+
     /// <summary>Gets all of them.</summary>
     public static ValueList<IssueKind> All { get; } =
     [
@@ -210,8 +238,9 @@ public static class IssueKinds
         NotDefined, NoTimeout, UnknownType, NoEndpoint, MissingParameter, BadParameter, BadEdge, Unreachable, RunsItself, NoSuchVariable,
         MissingInput, NotInProject, DiffersFromCatalogue, BadSml, NotOurs,
         SpeedWithTcp, OutsideNotAllowed, Failed, NotAsExpected, LeadsNowhere, NoValue, BadValue, LinkDown, Unexpected, StillRunning,
-        NeverWaits, CannotAnswer, NotReported, Unreadable, NoConnection, NothingRuns,
+        NeverWaits, CannotAnswer, NotReported, Unreadable, NoConnection, NothingRuns, NothingToMake, MachineDown, LotsLeft,
         DefinedTwice, PartNotDefined, DoesNotFit, AlarmZero,
         LostOverride,
+        NoMachine, NoRoute, BadCode, OutOfRange, NoLot, NoSuchBlank,
     ];
 }

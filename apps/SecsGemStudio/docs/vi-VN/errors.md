@@ -272,6 +272,21 @@ lửa, và chương trình bên kia có đang chạy không. Xem [Máy thật](r
 Phát event, bật alarm hay gửi lệnh bằng tay chỉ làm được trong lúc kịch bản đang chạy. Hãy bấm **Chạy** trước. Nếu
 kịch bản kết thúc đúng lúc đó, bạn cũng gặp thông báo này.
 
+### SGS3017
+
+Dây chuyền không có kịch bản riêng: nó lấy các lô từ danh sách sản phẩm. Hãy thêm một sản phẩm ở trang
+**Sản xuất**, rồi thêm công đoạn cho nó.
+
+### SGS3018
+
+*Cảnh báo.* Trước lô đầu tiên, mỗi máy chạy một kịch bản chuẩn bị, và lần này kịch bản đó không đạt. Lý do nằm ngay
+phía trên trong trace. Nếu công đoạn còn máy khác, các lô đi sang máy đó.
+
+### SGS3019
+
+Kế hoạch có số lô nhất định, nhưng vài lô không đi tới cuối. Panel **Lô hàng** cho biết từng lô đang nằm ở đâu và vì
+sao. Hãy sửa nguyên nhân rồi bấm **Cho đi tiếp** ở đó trong lúc dây chuyền còn chạy, hoặc chạy lại từ đầu.
+
 ## Khai báo của máy
 
 ### SGS4001
@@ -296,3 +311,38 @@ Trong S5F3, alarm 0 nghĩa là tất cả alarm. Hãy đặt số khác cho alar
 
 *Cảnh báo.* Khách hàng có một điểm khác, nhưng thứ gốc thì đã bị xóa. Nút **Dùng bản chung** ở trang **Khách
 hàng** bỏ điểm khác đó đi.
+
+## Sản phẩm và kế hoạch
+
+### SGS6001
+
+Mỗi công đoạn cần ít nhất một máy làm được việc đó. Hãy chọn máy ở trang **Sản xuất**.
+
+### SGS6002
+
+*Cảnh báo.* Có sản phẩm nhưng chưa có công đoạn nào. Dây chuyền bỏ qua nó và làm các sản phẩm khác.
+
+### SGS6003
+
+Mã là thứ được in trên lô hoặc trên từng sản phẩm. Thiếu `{number:0000}` thì mã nào cũng giống nhau. Mỗi số 0 là một
+chữ số, nên mẫu này bắt đầu từ 0001.
+
+### SGS6004
+
+Số này quá nhỏ hoặc quá lớn. Câu báo cho biết được đặt từ đâu tới đâu.
+
+### SGS6005
+
+Chữ trong ngoặc nhọn như `{lot.id}`, và các bước về từng sản phẩm, lấy thông tin từ lô đang nằm trên máy. Kịch bản
+này không có lô nào, vì chưa lộ trình nào dẫn tới nó. Hãy đưa kịch bản vào một công đoạn ở trang **Sản xuất**, hoặc
+viết hẳn một giá trị.
+
+Kịch bản chuẩn bị máy cũng chưa có lô. Nó chỉ biết `{step.name}`, `{step.number}`, `{step.recipe}` và thông tin
+của máy.
+
+### SGS6006
+
+Chữ trong ngoặc nhọn trông như thông tin của lô, nhưng không có tên này. Các tên dùng được là `{lot.id}`,
+`{lot.product}`, `{lot.size}`, `{lot.hot}`, `{step.name}`, `{step.number}`, `{step.recipe}`,
+`{step.seconds}`, `{step.good}`, `{step.bad}`, `{step.material}`, `{unit.code}`, `{unit.number}`,
+`{unit.good}`, `{machine.name}` và `{machine.id}`.

@@ -13,7 +13,7 @@ namespace Barbatos.SecsGemStudio.SecsGem.Links;
 
 /// <summary>A cable between a host and a machine that are both in Studio.</summary>
 /// <remarks>What goes over it is seen in its <see cref="Wire"/>s: a frame when it is sent, and not when it arrives.</remarks>
-internal sealed class Cable(Link link, TimeProvider clock, FrameTap tap) : ICable
+internal sealed class Cable(Link link, RunSetup setup, FrameTap tap) : ICable
 {
     private readonly Lock _gate = new();
     private readonly Signal _changed = new();
@@ -157,16 +157,18 @@ internal sealed class Cable(Link link, TimeProvider clock, FrameTap tap) : ICabl
             var (atHost, atMachine) = (new Pipe(new PipeOptions(useSynchronizationContext: false)), new Pipe(new PipeOptions(useSynchronizationContext: false)));
 
             _line = new Line(
-                new Wire(EndpointRole.Host, link.Delay, clock, tap, Faults, atMachine.Writer),
-                new Wire(EndpointRole.Equipment, link.Delay, clock, tap, Faults, atHost.Writer));
+                new Wire(EndpointRole.Host, link.Delay, setup.Clock, tap, Faults, atMachine.Writer),
+                new Wire(EndpointRole.Equipment, link.Delay, setup.Clock, tap, Faults, atHost.Writer));
             _listener = null;
 
-            var host = new Connection(atHost.Reader, _line.ToMachine);
-            var machine = new Connection(atMachine.Reader, _line.ToHost);
+            var host = new Connection(Seen(atHost.Reader), _line.ToMachine);
+            var machine = new Connection(Seen(atMachine.Reader), _line.ToHost);
             listener.SetResult(side == EndpointRole.Host ? machine : host);
             return side == EndpointRole.Host ? host : machine;
         }
     }
+
+    private PipeReader Seen(PipeReader reader) => setup.Pace is null ? reader : new CarefulReader(reader, setup.Pace);
 
     /// <summary>The two directions of one connection.</summary>
     private sealed record Line(Wire ToMachine, Wire ToHost)

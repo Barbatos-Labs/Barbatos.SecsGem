@@ -14,12 +14,17 @@ server gọi nó, rồi nhìn số trả về là biết mọi thứ có ổn kh
 
 | Tùy chọn | Tác dụng |
 | --- | --- |
-| `--scenario <id>` | Chạy kịch bản này. Ghi nhiều lần được. Không ghi thì chạy mọi kịch bản không do kịch bản khác gọi |
+| `--scenario <id>` | Chạy kịch bản này. Ghi nhiều lần được. Không ghi nó và cũng không ghi `--line` thì chạy mọi kịch bản không do kịch bản khác gọi và không cần lô, rồi chạy dây chuyền |
+| `--line` | Chạy dây chuyền: lô của mọi sản phẩm, mỗi lô đi qua các máy trên lộ trình của nó |
+| `--lots <number>` | Dây chuyền làm bao nhiêu lô. Không ghi thì theo kế hoạch, hoặc 20 nếu kế hoạch không có điểm dừng |
 | `--customer <id>` | Chạy theo khách hàng này. Ghi nhiều lần được |
 | `--all-customers` | Chạy bản chung, rồi chạy theo từng khách hàng |
-| `--speed <number>` | Một giây thật bằng bao nhiêu giây mô phỏng, từ 0.1 đến 20. Không ghi thì là 10 |
-| `--timeout <seconds>` | Mỗi kịch bản được chạy tối đa bao lâu, tính bằng giây thật. Không ghi thì là 300 |
+| `--speed <number>` | Một giây thật bằng bao nhiêu giây mô phỏng, từ 0.1 đến 1000. Không ghi thì là 10, riêng dây chuyền là 200 |
+| `--timeout <seconds>` | Mỗi lần chạy được phép tối đa bao lâu, tính bằng giây thật. Không ghi thì là 300 |
 | `--report <file>` | Ghi kết quả thành JUnit XML, định dạng mà phần lớn build server đọc được |
+
+Dây chuyền được tính như một kịch bản nữa, tên là `Line`. Nó không đạt khi còn lô chưa đi hết, và báo cáo cho biết lô
+nào và vì sao.
 
 Id của kịch bản là tên tệp của nó, bỏ `.json`: `scenarios/lot-start.json` là `lot-start`. Khách hàng cũng vậy.
 

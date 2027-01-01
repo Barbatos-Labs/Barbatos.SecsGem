@@ -8,6 +8,7 @@ using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Production;
 
 namespace Barbatos.SecsGemStudio.Shapes;
 
@@ -81,6 +82,52 @@ internal static class FromShape
     };
 
     private static LinkEnd End(LinkEndFile file) => new() { Endpoint = Id<Endpoint>(file.Endpoint), DeviceId = file.DeviceId, Mode = file.Mode };
+
+    public static Product Product(Id<Product> id, ProductFile file)
+    {
+        var usual = new Product { Id = id, Name = Name(file.Name) };
+
+        return usual with
+        {
+            LotCode = file.LotCode ?? usual.LotCode,
+            LotSize = file.LotSize ?? usual.LotSize,
+            UnitCode = file.UnitCode ?? usual.UnitCode,
+            Share = file.Share ?? usual.Share,
+            Route = Map(file.Route, Operation),
+        };
+    }
+
+    private static Operation Operation(OperationFile file)
+    {
+        var usual = new Operation { Name = Name(file.Name) };
+
+        return usual with
+        {
+            Machines = Once(Map(file.Machines, Id<Endpoint>), machine => machine.Value, "machine"),
+            Preparation = file.Preparation is { } first ? Id<Scenario>(first) : null,
+            Scenario = file.Scenario is { } scenario ? Id<Scenario>(scenario) : null,
+            Recipe = file.Recipe ?? usual.Recipe,
+            Seconds = file.Seconds ?? usual.Seconds,
+            Spread = file.Spread ?? usual.Spread,
+            FailRate = file.FailRate ?? usual.FailRate,
+            Materials = Map(file.Materials ?? [], material => new Material(Name(material.Name), material.Code, material.Lasts)),
+        };
+    }
+
+    public static ProductionPlan Plan(PlanFile? file)
+    {
+        var usual = new ProductionPlan();
+
+        return file is null ? usual : new ProductionPlan
+        {
+            ReleaseSeconds = file.ReleaseSeconds ?? usual.ReleaseSeconds,
+            MostLots = file.MostLots ?? usual.MostLots,
+            Lots = file.Lots,
+            HotRate = file.HotRate ?? usual.HotRate,
+            MoveSeconds = file.MoveSeconds ?? usual.MoveSeconds,
+            Seed = file.Seed ?? usual.Seed,
+        };
+    }
 
     public static Scenario Scenario(Id<Scenario> id, ScenarioFile file, Dictionary<string, PointFile> layout, Dictionary<string, BoxFile>? notes = null)
     {

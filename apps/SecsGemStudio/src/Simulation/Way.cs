@@ -9,6 +9,47 @@ using Barbatos.SecsGemStudio.Domain.Graph;
 
 namespace Barbatos.SecsGemStudio.Simulation;
 
+/// <summary>A node that has to do, or waits. While one has to do, a fast clock is careful.</summary>
+internal sealed class Busy(SimulationClock clock) : IDisposable
+{
+    private readonly Lock _gate = new();
+    private IDisposable? _work = clock.Working();
+    private bool _isOver;
+
+    /// <summary>Has to do again.</summary>
+    public void Begin()
+    {
+        lock (_gate)
+        {
+            if (!_isOver)
+            {
+                _work ??= clock.Working();
+            }
+        }
+    }
+
+    /// <summary>Waits.</summary>
+    public void End()
+    {
+        lock (_gate)
+        {
+            _work?.Dispose();
+            _work = null;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _isOver = true;
+        }
+
+        End();
+    }
+}
+
 /// <summary>One of the ways that go through a scenario at the same time, and what it knows.</summary>
 /// <remarks>
 /// Two ways may go through the same nodes, as two firings of one trigger do, so what a node put at its ports
@@ -36,6 +77,12 @@ internal sealed class Way
     /// <summary>Gets or sets what the nodes it went through put at their ports.</summary>
     public ImmutableDictionary<PortRef, object> Outputs { get; set; } = ImmutableDictionary<PortRef, object>.Empty;
 
+    /// <summary>Gets or sets what says that the node it is at has to do, and lets a fast clock go on when it is over.</summary>
+    public Busy? Working { get; set; }
+
+    /// <summary>Gets or sets the unit of the lot that it is about, by its place, or nothing.</summary>
+    public int? Unit { get; set; }
+
     /// <summary>Gets or sets how many nodes it went through since it last had to wait.</summary>
     public int Steps { get; set; }
 
@@ -47,6 +94,7 @@ internal sealed class Way
         Taken = Taken,
         Outputs = Outputs,
         Steps = Steps,
+        Unit = Unit,
         _parent = new Way { Since = Since, _parent = _parent },
     };
 
@@ -63,6 +111,7 @@ internal sealed class Way
             Taken = ways.Skip(1).Aggregate(ways[0].Taken, (taken, way) => taken.Union(way.Taken)),
             Outputs = ways.Skip(1).Aggregate(ways[0].Outputs, (outputs, way) => outputs.SetItems(way.Outputs)),
             Steps = ways.Max(way => way.Steps),
+            Unit = ways[0].Unit,
             _parent = ways[0]._parent?._parent,
         };
     }

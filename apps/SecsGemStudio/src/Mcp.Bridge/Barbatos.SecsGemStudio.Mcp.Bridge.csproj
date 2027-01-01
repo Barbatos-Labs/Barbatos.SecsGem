@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Application\Barbatos.SecsGemStudio.Application.csproj" />
+    <ProjectReference Include="..\Codes\Barbatos.SecsGemStudio.Codes.csproj" />
     <ProjectReference Include="..\Persistence\Barbatos.SecsGemStudio.Persistence.csproj" />
     <ProjectReference Include="..\SecsGem\Barbatos.SecsGemStudio.SecsGem.csproj" />
     <ProjectReference Include="..\Simulation\Barbatos.SecsGemStudio.Simulation.csproj" />

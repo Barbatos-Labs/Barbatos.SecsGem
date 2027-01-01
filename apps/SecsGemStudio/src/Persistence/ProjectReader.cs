@@ -10,6 +10,7 @@ using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Production;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Shapes;
 
@@ -53,11 +54,13 @@ internal sealed class ProjectReader(IReadOnlyDictionary<string, byte[]> files)
                     Name = FromShape.Name(file.Name),
                     Endpoints = FromShape.Once(FromShape.Map(file.Endpoints, endpoint => ReadEndpoint(endpoint, layout)), endpoint => endpoint.Id.Value, "endpoint"),
                     Links = FromShape.Once(FromShape.Map(file.Links, FromShape.Link), link => link.Id.Value, "link"),
+                    Plan = FromShape.Plan(file.Plan),
                 };
             }
         });
 
         var scenarios = new List<Scenario>();
+        var products = new List<Product>();
         var customers = new List<CustomerProfile>();
         var messages = new List<MessageTemplate>();
 
@@ -72,6 +75,15 @@ internal sealed class ProjectReader(IReadOnlyDictionary<string, byte[]> files)
                     if (Parse<ScenarioFile>(path) is { } file)
                     {
                         scenarios.Add(FromShape.Scenario(id, file, layout.Scenarios.GetValueOrDefault(id.Value) ?? [], layout.Notes?.GetValueOrDefault(id.Value)));
+                    }
+                }
+                else if (path.StartsWith($"{ProjectFiles.ProductFolder}/", StringComparison.Ordinal))
+                {
+                    var id = FromFileName<Product>(path);
+
+                    if (Parse<ProductFile>(path) is { } file)
+                    {
+                        products.Add(FromShape.Product(id, file));
                     }
                 }
                 else if (path.StartsWith($"{ProjectFiles.CustomerFolder}/", StringComparison.Ordinal))
@@ -92,7 +104,7 @@ internal sealed class ProjectReader(IReadOnlyDictionary<string, byte[]> files)
 
         return _problems.Count > 0 || project is null
             ? throw new ProjectFormatException(_problems.ToValueList())
-            : project with { Scenarios = scenarios.ToValueList(), Messages = messages.ToValueList(), Customers = customers.ToValueList() };
+            : project with { Scenarios = scenarios.ToValueList(), Messages = messages.ToValueList(), Products = products.ToValueList(), Customers = customers.ToValueList() };
     }
 
     private static ProjectFormatException Problem(string path, string message) => new([new FileProblem(path, message)]);

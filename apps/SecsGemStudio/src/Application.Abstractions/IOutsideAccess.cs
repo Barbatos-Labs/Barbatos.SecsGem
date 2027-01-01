@@ -25,9 +25,9 @@ public interface IOutsideAccess
 /// <summary>What follows from the places that somebody allowed.</summary>
 public static class OutsideAccessExtensions
 {
-    /// <summary>Asks whether a scenario may run, as far as this goes.</summary>
+    /// <summary>Asks whether a scenario may run, or the line for nothing, as far as this goes.</summary>
     /// <returns>Whether each of its links that leads outside goes to a place that somebody allowed.</returns>
-    public static bool Allows(this IOutsideAccess access, SimulationProject project, Id<Domain.Graph.Scenario> scenario)
+    public static bool Allows(this IOutsideAccess access, SimulationProject project, Id<Domain.Graph.Scenario>? scenario)
         => access.Allows(project.LinksFrom(scenario));
 
     /// <summary>Asks whether links may be used.</summary>

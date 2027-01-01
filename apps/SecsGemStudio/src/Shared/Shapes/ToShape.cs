@@ -7,6 +7,7 @@ using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Production;
 
 namespace Barbatos.SecsGemStudio.Shapes;
 
@@ -84,6 +85,37 @@ internal static class ToShape
             Parameters = [.. command.Parameters.Select(parameter => new CommandParameterFile { Name = parameter.Name, Format = parameter.Format })],
             RequiresRemoteControl = command.RequiresRemoteControl,
         })],
+    };
+
+    public static ProductFile Of(Product product) => new()
+    {
+        Name = product.Name,
+        LotCode = product.LotCode,
+        LotSize = product.LotSize,
+        UnitCode = product.UnitCode,
+        Share = product.Share,
+        Route = [.. product.Route.Select(step => new OperationFile
+        {
+            Name = step.Name,
+            Machines = [.. step.Machines.Select(machine => machine.Value)],
+            Preparation = step.Preparation?.Value,
+            Scenario = step.Scenario?.Value,
+            Recipe = OrNothing(step.Recipe),
+            Seconds = step.Seconds,
+            Spread = step.Spread == 0 ? null : step.Spread,
+            FailRate = step.FailRate == 0 ? null : step.FailRate,
+            Materials = step.Materials.Count == 0 ? null : [.. step.Materials.Select(material => new MaterialFile { Name = material.Name, Code = material.Code, Lasts = material.Lasts })],
+        })],
+    };
+
+    public static PlanFile Of(ProductionPlan plan) => new()
+    {
+        ReleaseSeconds = plan.ReleaseSeconds,
+        MostLots = plan.MostLots,
+        Lots = plan.Lots,
+        HotRate = plan.HotRate,
+        MoveSeconds = plan.MoveSeconds,
+        Seed = plan.Seed,
     };
 
     public static ScenarioFile Of(Scenario scenario) => new()

@@ -249,6 +249,7 @@ was reworded.
 - 224. SecsGemStudio finds a newer version of itself, shows what is new and installs it
 - 225. The update of SecsGemStudio is tried on Windows from the button to the Studio that opens again
 - 226. The manual of SecsGemStudio shows where a newer version is, which ends phase 11
+- 227. SecsGemStudio runs a line that makes lot after lot
 
 ## 0. The repository and its build
 
@@ -7700,7 +7701,7 @@ What was red was beside it:
 
 ## 226. The manual of SecsGemStudio shows where a newer version is, which ends phase 11
 
-docs - its hash is added by the next chapter
+docs - `0e4ba7a`
 
 The pictures of the manual are from the run on Windows, as before. There is one more: the list of versions, with what
 is new in the newest one. The others show the version at the top right of the window.
@@ -7710,3 +7711,41 @@ there is a newer one. It fetches that, is closed by the installer after sixteen 
 project. Nothing is left once it is uninstalled.
 
 - A canvas that is narrow had letters of its hint left over at its edges. The hint has a second line now.
+
+## 227. SecsGemStudio runs a line that makes lot after lot
+
+feat - its hash is added by the next chapter
+
+Until now Run played one scenario once, with one lot. A machine in a factory is never done. A project can say now
+what it makes, and then a run is a shift and not a message sequence.
+
+**What is made is data of the project.** A product has the pattern of its lots' numbers, the pattern of the code on
+each unit, how many there are in a lot, and a route: steps, each with the machines that can do it, the scenario
+that is played with each lot, the one that makes a machine ready, a recipe, how long it takes, how many go bad, and
+the reels or the wire that is used up. The plan says how often a lot is let in, how many are in the line at the
+most, how many are in a hurry and which chance it is. Each product is a file of its own, all of it can be edited and
+undone like the rest of a project, and the validator has six new codes for what does not go together.
+
+**The line is played with the same scenarios and the same messages.** `Line` gives each free machine the lot that
+has waited longest, the ones in a hurry first, carries it there, plays the scenario of the step with that machine,
+and takes what came of it. A lot whose scenario fails is held where it is and the others go on, as in a factory;
+somebody releases it and it does the step again. In a field `{lot.id}`, `{unit.code}`, `{step.recipe}` and the like
+are filled in for the lot, and a code can be drawn as a QR code or a Data Matrix and read back.
+
+**Days go by in minutes.** A shift in real time helps nobody, so a run goes up to a thousand times as fast. A clock
+that only ran faster would let T3 run out while the other end still thinks. This one stops at every timer that is
+due, and waits while somebody has something to do: a message on its way, an answer that is asked for, a step that is
+at work. Eight hours of a small line took 34 seconds here, with 56,795 lines of trace, 478 lots, and none held. The
+trace keeps its last part only, so that a night needs as much memory as an hour; it was 8 MB.
+
+The same seed gives the same lots, the same times and the same bad units. Two lots that come to a machine at the same
+moment may still go in either order.
+
+An agent has it too: `product_get`, `line_get`, `lot_release`, three edits, and a trace that can be asked for one lot
+or one machine. Without a window the bridge runs a line with `--line`, and says at the end which lots did not come
+through. Nothing of it is in the window yet; that is the next chapter.
+
+Fifty negative controls. Three did not fail at first: two wanted a test, which is there now, and one had broken
+nothing. A test about a cable that is put
+back in time moved its clock before both branches waited, which went wrong once in a busy hour. It waits for both now;
+in a copy whose delay begins 60 ms late the old one fails each time and the new one never.

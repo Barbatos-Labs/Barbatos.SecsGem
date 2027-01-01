@@ -7,6 +7,7 @@ using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Production;
 using Barbatos.SecsGemStudio.Domain.Validation;
 
 namespace Barbatos.SecsGemStudio.Editing;
@@ -98,6 +99,12 @@ internal static class ProjectEditor
             ? NotFound("message template", remove.Message.Value)
             : project with { Messages = project.Messages.RemoveAll(message => message.Id == remove.Message) },
 
+        PutProduct put => Put(project, put.Product),
+        RemoveProduct remove => project.FindProduct(remove.Product) is null
+            ? NotFound("product", remove.Product.Value)
+            : project with { Products = project.Products.RemoveAll(product => product.Id == remove.Product) },
+        SetPlan set => project with { Plan = set.Plan },
+
         AddCustomer add => Add(project.Customers, add.Customer, customer => customer.Id, "customer", IssueLocation.Project)
             ?? WithName(add.Customer.Name, () => project with { Customers = project.Customers.Add(add.Customer) }),
         RenameCustomer rename => project.FindCustomer(rename.Customer) is not { } known
@@ -150,6 +157,37 @@ internal static class ProjectEditor
             => value == rename.Message.Value && catalog.Find(node.Type)?.Parameters.Find(parameter => parameter.Name == name) is { Kind: ParameterKind.MessageTemplate };
     }
 
+    private static EditStep Put(SimulationProject project, Product product)
+    {
+        if (product.Id.Value.Length == 0)
+        {
+            return NoIdentifier<Product>("product", IssueLocation.Project);
+        }
+
+        if (product.Route.Select(step => step.Name).Concat(product.Route.SelectMany(step => step.Materials).Select(material => material.Name)).FirstOrDefault(name => !SimulationProject.IsName(name)) is { } bad)
+        {
+            return BadName(bad);
+        }
+
+        if (product.Route.SelectMany(step => step.Machines).Where(machine => project.FindEndpoint(machine) is not { Role: EndpointRole.Equipment }).ToArray() is [var machine, ..])
+        {
+            return NotFound("machine", machine.Value);
+        }
+
+        if (product.Route.SelectMany(step => new[] { step.Preparation, step.Scenario }).OfType<Id<Scenario>>().Where(scenario => project.FindScenario(scenario) is null).ToArray() is [var scenario, ..])
+        {
+            return NotFound("scenario", scenario.Value);
+        }
+
+        // A machine is there once, and a file that says it twice is not read.
+        product = product with { Route = product.Route.Map(step => step with { Machines = step.Machines.Distinct().ToValueList() }) };
+
+        return WithName(product.Name, () => project with
+        {
+            Products = project.FindProduct(product.Id) is null ? project.Products.Add(product) : project.Products.Map(other => other.Id == product.Id ? product : other),
+        });
+    }
+
     private static EditStep AddScenario(SimulationProject project, AddScenario add)
     {
         if (add.Scenario == default)
@@ -194,7 +232,16 @@ internal static class ProjectEditor
             return step;
         }
 
-        added = added with { Customers = added.Customers.Map(customer => customer.With(customer.For(copy.Endpoint) with { Endpoint = copy.To })) };
+        added = added with
+        {
+            Customers = added.Customers.Map(customer => customer.With(customer.For(copy.Endpoint) with { Endpoint = copy.To })),
+
+            // Another bonder is there because one is not enough, so the lots go to it too.
+            Products = added.Products.Map(product => product with
+            {
+                Route = product.Route.Map(step => step.Machines.Contains(copy.Endpoint) ? step with { Machines = step.Machines.Add(copy.To) } : step),
+            }),
+        };
 
         foreach (var link in project.Links.Where(link => link.Equipment.Endpoint == copy.Endpoint))
         {

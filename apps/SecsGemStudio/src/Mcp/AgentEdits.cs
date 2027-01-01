@@ -8,6 +8,7 @@ using System.Text.Json.Serialization;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Production;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Shapes;
 
@@ -36,6 +37,9 @@ namespace Barbatos.SecsGemStudio.Mcp;
 [JsonDerivedType(typeof(PutMessageEdit), "putMessage")]
 [JsonDerivedType(typeof(RenameMessageEdit), "renameMessage")]
 [JsonDerivedType(typeof(RemoveMessageEdit), "removeMessage")]
+[JsonDerivedType(typeof(PutProductEdit), "putProduct")]
+[JsonDerivedType(typeof(RemoveProductEdit), "removeProduct")]
+[JsonDerivedType(typeof(SetPlanEdit), "setPlan")]
 [JsonDerivedType(typeof(PutCustomerEdit), "putCustomer")]
 [JsonDerivedType(typeof(RemoveCustomerEdit), "removeCustomer")]
 internal abstract record AgentEdit;
@@ -108,6 +112,14 @@ internal sealed record PutMessageEdit(string Id, [property: Description("The who
 internal sealed record RenameMessageEdit(string Id, [property: Description("The name it has from now on. The nodes that speak of it follow.")] string NewId) : AgentEdit;
 
 internal sealed record RemoveMessageEdit(string Id) : AgentEdit;
+
+[Description("Puts something that the factory makes, with its whole route, whether it is new or not. What is left out of it is what a new product has, and not what this one had.")]
+internal sealed record PutProductEdit(string Id, ProductFile Product) : AgentEdit;
+
+internal sealed record RemoveProductEdit(string Id) : AgentEdit;
+
+[Description("Says how the factory is kept busy. What is left out is what a new plan has, and not what this one had: without 'lots' it never stops.")]
+internal sealed record SetPlanEdit(PlanFile Plan) : AgentEdit;
 
 [Description("Adds a customer or gives one another name. What is different for them comes with a call of its own that has 'customer' in it.")]
 internal sealed record PutCustomerEdit(string Id, string Name) : AgentEdit;
@@ -212,6 +224,9 @@ internal sealed class AgentEditReader
         PutMessageEdit put => [new PutMessage(new MessageTemplate { Id = FromShape.Id<MessageTemplate>(put.Id), Sml = put.Sml })],
         RenameMessageEdit rename => [new RenameMessage(FromShape.Id<MessageTemplate>(rename.Id), FromShape.Id<MessageTemplate>(rename.NewId))],
         RemoveMessageEdit remove => [new RemoveMessage(FromShape.Id<MessageTemplate>(remove.Id))],
+        PutProductEdit put => [new PutProduct(FromShape.Product(FromShape.Id<Product>(put.Id), put.Product))],
+        RemoveProductEdit remove => [new RemoveProduct(FromShape.Id<Product>(remove.Id))],
+        SetPlanEdit set => [new SetPlan(FromShape.Plan(set.Plan))],
         PutCustomerEdit put => [Put(FromShape.Id<CustomerProfile>(put.Id), FromShape.Name(put.Name))],
         RemoveCustomerEdit remove => [Remove(FromShape.Id<CustomerProfile>(remove.Id))],
         _ => throw new ArgumentOutOfRangeException(nameof(edit), edit, "Nobody wrote what this change is."),

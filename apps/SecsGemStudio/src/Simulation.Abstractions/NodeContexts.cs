@@ -33,6 +33,11 @@ public static class NodeContexts
             ? (uint)number.Number
             : throw context.Fail(IssueKinds.MissingParameter, parameter, ("parameter", parameter));
 
+    /// <summary>Gets a number.</summary>
+    /// <exception cref="NodeFailedException">There is none.</exception>
+    public static decimal Number(this INodeContext context, string parameter)
+        => context[parameter] is NumberValue number ? number.Number : throw context.Fail(IssueKinds.MissingParameter, parameter, ("parameter", parameter));
+
     /// <summary>Gets a time.</summary>
     /// <exception cref="NodeFailedException">There is none.</exception>
     public static TimeSpan Seconds(this INodeContext context, string parameter)

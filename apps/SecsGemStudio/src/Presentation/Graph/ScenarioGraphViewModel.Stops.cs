@@ -106,9 +106,9 @@ public sealed partial class ScenarioGraphViewModel
     /// <remarks>Otherwise the next run would be of another. Where it failed is where somebody wants to look.</remarks>
     private void Return(RunResult result)
     {
-        if (_followed is { } followed && followed == Scenario?.Id && result.Outcome != RunOutcome.Failed && _feed.Run is { } run)
+        if (_followed is { } followed && followed == Scenario?.Id && result.Outcome != RunOutcome.Failed && _feed.Run?.Request.Scenario is { } ran)
         {
-            Show(run.Request.Scenario);
+            Show(ran);
         }
 
         _followed = null;

@@ -38,6 +38,16 @@ public sealed record IssueLocation
     /// <summary>Gets the port or the field of it.</summary>
     public string? Member { get; init; }
 
+    /// <summary>Gets what the factory makes, if it is about how that is made.</summary>
+    public Id<Production.Product>? Product { get; init; }
+
+    /// <summary>Gets the step of its route, from nought.</summary>
+    public int? Step { get; init; }
+
+    /// <summary>Gets a value indicating whether it is about what the factory makes, or about how it is kept busy.</summary>
+    /// <remarks>A scenario that somebody tries by itself does not mind.</remarks>
+    public bool IsOfLine => Product is not null || Member?.StartsWith(ProductionCheck.Plan, StringComparison.Ordinal) == true;
+
     /// <summary>Gets the customer whose differences it is about, if it is about those.</summary>
     public Id<Customers.CustomerProfile>? Customer { get; init; }
 }

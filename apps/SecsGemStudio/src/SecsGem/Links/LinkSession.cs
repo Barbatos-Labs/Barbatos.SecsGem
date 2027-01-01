@@ -51,13 +51,13 @@ internal sealed class LinkSession : IAsyncDisposable
         MachineEndpoint = machine;
         HostSide = new LinkSide(EndpointRole.Host, setup.Clock);
         MachineSide = new LinkSide(EndpointRole.Equipment, setup.Clock);
-        Tap = new FrameTap(link.Id, setup.Trace, setup.Clock, frame => Side(frame.From, isFar: true).Expect(frame));
+        Tap = new FrameTap(link, setup, frame => Side(frame.From, isFar: true).Expect(frame));
         Memory = new MachineMemory(machine.Definition);
 
         var isHostOurs = setup.Project.FindEndpoint(link.Host.Endpoint) is not { Drive: EndpointDrive.External };
         var isMachineOurs = machine.Drive == EndpointDrive.Simulated;
         Ours = [.. new[] { isHostOurs ? HostSide : null, isMachineOurs ? MachineSide : null }.OfType<LinkSide>()];
-        Cable = link.IsOutside ? new SocketCable([.. Ours.Select(side => side.Role)], setup.Clock, Tap, loggers) : new Cable(link, setup.Clock, Tap);
+        Cable = link.IsOutside ? new SocketCable([.. Ours.Select(side => side.Role)], setup.Clock, Tap, loggers) : new Cable(link, setup, Tap);
 
         if (isHostOurs)
         {
@@ -125,6 +125,9 @@ internal sealed class LinkSession : IAsyncDisposable
     /// <returns>Whether they can.</returns>
     public async Task<bool> ConnectAsync(TimeSpan limit, Action waiting, CancellationToken cancellationToken)
     {
+        // Two ends find each other in many small steps, and nobody but this sees that they are at it.
+        using var care = _setup.Pace?.Careful(limit + Link.Timers.T3);
+
         // Even if both ends think that they are connected: the cable may be out, and nobody has noticed.
         Cable.Plug();
 
@@ -210,6 +213,7 @@ internal sealed class LinkSession : IAsyncDisposable
     /// <summary>Waits until neither end has a connection any more.</summary>
     public async Task BothGoneAsync(CancellationToken cancellationToken)
     {
+        using var care = _setup.Pace?.Careful(Link.Timers.T3);
         await Task.WhenAll(Ours.Select(side => side.Changed.UntilAsync(() => side.Connection.State == HsmsConnectionState.NotConnected, cancellationToken))).ConfigureAwait(false);
     }
 
@@ -347,12 +351,12 @@ internal sealed class LinkSession : IAsyncDisposable
             _ => LinkState.NotConnected,
         };
 
-        _setup.Trace.Add(stamp => new LinkChanged(stamp, Link.Id, end, shown));
+        _setup.Trace.Add(stamp => new LinkChanged(stamp, Link.Id, end, shown), MachineEndpoint.Id);
 
         if (Ours.Length == 1)
         {
             // What an end outside thinks is not known, so it is taken to think the same.
-            _setup.Trace.Add(stamp => new LinkChanged(stamp, Link.Id, end == EndpointRole.Host ? EndpointRole.Equipment : EndpointRole.Host, shown));
+            _setup.Trace.Add(stamp => new LinkChanged(stamp, Link.Id, end == EndpointRole.Host ? EndpointRole.Equipment : EndpointRole.Host, shown), MachineEndpoint.Id);
         }
 
         _machineChanged.Pulse();
@@ -375,7 +379,7 @@ internal sealed class LinkSession : IAsyncDisposable
         if (state != _machineState && !_isOver)
         {
             _machineState = state;
-            _setup.Trace.Add(stamp => new MachineChanged(stamp, MachineEndpoint.Id, state));
+            _setup.Trace.Add(stamp => new MachineChanged(stamp, MachineEndpoint.Id, state), MachineEndpoint.Id);
         }
 
         _machineChanged.Pulse();

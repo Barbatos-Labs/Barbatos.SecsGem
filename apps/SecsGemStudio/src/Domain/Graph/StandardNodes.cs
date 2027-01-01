@@ -30,7 +30,7 @@ public static class StandardNodes
     private static readonly ParameterDefinition Culprit = From with { Default = "equipment" };
 
     /// <summary>Gets them.</summary>
-    public static NodeCatalog Catalog { get; } = new([.. Steering(), .. Checking(), .. Data(), .. Links(), .. Hosts(), .. Machines(), .. Messages(), .. Faults()]);
+    public static NodeCatalog Catalog { get; } = new([.. Steering(), .. Checking(), .. Data(), .. Links(), .. Hosts(), .. Machines(), .. Messages(), .. Faults(), .. Lots()]);
 
     private static IEnumerable<NodeType> Steering() =>
     [
@@ -52,6 +52,14 @@ public static class StandardNodes
             Key = "flow.branch",
             Summary = "Goes one way if the condition is true and the other if it is not.",
             Ports = [In, new("condition", Value, Input, IsRequired: true), new("true", Flow, Output), new("false", Flow, Output)],
+        },
+        new()
+        {
+            Key = "flow.chance",
+            Summary = "Goes one way as many times out of a hundred as it says, and the other way else.",
+            Ports = [In, new("yes", Flow, Output), new("no", Flow, Output)],
+            Parameters = [new("percent", ParameterKind.Number, IsRequired: true)],
+            Past = "no",
         },
         new()
         {
@@ -98,6 +106,36 @@ public static class StandardNodes
             Summary = "Keeps a value under a name of the scenario. The port goes before the field.",
             Ports = [In, new("value", Value, Input), Next],
             Parameters = [new("variable", ParameterKind.ScenarioVariable, IsRequired: true), new("value", ParameterKind.Value)],
+        },
+    ];
+
+    private static IEnumerable<NodeType> Lots() =>
+    [
+        new()
+        {
+            Key = "lot.units",
+            Summary = "Goes through the body once for each unit of the lot that the machine has, and then on.",
+            Ports = [In, new("body", Flow, Output), new("done", Flow, Output)],
+            Parameters = [new("which", ParameterKind.Choice) { Choices = ["good", "all"], Default = "good" }],
+            Past = "done",
+            NeedsLot = true,
+        },
+        new()
+        {
+            Key = "lot.scan",
+            Summary = "Draws the 2D code of the unit and reads it, as the camera of a machine does. Some of them cannot be read.",
+            Ports = [In, new("read", Flow, Output), new("unreadable", Flow, Output) { IsTrouble = true }, new("code", Value, Output)],
+            Parameters = [new("symbol", ParameterKind.Choice) { Choices = ["data-matrix", "qr"], Default = "data-matrix" }, new("percent", ParameterKind.Number) { Default = 0 }],
+            Past = "read",
+            NeedsLot = true,
+        },
+        new()
+        {
+            Key = "lot.reject",
+            Summary = "Takes the unit out of the lot because it is bad. The machines after this one do not get it.",
+            Ports = [In, Next],
+            Parameters = [new("reason", ParameterKind.Text)],
+            NeedsLot = true,
         },
     ];
 

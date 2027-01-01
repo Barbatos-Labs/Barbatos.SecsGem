@@ -5,6 +5,7 @@
 
 using Barbatos.SecsGemStudio.Domain.Equipment;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Production;
 using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Tests;
 using static Barbatos.SecsGemStudio.Tests.LotStart;
@@ -81,6 +82,29 @@ public sealed class ProjectValidatorTests
         ("a constant of another format", With((EquipmentDefinition machine) => machine with { Constants = machine.Constants.Map(constant => constant with { Value = "much" }) }), ["SGS4003"]),
         ("a number for an event that is gone", LotStart.Project with { Customers = [LotStart.Borealis with { Endpoints = [new() { Endpoint = Etcher, Numbers = new() { Events = [new(9, 90)] } }] }] }, ["SGS5001"]),
         ("two customers", LotStart.ForTwo, []),
+        ("a line", SmallFab.Project, []),
+        ("a step for nobody", InRoute(step => step with { Machines = [] }), ["SGS6001"]),
+        ("a step for a machine that is gone", InRoute(step => step with { Machines = [new("gone")] }), ["SGS2013"]),
+        ("a step for a host", InRoute(step => step with { Machines = [Mes] }), ["SGS2013"]),
+        ("a step with scenarios that are gone", InRoute(step => step with { Scenario = new("gone"), Preparation = new("too") }), ["SGS2013", "SGS2013"]),
+        ("a step of no time", InRoute(step => step with { Seconds = 0, Spread = -1, FailRate = 101 }), ["SGS6004", "SGS6004", "SGS6004"]),
+        ("wire without a number", InRoute(step => step with { Materials = [new("Wire", "WIRE", 0)] }), ["SGS6003", "SGS6004"]),
+        ("a product without a route", OfDriver(product => product with { Route = [] }), ["SGS6002"]),
+        ("lots with the same number", OfDriver(product => product with { LotCode = "LOT", UnitCode = "{lot.id}", LotSize = 0, Share = -1 }), ["SGS6003", "SGS6003", "SGS6004", "SGS6004"]),
+        ("a plan of nothing", SmallFab.Project with { Plan = new() { ReleaseSeconds = 0, MostLots = 0, Lots = 0, HotRate = -1, MoveSeconds = -1 } }, ["SGS6004", "SGS6004", "SGS6004", "SGS6004", "SGS6004"]),
+        ("a plan of nothing for nothing", LotStart.Project with { Plan = new() { MostLots = 0 } }, []),
+        ("a lot that is not there", Add("check.log", new Field("text", "Lot {lot.id} on {machine.name}")), ["SGS6005"]),
+        ("a unit that is not there", Add("lot.reject"), ["SGS6005"]),
+        ("a step that is not there", Add("check.log", new Field("text", new VariableValue("step.name"))), ["SGS6005"]),
+        ("something that no lot has", InScenario(SmallFab.Process, LotStart.Step("odd", "check.log", new Field("text", "{lot.colour}"))), ["SGS6006"]),
+        ("something of the scenario that a lot has too", With((Scenario scenario) => scenario with { Variables = scenario.Variables.Add(new("lot.id", "mine")), Nodes = scenario.Nodes.Map(node => node.Id == new Id<Node>("send") ? node with { Comment = "x" } : node) }), []),
+        ("a lot before the first one", InScenario(SmallFab.MakeReady, LotStart.Step("odd", "check.log", new Field("text", "{lot.id} {step.name} {step.recipe} {machine.id}"))), ["SGS6005"]),
+        ("an event that one of its machines does not have", SmallFab.Project with
+        {
+            Endpoints = SmallFab.Project.Endpoints.Map(endpoint => endpoint.Id == SmallFab.SecondBonder
+                ? endpoint with { Definition = endpoint.Definition with { Events = endpoint.Definition.Events.RemoveAll(@event => @event.Id == 101), Commands = [] } }
+                : endpoint),
+        }, ["SGS2001", "SGS2001", "SGS2001", "SGS2001", "SGS2001"]),
         ("the alarm that is all alarms", With((EquipmentDefinition machine) => machine with { Alarms = machine.Alarms.Add(new() { Id = 0, Text = "All" }) }), ["SGS4004"]),
     ];
 
@@ -101,7 +125,7 @@ public sealed class ProjectValidatorTests
 
         foreach (var issue in found)
         {
-            Assert.DoesNotContain("{", issue.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(issue.Kind.ArgumentNames, name => issue.Message.Contains($"{{{name}}}", StringComparison.Ordinal));
             Assert.Equal(issue.Kind.ArgumentNames.Order(), issue.Arguments.Select(argument => argument.Name).Order());
             Assert.NotEqual(IssueLocation.Project, issue.Where);
         }
@@ -114,6 +138,18 @@ public sealed class ProjectValidatorTests
         // message to see: those are where that is.
         var kinds = IssueKinds.All.Except([IssueKinds.DiffersFromCatalogue, IssueKinds.BadSml]).Select(kind => kind.Code).Where(code => code[3] is not ('0' or '3')).Order();
         Assert.Equal(kinds, Cases.SelectMany(@case => @case.Codes).Distinct().Order());
+    }
+
+    [Fact]
+    public void ItSaysWhereInARoute()
+    {
+        var issue = Assert.Single(Validator.Validate(InRoute(step => step with { Seconds = 0 })));
+        Assert.Equal(new IssueLocation { Product = SmallFab.Driver, Step = 0, Member = "seconds" }, issue.Where);
+        Assert.True(issue.Where.IsOfLine);
+
+        issue = Assert.Single(Validator.Validate(SmallFab.Project with { Plan = new() { MostLots = 0 } }));
+        Assert.Equal(new IssueLocation { Member = "plan.mostLots" }, issue.Where);
+        Assert.True(issue.Where.IsOfLine);
     }
 
     [Fact]
@@ -202,6 +238,19 @@ public sealed class ProjectValidatorTests
     {
         Endpoints = LotStart.Project.Endpoints.Map(endpoint => external.Contains(endpoint.Id) ? endpoint with { Drive = EndpointDrive.External } : endpoint),
     };
+
+    private static SimulationProject OfDriver(Func<Product, Product> change)
+        => SmallFab.Project with { Products = SmallFab.Project.Products.Map(product => product.Id == SmallFab.Driver ? change(product) : product) };
+
+    /// <summary>Changes the first step of a route.</summary>
+    private static SimulationProject InRoute(Func<Operation, Operation> change) => OfDriver(product => product with { Route = [change(product.Route[0]), .. product.Route.Skip(1)] });
+
+    /// <summary>Puts one more step where a scenario of a route ends.</summary>
+    private static SimulationProject InScenario(Id<Scenario> id, Node node) => SmallFab.Project.ReplaceScenario(SmallFab.Project.FindScenario(id)! is var scenario ? scenario with
+    {
+        Nodes = scenario.Nodes.Add(node),
+        Edges = scenario.Edges.Add(Join(id == SmallFab.Process ? "completed.received" : "enable.done", $"{node.Id}.in")),
+    } : null!);
 
     /// <summary>Writes something into a field of a node.</summary>
     private static SimulationProject Set(string node, string parameter, ParameterValue value) => With((Scenario scenario) => scenario with

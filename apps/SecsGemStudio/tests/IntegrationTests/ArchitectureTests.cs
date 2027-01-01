@@ -26,6 +26,9 @@ public sealed class ArchitectureTests
             ["Simulation.Abstractions"],
             ["Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions"]),
 
+        // Draws and reads what is printed on a unit, for a machine that scans it and for a window that shows it.
+        ["Codes"] = (["Simulation.Abstractions"], ["Microsoft.Extensions.DependencyInjection.Abstractions", "ZXing.Net"]),
+
         // The only one that knows the libraries. It is also the only one that may know what is on a wire.
         ["SecsGem"] = (
             ["Simulation.Abstractions", "Barbatos.SecsGem", "Barbatos.SecsGem.Catalog", "Barbatos.SecsGem.Gem", "Barbatos.SecsGem.Serialization.Json"],
@@ -43,7 +46,7 @@ public sealed class ArchitectureTests
             ["Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions", "ModelContextProtocol.Extensions.Skills"]),
 
         // It carries the bytes of an agent. For a build server it is Studio without a window, and puts that together.
-        ["Mcp.Bridge"] = (["Application", "Persistence", "SecsGem", "Simulation"], ["Microsoft.Extensions.DependencyInjection"]),
+        ["Mcp.Bridge"] = (["Application", "Codes", "Persistence", "SecsGem", "Simulation"], ["Microsoft.Extensions.DependencyInjection"]),
 
         // What is on the screen, without the screen: it is tested where there is none.
         ["Presentation.Abstractions"] = (["Domain"], []),
@@ -62,7 +65,7 @@ public sealed class ArchitectureTests
         // Makes the pages of the manual while Studio is built. No other one knows it, and it knows none.
         ["Manual"] = ([], ["Markdig"]),
         ["App"] = (
-            ["Application", "Manual", "Mcp", "Mcp.Bridge", "Persistence", "Presentation.Docking", "Presentation.Graph", "Presentation.TopDown", "SecsGem", "Simulation", "Updates"],
+            ["Application", "Codes", "Manual", "Mcp", "Mcp.Bridge", "Persistence", "Presentation.Docking", "Presentation.Graph", "Presentation.TopDown", "SecsGem", "Simulation", "Updates"],
             ["Barbatos.Wpf.Core"]),
     };
 

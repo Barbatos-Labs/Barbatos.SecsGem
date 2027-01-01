@@ -28,7 +28,7 @@ public sealed class RunTests
         Assert.Equal(result, last.Result);
         Assert.Equal(RunState.Ended, run.State);
         Assert.True(_bench.IsDisposed);
-        Assert.Equal(Enumerable.Range(1, run.Trace.Count).Select(number => (long)number), run.Trace.Read().Select(happened => happened.Sequence));
+        Assert.Equal(Enumerable.Range(1, (int)run.Trace.Count).Select(number => (long)number), run.Trace.Read().Select(happened => happened.Sequence));
     }
 
     [Fact(Timeout = 15_000)]
@@ -392,7 +392,7 @@ public sealed class RunTests
             "fork.branch-2 > wait.in",
             "wait.received > other.in",
             "other.next > after.in");
-        await using var run = _bench.Start(scene, request => request with { Until = new NodeRef(request.Scenario, new("delay")) });
+        await using var run = _bench.Start(scene, request => request with { Until = new NodeRef(request.Scenario!.Value, new("delay")) });
         await run.SeeWaitingAsync("first", TestContext.Current.CancellationToken);
         await run.SeeWaitingAsync("wait", TestContext.Current.CancellationToken);
         _bench.Time.Advance(TimeSpan.FromSeconds(1));
@@ -425,7 +425,7 @@ public sealed class RunTests
     public async Task AListeningNodeStandsStillWhenItHasHeard()
     {
         var scene = Scene("s", [Event("on", "host.on-event", 7), Log("heard")], "on.next > heard.in");
-        await using var run = _bench.Start(scene, request => request with { Breakpoints = [new NodeRef(request.Scenario, new("on"))] });
+        await using var run = _bench.Start(scene, request => request with { Breakpoints = [new NodeRef(request.Scenario!.Value, new("on"))] });
 
         while (_bench.Listening.IsEmpty)
         {

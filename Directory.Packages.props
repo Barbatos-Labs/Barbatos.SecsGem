@@ -59,6 +59,7 @@
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="Dirkster.AvalonDock" Version="5.1.0" />
     <PackageVersion Include="Nodify" Version="7.3.0" />
+    <PackageVersion Include="ZXing.Net" Version="0.16.11" />
     <!-- Makes the pages of Studio's manual while it is built. Nothing of it is in Studio. -->
     <PackageVersion Include="Markdig" Version="1.8.0" />
     <!-- The compiler of the installer. Nothing of it is in what it makes but the installer itself. -->
